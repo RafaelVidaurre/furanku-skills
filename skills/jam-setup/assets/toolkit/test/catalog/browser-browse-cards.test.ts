@@ -15,10 +15,10 @@ const fixture = async (t: TestContext, run: (page: TestPage, url: string) => Pro
   let dir: string | undefined
   try {
     dir = await makeProject({
-      extra: { types: { ...TYPES, lore: { ...TYPES.lore, fields: [{ key: "role", label: "Role" }, { key: "setting", label: "Appears in" }] }, resource: { label: "Model", scope: "material", roles: [], fields: [] } } },
+      extra: { types: { ...TYPES, figure: { label: "Figure", thumb: "model", fields: [], roles: [{ key: "model", label: "Model", mediaKinds: ["model"] }] }, lore: { ...TYPES.lore, fields: [{ key: "role", label: "Role" }, { key: "setting", label: "Appears in" }] }, resource: { label: "Model", scope: "material", roles: [], fields: [] } } },
       assets: { "art/player.glb": await glb() },
       units: [
-        { id: "player", type: "armor", name: "Player", category: "Characters", links: [{ role: "model", asset: "art/player.glb" }] },
+        { id: "player", type: "figure", name: "Player", category: "Characters", links: [{ role: "model", asset: "art/player.glb" }] },
         { id: "tray", type: "lore", name: "Tray", category: "Props", attrs: { role: "Carryable", setting: "Hands Lab" } },
         ...Array.from({ length: 8 }, (_, i) => ({ id: `art-${i}`, name: `Model ${i}`, type: "resource" }))
       ]

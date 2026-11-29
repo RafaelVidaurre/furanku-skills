@@ -201,7 +201,7 @@ const componentsOf = (asset: InventoryAsset): Record<string, unknown> | undefine
 // How the engine stores an asset. A person designing the game reads its properties; these are
 // technical details, shown collapsed on the unit's page.
 const BASE_FIELDS: ReadonlyArray<FieldInput> = [
-  { key: "class", label: "Engine class", filter: true, technical: true },
+  { key: "class", label: "Engine class", technical: true },
   { key: "engineId", label: "Engine id", kind: "code", technical: true },
   { key: "file", label: "File", kind: "code", technical: true },
   { key: "saved", label: "Saved by", derived: true, technical: true },
@@ -255,6 +255,7 @@ export const contentOf = (inventory: EngineInventory, options: Options, previews
   const types: Record<string, TypeInput> = {}
   const tagKeys = new Map<string, Set<string>>()
   const propertyKeys = new Map<string, Map<string, boolean>>()
+  const classesOf = new Map<string, Set<string>>()
   const composed = new Set<string>()
   const units: Array<UnitInput> = []
   const problems: Array<ProblemInput> = []
@@ -267,6 +268,7 @@ export const contentOf = (inventory: EngineInventory, options: Options, previews
     if (main === undefined) continue
     const configured = options.types[main.class]
     const type = configured?.type ?? typeKeyOf(main.class)
+    classesOf.set(type, (classesOf.get(type) ?? new Set<string>()).add(main.class))
     if (types[type] === undefined) {
       types[type] = {
         label: configured?.label ?? words(className(main.class)),
@@ -330,7 +332,8 @@ export const contentOf = (inventory: EngineInventory, options: Options, previews
     types[type] = {
       ...types[type],
       fields: [
-        ...BASE_FIELDS,
+        // A type that gathers several engine classes can be narrowed by class; one class has nothing to choose.
+        ...BASE_FIELDS.map((field) => (field.key === "class" && (classesOf.get(type)?.size ?? 0) > 1 ? { ...field, filter: true } : field)),
         { key: USES, label: "Uses", kind: "refs", technical: true },
         ...[...properties].sort(([a], [b]) => a.localeCompare(b)).map(([key, refs]): FieldInput => ({ key, label: words(key), group: "Properties", ...(refs ? { kind: "refs" } : {}), ...(options.filters.has(key) ? { filter: true } : {}) })),
         ...(composed.has(type)

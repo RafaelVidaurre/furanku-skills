@@ -127,8 +127,9 @@ const displayCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
     byType.set(unit.type, entry)
     entry.units++
     // The link the card draws, chosen as the card chooses it.
-    const link = unit.links.find((candidate) => candidate.role === type?.thumb) ??
-      unit.links.find((candidate) => p.snapshot.assetsById.get(candidate.asset)?.kind === "image") ?? unit.links[0]
+    const link = type?.thumb
+      ? unit.links.find((candidate) => candidate.role === type.thumb)
+      : unit.links.find((candidate) => p.snapshot.assetsById.get(candidate.asset)?.kind === "image") ?? unit.links[0]
     if (!link) { entry.blank++; continue }
     const kind = p.snapshot.assetsById.get(link.asset)?.kind
     if (kind) entry.kinds.add(kind)
@@ -145,7 +146,7 @@ const displayCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
   return problems
 }
 
-/** Filters a person cannot narrow anything with: a type's units all share one value of the field, or none has one. */
+/** Filters that never fill: a type's units have no value for the field. (A single shared value is simply not offered.) */
 const filterCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
   const problems: Array<CheckProblem> = []
   for (const [key, type] of Object.entries(p.snapshot.schema.types)) {
@@ -156,8 +157,8 @@ const filterCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
         const value = unit.attrs[field.key]
         return (Array.isArray(value) ? value : [value]).filter((item) => item != null && typeof item !== "object").map(String)
       }))
-      if (seen.size <= 1) {
-        problems.push({ subject: `type:${key}`, severity: "info", message: `${type.label}: the "${field.label}" filter offers ${seen.size === 0 ? "no values" : `one value (${[...seen][0]})`} across ${units.length} units; drop \`filter\` from the field or fix what fills it` })
+      if (seen.size === 0) {
+        problems.push({ subject: `type:${key}`, severity: "info", message: `${type.label}: no unit has a value for the "${field.label}" filter; fill it or drop \`filter\` from the field` })
       }
     }
   }

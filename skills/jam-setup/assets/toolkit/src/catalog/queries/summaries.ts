@@ -43,8 +43,11 @@ const assetRefById = (p: Projection, id: string): AssetRef | null => {
 /** The picture that stands for a unit: its type's thumbnail role, else an image, else its first link. */
 export const thumbOf = (p: Projection, unit: Unit): AssetRef | null => {
   const type = typeOf(p, unit)
-  const link = unit.links.find((candidate) => candidate.role === type.thumb) ??
-    unit.links.find((candidate) => p.snapshot.assetsById.get(candidate.asset)?.kind === "image") ?? unit.links[0]
+  // A type that names its card's role shows that role or nothing: one kind of picture per type.
+  // Without one, the first image, else the first link.
+  const link = type.thumb
+    ? unit.links.find((candidate) => candidate.role === type.thumb)
+    : unit.links.find((candidate) => p.snapshot.assetsById.get(candidate.asset)?.kind === "image") ?? unit.links[0]
   if (!link) return null
   const ref = assetRefById(p, link.asset)
   // An animated source's card opens on the animation its link names.
