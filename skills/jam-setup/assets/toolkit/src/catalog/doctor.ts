@@ -145,6 +145,25 @@ const displayCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
   return problems
 }
 
+/** Filters a person cannot narrow anything with: a type's units all share one value of the field, or none has one. */
+const filterCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
+  const problems: Array<CheckProblem> = []
+  for (const [key, type] of Object.entries(p.snapshot.schema.types)) {
+    const units = p.snapshot.units.filter((unit) => unit.type === key)
+    if (units.length < 2) continue
+    for (const field of type.fields.filter((candidate) => candidate.filter)) {
+      const seen = new Set(units.flatMap((unit) => {
+        const value = unit.attrs[field.key]
+        return (Array.isArray(value) ? value : [value]).filter((item) => item != null && typeof item !== "object").map(String)
+      }))
+      if (seen.size <= 1) {
+        problems.push({ subject: `type:${key}`, severity: "info", message: `${type.label}: the "${field.label}" filter offers ${seen.size === 0 ? "no values" : `one value (${[...seen][0]})`} across ${units.length} units; drop \`filter\` from the field or fix what fills it` })
+      }
+    }
+  }
+  return problems
+}
+
 interface CheckRun {
   readonly name: string
   readonly label: string
@@ -163,6 +182,7 @@ const runChecks = (env: ReadEnv): Effect.Effect<Array<CheckRun>, never, ActionSe
       { name: "unlinked-files", label: "Media no unit links", plugin: "catalog", problems: yield* unlinkedCheck(p) },
       { name: "structure", label: "Top bar and sidebar", plugin: "catalog", problems: structureCheck(p) },
       { name: "display", label: "Cards of one type drawn alike", plugin: "catalog", problems: displayCheck(p) },
+      { name: "filters", label: "Filters that narrow nothing", plugin: "catalog", problems: filterCheck(p) },
       { name: "waiting-reviews", label: "Reviews waiting on a person", plugin: "catalog", problems: waitingCheck(p) }
     ]
     const fromPlugins = yield* Effect.forEach(p.plugins.checks, (owned: Owned<Check>) =>

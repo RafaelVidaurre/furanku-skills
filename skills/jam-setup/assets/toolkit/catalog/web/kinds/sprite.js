@@ -298,7 +298,12 @@ const stepper = (t, resolved, index) => (delta, to) => {
 };
 
 // ---------- The player ----------
-export function SpriteViewer({ src, sheet, label, viewerId, shows, onStatus, initialState }) {
+/**
+ * Plays one sheet cut from `src`. A source with several named animations passes `clips`
+ * ({ names, current, pick(name, animation) }): the player offers them, reports them in its state and
+ * accepts `animation { clip }`. `error` reports a source that could not be read before any image.
+ */
+export function SpriteViewer({ src, sheet, label, viewerId, shows, onStatus, initialState, clips, error: sourceError, kind = 'image' }) {
   const box = useRef();
   const image = useImage(src);
   const resolved = useResolved(sheet, image.img);
@@ -317,23 +322,30 @@ export function SpriteViewer({ src, sheet, label, viewerId, shows, onStatus, ini
   const [zoom, setZoom] = useState(null);
   const content = useContent(image.img, resolved);
   const crop = whole ? null : content;
-  const status = image.error || resolved?.error ? 'error' : resolved ? 'ready' : 'loading';
-  const error = image.error ?? resolved?.error ?? null;
+  const status = sourceError || image.error || resolved?.error ? 'error' : resolved ? 'ready' : 'loading';
+  const error = sourceError ?? image.error ?? resolved?.error ?? null;
   useEffect(() => { onStatus?.(status); }, [status]);
   const index = resolved && !resolved.error ? frameAt(resolved, t.time, t.loop) : 0;
   const fitSize = show === 'sheet' && image.img ? [image.img.naturalWidth, image.img.naturalHeight] : crop ? [crop[2], crop[3]] : resolved?.box ?? [0, 0];
   const fit = useFit(box, fitSize);
   const scale = zoom ?? fit;
   useViewer(viewerId, () => ({
-    kind: 'image', status, error, shows,
+    kind, status, error, shows,
     natural: image.img ? { width: image.img.naturalWidth, height: image.img.naturalHeight } : null,
     sheet: resolved && !resolved.error ? { frames: resolved.frames.length, frameSize: resolved.box, fps: sheet.fps, duration: +resolved.total.toFixed(4), note: resolved.note } : null,
-    animation: { frame: index, time: +t.time.toFixed(4), playing: t.playing, speed: t.speed, loop: t.loop },
+    animation: { frame: index, time: +t.time.toFixed(4), playing: t.playing, speed: t.speed, loop: t.loop, ...(clips ? { clip: clips.current, clips: clips.names } : {}) },
     sprite: { show, onion, crop: crop && { x: crop[0], y: crop[1], width: crop[2], height: crop[3] } },
     zoom: { scale: +scale.toFixed(4), fit: zoom === null },
     controls: ['animation', 'sprite', 'zoom'],
   }), (c) => {
     let did = false;
+    if (c.animation?.clip != null && clips) {
+      if (!clips.names.includes(c.animation.clip)) throw refusal('not_found', `no clip "${c.animation.clip}"; clips: ${clips.names.join(', ')}`);
+      // The chosen clip opens in a fresh player, placed where the rest of the control says.
+      const { clip, ...rest } = c.animation;
+      clips.pick(clip, rest);
+      return true;
+    }
     if (c.animation) { if (!resolved || resolved.error) throw refusal('unavailable', error ?? 'the sheet is still loading'); applyAnimation(t, resolved, c.animation); did = true; }
     if (c.sprite) {
       if (c.sprite.show != null) { if (!['animation', 'sheet'].includes(c.sprite.show)) throw refusal('invalid', 'sprite.show is animation or sheet'); setShow(c.sprite.show); }
@@ -356,6 +368,7 @@ export function SpriteViewer({ src, sheet, label, viewerId, shows, onStatus, ini
         : html`<${FrameCanvas} img=${image.img} resolved=${resolved} index=${index} onion=${onion} scale=${scale} crop=${crop} />`}
     </div>
     <div class="viewer-tools">
+      ${clips && clips.names.length > 1 && html`<select class="tool" aria-label="Animation" value=${clips.current} onChange=${(e) => clips.pick(e.target.value, { playing: t.playing })}>${clips.names.map((n) => html`<option value=${n}>${n}</option>`)}</select>`}
       <button class="tool" onClick=${() => setZoom(null)} title="Fit">Fit</button>
       <button class="tool" onClick=${() => setZoom(1)} title="Actual size">1:1</button>
       <span class="tool-readout">${Math.round(scale * 100)}%</span>

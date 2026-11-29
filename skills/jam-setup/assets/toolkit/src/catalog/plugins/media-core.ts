@@ -100,4 +100,18 @@ const model: MediaKind = {
   }
 }
 
-export const mediaCore = definePlugin({ name: "media-core", mediaKinds: [image, video, model, audio] })
+// A sprite in Aseprite's own format: magic 0xA5E0 after the file size, then a frame count, a size
+// and a color depth of 8, 16 or 32 bits. Optional: only projects that link such files use it; the
+// page decodes and plays them.
+const aseprite: MediaKind = {
+  id: "aseprite",
+  label: "Aseprite sprite",
+  extensions: ["aseprite", "ase"],
+  sniff: (head) => {
+    if (head.length < 14 || head[4] !== 0xe0 || head[5] !== 0xa5) return null
+    const word = (at: number) => head[at]! | (head[at + 1]! << 8)
+    return word(8) > 0 && word(10) > 0 && [8, 16, 32].includes(word(12)) ? "application/x-aseprite" : null
+  }
+}
+
+export const mediaCore = definePlugin({ name: "media-core", mediaKinds: [image, video, model, audio, aseprite] })

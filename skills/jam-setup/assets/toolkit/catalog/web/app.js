@@ -6,6 +6,7 @@ import './kinds/image.js';
 import './kinds/video.js';
 import './kinds/model.js';
 import './kinds/audio.js';
+import './kinds/aseprite.js';
 import { loadKindModules, kindProblems, useMediaKinds } from './media-kinds.js';
 import { catalog } from './plugin-api.js';
 import { InboxView } from './inbox.js';
@@ -203,7 +204,7 @@ function Side({ route }) {
   // In the order the project declares its types (heroes before warriors before summons), not alphabetical.
   const declared = Object.keys(s.schema?.schema?.types ?? {});
   const types = [...(mine?.facets.type?.values ?? [])].sort((a, b) => declared.indexOf(a.value) - declared.indexOf(b.value));
-  const categories = mine?.facets.cat.values.filter(c => !c.value.includes('/')) ?? [];
+  const categories = mine?.facets.cat?.values.filter(c => !c.value.includes('/')) ?? [];
   const typePlural = (t) => s.schema?.schema?.types?.[t.value]?.plural ?? t.label;
   return html`<nav class="side" aria-label="Catalog">
     ${scope && html`<div class="nav-caption" title=${scope.description}>${scope.label}</div>

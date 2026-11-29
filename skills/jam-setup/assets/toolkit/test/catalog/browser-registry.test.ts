@@ -40,7 +40,7 @@ test("a plugin's media kind is recognised, served, shown, controlled, compared a
   try {
     // The engine half: recognised by bytes, labelled, with the address of its browser module.
     const schema = await s.app.run("schema", {})
-    assert.deepEqual(Object.keys(schema.mediaKinds), ["image", "video", "model", "audio", "text"])
+    assert.deepEqual(Object.keys(schema.mediaKinds), ["image", "video", "model", "audio", "aseprite", "text"])
     assert.equal(schema.mediaKinds.text.label, "Text")
     assert.match(schema.mediaKinds.text.web, /^\/project\/kind\/text\?v=[0-9a-f]{16}$/)
     const detail = await s.app.run("unit.get", { id: "scene/workshop" })
@@ -223,7 +223,7 @@ test("the page has no list of media kinds of its own: the registry is the only p
     assert.deepEqual(hits, [], `${file} names a media kind`)
   }
   // Each built-in kind is one module that registers itself, like a plugin's.
-  for (const kind of ["image", "video", "model", "audio"]) {
+  for (const kind of ["image", "video", "model", "audio", "aseprite"]) {
     assert.match(readFileSync(new URL(`kinds/${kind}.js`, web), "utf8"), new RegExp(`registerMediaKind\\('${kind}', \\{`))
   }
 })

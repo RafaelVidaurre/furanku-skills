@@ -72,3 +72,35 @@ test("doctor: the default sections pass whatever they hold", async () => {
     cleanup(dir)
   }
 })
+
+test("a field's filter is offered only on lists of the types that filter by it, and doctor names filters that narrow nothing", async () => {
+  const dir = await makeProject({
+    extra: {
+      types: {
+        enemy: { label: "Enemy", fields: [{ key: "status", label: "Implementation", filter: true }, { key: "enabled", label: "Enabled", filter: true }], roles: [] },
+        drop: { label: "Drop", fields: [{ key: "rarity", label: "Rarity", filter: true }], roles: [] }
+      }
+    },
+    units: [
+      { id: "enemy/a", type: "enemy", attrs: { status: "Complete", enabled: "Yes" } },
+      { id: "enemy/b", type: "enemy", attrs: { status: "Broken", enabled: "Yes" } },
+      { id: "drop/a", type: "drop", attrs: { rarity: "Rare" } },
+      { id: "drop/b", type: "drop", attrs: { rarity: "Epic" } }
+    ]
+  })
+  try {
+    const app = await open(dir)
+    const offered = async (filters: Record<string, Array<string>>) => Object.keys((await app.run("unit.search", { filters })).facets).filter((key) => key.startsWith("attr."))
+    assert.deepEqual(await offered({}), [], "a list of mixed types offers no type's fields")
+    assert.deepEqual(await offered({ type: ["enemy"] }), ["attr.status", "attr.enabled"])
+    assert.deepEqual(await offered({ type: ["drop"] }), ["attr.rarity"])
+    assert.deepEqual(await offered({ "attr.rarity": ["Rare"] }), ["attr.rarity"], "a filter in use stays offered")
+    assert.deepEqual((await app.run("unit.search", { filters: { "attr.rarity": ["Rare"] } })).units.map((u: Any) => u.id), ["drop/a"])
+    const report = await app.run("doctor", {})
+    assert.deepEqual(report.checks.find((c: Any) => c.name === "filters").problems.map((p: Any) => p.message), [
+      "Enemy: the \"Enabled\" filter offers one value (Yes) across 2 units; drop `filter` from the field or fix what fills it"
+    ])
+  } finally {
+    cleanup(dir)
+  }
+})

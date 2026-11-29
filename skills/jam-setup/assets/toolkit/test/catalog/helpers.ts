@@ -91,6 +91,51 @@ export const png = (
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))])
 }
 
+/**
+ * A small RGBA Aseprite file: `frames` colors (one per frame, filling a `w` × `h` cel that sits at
+ * `x`, `y`), each shown for `duration` ms, an invisible layer above that must never be drawn, and
+ * `tags` as `{ name, from, to, direction? }` (direction 0 forward, 1 reverse, 2 ping-pong).
+ */
+export const aseprite = ({ width = 8, height = 8, frames = [[255, 0, 0, 255]], duration = 100, cel = { x: 2, y: 2, w: 4, h: 4 }, tags = [] }: {
+  width?: number
+  height?: number
+  frames?: ReadonlyArray<ReadonlyArray<number>>
+  duration?: number
+  cel?: { x: number; y: number; w: number; h: number }
+  tags?: ReadonlyArray<{ name: string; from: number; to: number; direction?: number }>
+} = {}): Buffer => {
+  const word = (n: number) => { const b = Buffer.alloc(2); b.writeUInt16LE(n); return b }
+  const short = (n: number) => { const b = Buffer.alloc(2); b.writeInt16LE(n); return b }
+  const dword = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b }
+  const text = (value: string) => Buffer.concat([word(Buffer.byteLength(value)), Buffer.from(value)])
+  const chunk = (type: number, data: Buffer) => Buffer.concat([dword(data.length + 6), word(type), data])
+  const layer = (name: string, visible: boolean) => chunk(0x2004, Buffer.concat([word(visible ? 3 : 2), word(0), word(0), word(0), word(0), word(0), Buffer.from([255, 0, 0, 0]), text(name)]))
+  const celChunk = (index: number, rgba: ReadonlyArray<number>) => {
+    const pixels = Buffer.alloc(cel.w * cel.h * 4)
+    for (let i = 0; i < cel.w * cel.h; i++) pixels.set(rgba, i * 4)
+    return chunk(0x2005, Buffer.concat([word(index), short(cel.x), short(cel.y), Buffer.from([255]), word(2), short(0), Buffer.alloc(5), word(cel.w), word(cel.h), deflateSync(pixels)]))
+  }
+  const tagChunk = chunk(0x2018, Buffer.concat([word(tags.length), Buffer.alloc(8), ...tags.map((tag) => Buffer.concat([word(tag.from), word(tag.to), Buffer.from([tag.direction ?? 0]), word(0), Buffer.alloc(6), Buffer.from([0, 0, 0, 0]), text(tag.name)]))]))
+  const body = frames.map((rgba, index) => {
+    const chunks = [...(index === 0 ? [layer("base", true), layer("hidden", false), tagChunk] : []), celChunk(0, rgba), celChunk(1, [0, 255, 0, 255])]
+    const content = Buffer.concat(chunks)
+    return Buffer.concat([dword(content.length + 16), word(0xf1fa), word(chunks.length), word(duration), Buffer.alloc(2), dword(chunks.length), content])
+  })
+  const header = Buffer.alloc(128)
+  const total = 128 + body.reduce((sum, frame) => sum + frame.length, 0)
+  header.writeUInt32LE(total, 0)
+  header.writeUInt16LE(0xa5e0, 4)
+  header.writeUInt16LE(frames.length, 6)
+  header.writeUInt16LE(width, 8)
+  header.writeUInt16LE(height, 10)
+  header.writeUInt16LE(32, 12)
+  header.writeUInt32LE(1, 14)
+  header.writeUInt16LE(duration, 18)
+  header[34] = 1
+  header[35] = 1
+  return Buffer.concat([header, ...body])
+}
+
 /** A small self-contained GLB: quads, optionally with named animation clips. */
 export const glb = async ({ clips = [], meshes = 1, size = 1 }: { size?: number; clips?: ReadonlyArray<string>; meshes?: number } = {}): Promise<Buffer> => {
   const doc = new Document()

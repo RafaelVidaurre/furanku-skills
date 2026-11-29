@@ -81,7 +81,7 @@ export function UnitDetail({ route, ctx }) {
 // animations cut from one sheet), else by role and asset.
 const linkOfPart = (d, p) => d.links.find((x) => x.part === p.id) ?? d.links.find((x) => x.asset.id === p.asset && x.role === p.role);
 // Presentation belongs to the link. One source image may have several crops or animations.
-const linkMedia = (link) => link && { ...link.asset, sheet: link.sheet, crop: link.crop };
+const linkMedia = (link) => link && { ...link.asset, sheet: link.sheet, crop: link.crop, tag: typeof link.meta?.tag === 'string' ? link.meta.tag : undefined };
 
 // An inspector's own state (its selections) lives in the page address, so a link reopens it as it was.
 const inspectorStateOf = (route) => { try { return JSON.parse(route.query.get('vs') ?? '{}'); } catch { return {}; } };
