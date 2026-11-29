@@ -7,7 +7,7 @@ description: Produce or redo a model's surface on its final UVs, by baking from 
 
 The operation gives a mesh its **surface**: the maps a metallic-roughness material reads through the mesh's one UV set. It is defined by what goes in (a mesh with final UVs, a source of appearance, a budget), what comes out (the mesh with its material and maps, as one GLB) and the evidence (a measurement, a texture report, stills); the scripts here are one way to produce them.
 
-`jam` below is `node tools/jam/jam.mjs`, the toolkit `jam-setup` installs. `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line.
+`jam` below is `node tools/jam/jam.mjs`, the toolkit the `jam-setup` skill installs with `--recipes` (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line.
 
 ## Steps
 

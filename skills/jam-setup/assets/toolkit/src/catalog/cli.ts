@@ -10,8 +10,10 @@ import * as Layer from "effect/Layer"
 import { type CommandGroup, Output } from "../kernel/cli.ts"
 import { Detached } from "../kernel/Detached.ts"
 import { fail, type ToolError, toolError } from "../kernel/errors.ts"
+import { ProjectFiles } from "../kernel/ProjectFiles.ts"
 import type { ActionInfo } from "./Actions.ts"
 import { Catalog, type RunMeta } from "./Catalog.ts"
+import { CONFIG_FILE } from "./CatalogConfig.ts"
 import { migrateCommand } from "./migrate/command.ts"
 import { callAction } from "./server/client.ts"
 import { serverCommands } from "./server/commands.ts"
@@ -187,9 +189,43 @@ const unlock = Command.make(
     })
 ).pipe(Command.withDescription("Remove a record lock whose owning process has exited on this machine"))
 
+// `jam catalog init`: the catalog's own setup, so it needs nothing else to have run. It writes
+// catalog.config.json with the plugins asked for (and `jam` when the project uses jam recipes), and
+// with --manifest a starter manifest for hand-declared content. It never replaces an existing file.
+const STARTER_MANIFEST = new URL("../../defaults/catalog-manifest.json", import.meta.url)
+const init = Command.make(
+  "init",
+  {
+    plugin: Flag.String("plugin").pipe(Flag.withDescription("A plugin to list, in order: a built-in name (engine, jam) or a project module path; repeatable"), Flag.atLeast(0)),
+    manifest: Flag.String("manifest").pipe(Flag.withDescription("Also list the manifest plugin and create this file as a starter manifest for hand-declared content"), Flag.optional)
+  },
+  (flags) =>
+    Effect.gen(function*() {
+      const files = yield* ProjectFiles
+      if (yield* files.exists(CONFIG_FILE)) {
+        return yield* fail("conflict", `${CONFIG_FILE} already exists`, { fix: `edit it, or run jam catalog migrate when it is from an older toolkit` })
+      }
+      const manifest = Option.getOrUndefined(flags.manifest)
+      const named = [...flags.plugin]
+      const jam = (yield* files.exists("jam.config.json")) && !named.includes("jam") ? ["jam"] : []
+      const plugins = [...(manifest === undefined ? [] : [{ plugin: "manifest", options: { file: manifest } }]), ...named, ...jam]
+      const created: Array<string> = []
+      if (manifest !== undefined && !(yield* files.exists(manifest))) {
+        const folder = manifest.includes("/") ? manifest.slice(0, manifest.lastIndexOf("/")) : "."
+        const starter = yield* Effect.tryPromise({ try: () => import("node:fs/promises").then((fs) => fs.readFile(STARTER_MANIFEST, "utf8")), catch: (cause) => toolError("unavailable", `the starter manifest could not be read: ${String(cause)}`) })
+        yield* files.writeJson(manifest, { ...(JSON.parse(starter) as Record<string, unknown>), assetRoots: [folder], unitFiles: [`${folder === "." ? "" : `${folder}/`}units`] })
+        created.push(manifest)
+      }
+      yield* files.writeJson(CONFIG_FILE, { version: 3, plugins })
+      created.unshift(CONFIG_FILE)
+      const result = { created, plugins: plugins.map((entry) => (typeof entry === "string" ? entry : entry.plugin)) }
+      yield* (yield* Output).emit(result, `created ${created.join(", ")}\nplugins: ${result.plugins.join(", ") || "none yet"}`)
+    })
+).pipe(Command.withDescription("Set up the catalog in this project: catalog.config.json, and a starter manifest with --manifest"), Command.withExamples([{ command: "jam catalog init --plugin engine --plugin ./jam/catalog/game.ts", description: "List the engine's content and a project plugin" }]))
+
 const catalog = Command.make("catalog").pipe(
   Command.withDescription("Browse, organise and review project content"),
-  Command.withSubcommands([actions, run, inbox, doctor, unlock, migrateCommand, ...serverCommands])
+  Command.withSubcommands([init, actions, run, inbox, doctor, unlock, migrateCommand, ...serverCommands])
 )
 
 export const group: CommandGroup = {

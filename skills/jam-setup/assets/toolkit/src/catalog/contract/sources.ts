@@ -30,6 +30,11 @@ export interface FieldInput {
   readonly filter?: boolean
   readonly derived?: boolean
   readonly summary?: boolean
+  /**
+   * How the project or engine stores the unit (paths, ids, classes, references): shown only under
+   * the unit's collapsed Technical details, never among its gameplay fields or on its card.
+   */
+  readonly technical?: boolean
 }
 
 /**

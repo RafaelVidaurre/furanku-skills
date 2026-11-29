@@ -164,6 +164,26 @@ const filterCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
   return problems
 }
 
+/** A value that names where something is stored: a path with an extension, or an engine or resource address. */
+const STORAGE = /^(?:[a-z]+:)?[a-z][a-z0-9+.-]*:\/\/\S+$|^[^\s/]+(?:\/[^\s/]+)+\.[A-Za-z0-9]{1,8}$/
+/** Fields shown among a unit's gameplay details whose values are mostly paths or addresses: they belong under Technical details. */
+const storageFieldCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
+  const problems: Array<CheckProblem> = []
+  for (const [key, type] of Object.entries(p.snapshot.schema.types)) {
+    const units = p.snapshot.units.filter((unit) => unit.type === key)
+    for (const field of type.fields.filter((candidate) => !candidate.technical && !candidate.derived)) {
+      const values = units.flatMap((unit) => {
+        const value = unit.attrs[field.key]
+        return (Array.isArray(value) ? value : [value]).filter((item): item is string => typeof item === "string")
+      })
+      if (values.length > 0 && values.filter((value) => STORAGE.test(value)).length * 2 >= values.length) {
+        problems.push({ subject: `type:${key}`, severity: "info", message: `${type.label}: "${field.label}" holds paths or addresses, which is how the unit is stored; mark the field \`technical: true\` so it sits under Technical details` })
+      }
+    }
+  }
+  return problems
+}
+
 interface CheckRun {
   readonly name: string
   readonly label: string
@@ -183,6 +203,7 @@ const runChecks = (env: ReadEnv): Effect.Effect<Array<CheckRun>, never, ActionSe
       { name: "structure", label: "Top bar and sidebar", plugin: "catalog", problems: structureCheck(p) },
       { name: "display", label: "Cards of one type drawn alike", plugin: "catalog", problems: displayCheck(p) },
       { name: "filters", label: "Filters that narrow nothing", plugin: "catalog", problems: filterCheck(p) },
+      { name: "fields", label: "Technical values among gameplay fields", plugin: "catalog", problems: storageFieldCheck(p) },
       { name: "waiting-reviews", label: "Reviews waiting on a person", plugin: "catalog", problems: waitingCheck(p) }
     ]
     const fromPlugins = yield* Effect.forEach(p.plugins.checks, (owned: Owned<Check>) =>

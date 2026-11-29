@@ -11,13 +11,14 @@ The installer prints one JSON object and exits 2 when the toolkit's npm packages
 | `installed` | `installed`, `upgraded` or `reinstalled (unchanged)` |
 | `dependencies.jam` | `installed`, or `failed: <reason>`: fix the reason and run the installer again |
 | `dependencies.imaging` | `available`, `installed in private venv`, or `missing: <reason>`. Needed only for cropping turnarounds |
-| `configuration` | `missing` (run `jam setup`), `version 2`, or the result of migrating a version 1 file |
-| `roots` | The content folders `.gitignore` and Git LFS rules were written for. After choosing other folders in `jam setup`, run the installer again |
-| `catalogConfig`, `catalogManifest` | What was created for the catalog: `created`, `present`, `added the jam plugin`, or `left as it is` for a `catalog.config.json` that is not version 3 |
-| `catalogMigration` | What the toolkit's own `jam catalog migrate --dry-run` answered: `current`; `needs migration: run jam catalog migrate` for files an older toolkit wrote, which the catalog refuses until they are migrated with [catalog-migration.md](catalog-migration.md); `dry run refused: <why>` naming files to repair; or `not checked` while the toolkit's packages are not installed |
-| `lfs` | Whether content binaries are tracked in Git LFS, or why not |
-| `dcc.blender` | The Blender found, or `null`: needed only for local Blender steps |
-| `doctor` | `jam doctor`'s report |
+| `pipeline` | Whether the asset pipeline was set up: `set up (--recipes)`, `kept up` (the project has `jam.config.json`), or `not set up` (only the toolkit) |
+| `configuration` | `missing` (with the pipeline, run `jam setup`), `version 2`, or the result of migrating a version 1 file |
+| `roots` | With the pipeline: the scratch folder `.gitignore` covers. After choosing other folders in `jam setup`, run the installer again |
+| `catalogConfig` | With the pipeline: whether the jam plugin is listed in a version 3 `catalog.config.json` (`present`, `added the jam plugin`, `left as it is`), or that none exists yet (`jam catalog init` creates one) |
+| `catalogMigration` | `no catalog in this project`, or what the toolkit's own `jam catalog migrate --dry-run` answered: `current`; `needs migration: run jam catalog migrate` for files an older toolkit wrote, which the catalog refuses until they are migrated with [catalog-migration.md](catalog-migration.md); `dry run refused: <why>` naming files to repair; or `not checked` while the toolkit's packages are not installed |
+| `lfs` | Always `not changed`: Git LFS is the person's decision (the `jam-setup` skill, "Git LFS") |
+| `dcc.blender` | With the pipeline: the Blender found, or `null`: needed only for local Blender steps |
+| `doctor` | With the pipeline: `jam doctor`'s report |
 | `fixes` | Missing tools, each with what it is for and the install command for this operating system |
 | `next` | What remains, in order |
 
@@ -34,7 +35,7 @@ For each entry in `fixes`, say what the tool is for, recommend installing the on
 | Tool | Needed for | When missing |
 | --- | --- | --- |
 | Node.js 22.20+ | Everything | Install it first; the toolkit installs its own npm packages on first use |
-| Git, Git LFS | Versioning content binaries | Work continues; binaries are not tracked in LFS until it is installed and the installer is run again |
+| Git LFS | Storing content binaries outside Git's history, when the person chooses it | Nothing changes; the toolkit works the same with or without it |
 | Python 3.10+ with Pillow and numpy | `jam crop` (turnaround views) | The installer makes a private environment when the system Python lacks the packages. By hand: `jam python -- -m pip install -r <toolkit>/requirements.txt` (arguments that start with a dash go after `--`) |
 | Blender | Local model steps and FBX conversion | Optional until such a step is chosen |
 | ffmpeg | Audio processing | Optional until sound or voice work |

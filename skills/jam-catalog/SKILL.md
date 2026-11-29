@@ -7,7 +7,12 @@ description: Browse, organise and review a game project's content through its lo
 
 The catalog shows what this checkout contains (uncommitted files included): units declared in the project's manifest, jam runs, the game engine's assets when the `engine` plugin is listed, and whatever project plugins add. Notes, categories, tags, collections, review submissions and decisions are files under `.catalog/` that travel with Git. The catalog never commits or pushes.
 
-`jam` below is `node tools/jam/jam.mjs`; a missing toolkit is the `jam-recipe` skill's to route.
+`jam` below is `node tools/jam/jam.mjs`. The catalog needs nothing but the toolkit itself:
+
+- **No `tools/jam/`:** run the `jam-setup` skill's installer with no options, `node <jam-setup skill folder>/scripts/install.mjs` (when that skill is not installed: `npx skills add rafaelvidaurre/furanku-skills --skill jam-setup`, then reload skills). It adds the toolkit folder and its packages and changes nothing else in the project.
+- **No `catalog.config.json`:** `jam catalog init`, with `--plugin <name or path>` for each source the project needs and `--manifest <file>` for hand-declared content; `tools/jam/docs/catalog-integration.md` says which sources fit. It never replaces an existing file.
+
+Done when `jam catalog run summary` answers.
 
 ## The link, and what is waiting
 

@@ -104,3 +104,36 @@ test("a field's filter is offered only on lists of the types that filter by it, 
     cleanup(dir)
   }
 })
+
+test("a unit's page data: technical fields are marked, kept off cards, and doctor names path-like gameplay fields", async () => {
+  const dir = await makeProject({
+    extra: {
+      types: {
+        enemy: {
+          label: "Enemy",
+          fields: [
+            { key: "health", label: "Health", kind: "number", group: "Stats" },
+            { key: "scene", label: "Gameplay scene" },
+            { key: "spec", label: "Spec", technical: true }
+          ],
+          roles: []
+        }
+      }
+    },
+    units: [
+      { id: "enemy/a", type: "enemy", attrs: { health: 40, scene: "game/enemies/a/a.tscn", spec: "res://enemies/a.tres", stray: "x" } },
+      { id: "enemy/b", type: "enemy", attrs: { health: 60, scene: "game/enemies/b/b.tscn", spec: "res://enemies/b.tres" } }
+    ]
+  })
+  try {
+    const app = await open(dir)
+    const unit = await app.run("unit.get", { id: "enemy/a" })
+    assert.deepEqual(unit.type.fields.map((f: Any) => [f.key, f.technical, f.summary]), [["health", false, true], ["scene", false, true], ["spec", true, false]])
+    const report = await app.run("doctor", {})
+    assert.deepEqual(report.checks.find((c: Any) => c.name === "fields").problems.map((p: Any) => p.message), [
+      "Enemy: \"Gameplay scene\" holds paths or addresses, which is how the unit is stored; mark the field `technical: true` so it sits under Technical details"
+    ])
+  } finally {
+    cleanup(dir)
+  }
+})

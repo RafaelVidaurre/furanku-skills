@@ -7,7 +7,7 @@ description: Show the generation providers a game project can use with the jam t
 
 A **provider** is a generation service the project can use: a program, an MCP server, a skill or the agent's own tool. Its descriptor in the toolkit says what it serves, in which modes, how it is reached, its unit and its free balance read. This skill reads those facts through the toolkit and puts them in front of the person. It never restates a provider's facts itself.
 
-`jam` is `node tools/jam/jam.mjs` (the `jam-setup` skill installs it). The neutral provider rules (routes, callable, spending) are in `tools/jam/docs/providers.md`; each provider's own page is under `tools/jam/docs/providers/`.
+`jam` is `node tools/jam/jam.mjs` (the `jam-setup` skill installs it with `--recipes`; `npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). The neutral provider rules (routes, callable, spending) are in `tools/jam/docs/providers.md`; each provider's own page is under `tools/jam/docs/providers/`.
 
 The request may narrow the answer:
 

@@ -921,3 +921,18 @@ audio-thumb canvas { width: 100%; height: 100%; object-fit: fill; }
 .stage-full .cmp.full .cmp-side .viewer, .stage-full .cmp.full .frame, .stage-full .cmp.full .slider { height: calc(100vh - 165px); height: calc(100dvh - 165px); }
 .full-nav { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .full-step { min-width: 56px; min-height: 36px; justify-content: center; }
+
+/* A unit's fields: what designers read first (a compact stat grid, then text at full width), and
+   how the unit is stored under Technical details, small and monospaced. */
+.attrs.stats { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.attrs.stats dd { font-size: 16px; font-weight: 600; }
+.content-properties .attrs.stats { gap: 14px 18px; }
+.content-properties .attrs.stats dd { font-size: 16px; font-weight: 600; line-height: 1.3; white-space: normal; }
+.attrs.prose { grid-template-columns: 1fr; margin-top: 12px; }
+.tech { margin: 0 0 10px; display: grid; gap: 6px; }
+.tech > div { display: grid; grid-template-columns: minmax(90px, 32%) 1fr; gap: 10px; align-items: baseline; min-width: 0; }
+.tech > div:has(> dd:only-child) { grid-template-columns: 1fr; }
+.tech dt { font-size: 11px; color: var(--faint); }
+.tech dd { margin: 0; font: 11.5px/1.45 var(--mono); color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+.tech dd ul.value-list { margin: 0; padding-left: 14px; }
+.attr-wrap.technical .attr-group { margin: 6px 0 6px; }

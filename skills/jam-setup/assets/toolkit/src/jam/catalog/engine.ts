@@ -198,16 +198,18 @@ const componentsOf = (asset: InventoryAsset): Record<string, unknown> | undefine
   }
 }
 
+// How the engine stores an asset. A person designing the game reads its properties; these are
+// technical details, shown collapsed on the unit's page.
 const BASE_FIELDS: ReadonlyArray<FieldInput> = [
-  { key: "class", label: "Engine class", filter: true },
-  { key: "engineId", label: "Engine id", kind: "code" },
-  { key: "file", label: "File", kind: "code", summary: false },
-  { key: "saved", label: "Saved by", summary: false, derived: true },
-  { key: "modules", label: "Code modules", summary: false, derived: true },
-  { key: "external", label: "Uses outside the project", summary: false, derived: true },
-  { key: "names", label: "Searchable names", summary: false, derived: true },
-  { key: PREVIEW, label: "Preview", summary: false, derived: true },
-  { key: SOURCE_FILES, label: "Imported from (as the engine recorded it)", summary: false, derived: true, help: "Each file the engine imported this asset from: the path it stored, the project path when that file is in this checkout, and its MD5" }
+  { key: "class", label: "Engine class", filter: true, technical: true },
+  { key: "engineId", label: "Engine id", kind: "code", technical: true },
+  { key: "file", label: "File", kind: "code", technical: true },
+  { key: "saved", label: "Saved by", derived: true, technical: true },
+  { key: "modules", label: "Code modules", derived: true, technical: true },
+  { key: "external", label: "Uses outside the project", derived: true, technical: true },
+  { key: "names", label: "Searchable names", derived: true, technical: true },
+  { key: PREVIEW, label: "Preview", derived: true, technical: true },
+  { key: SOURCE_FILES, label: "Imported from (as the engine recorded it)", derived: true, technical: true, help: "Each file the engine imported this asset from: the path it stored, the project path when that file is in this checkout, and its MD5" }
 ]
 
 /** The version a preview is made for (the index's `version`): the engine's content hash, else the size and modification time the inventory read. */
@@ -329,22 +331,22 @@ export const contentOf = (inventory: EngineInventory, options: Options, previews
       ...types[type],
       fields: [
         ...BASE_FIELDS,
-        { key: USES, label: "Uses", kind: "refs", summary: false },
+        { key: USES, label: "Uses", kind: "refs", technical: true },
         ...[...properties].sort(([a], [b]) => a.localeCompare(b)).map(([key, refs]): FieldInput => ({ key, label: words(key), group: "Properties", ...(refs ? { kind: "refs" } : {}), ...(options.filters.has(key) ? { filter: true } : {}) })),
         ...(composed.has(type)
           ? [
             { key: COMPONENTS, label: "Components", group: "Properties", filter: true, help: "The classes of the components the asset holds, inherited ones included" },
-            { key: COMPONENT_DETAILS, label: "Component values", group: "Properties", summary: false, help: "Each component's name, class and the property values its file or the engine gives" }
+            { key: COMPONENT_DETAILS, label: "Component values", technical: true, help: "Each component's name, class and the property values its file or the engine gives" }
           ] satisfies ReadonlyArray<FieldInput>
           : []),
         ...(properties.size > 0
           ? [
-            { key: "fieldsSource", label: "Property values from", summary: false, derived: true, help: "file: what the file itself sets. engine: effective values, inherited and native defaults included" },
-            { key: "fieldsError", label: "Properties could not be read", summary: false },
-            { key: "fieldsEngineError", label: "The engine could not give effective values", summary: false }
+            { key: "fieldsSource", label: "Property values from", derived: true, technical: true, help: "file: what the file itself sets. engine: effective values, inherited and native defaults included" },
+            { key: "fieldsError", label: "Properties could not be read", technical: true },
+            { key: "fieldsEngineError", label: "The engine could not give effective values", technical: true }
           ] satisfies ReadonlyArray<FieldInput>
           : []),
-        ...own.map((key): FieldInput => ({ key, label: words(key), group: "Engine metadata", derived: true, summary: false, ...(options.filters.has(key) ? { filter: true } : {}) }))
+        ...own.map((key): FieldInput => ({ key, label: words(key), group: "Engine metadata", derived: true, technical: true, ...(options.filters.has(key) ? { filter: true } : {}) }))
       ]
     }
   }

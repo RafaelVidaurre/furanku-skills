@@ -7,7 +7,7 @@ description: Unwrap or repair a mesh's UVs so its surface can be textured and ba
 
 The operation gives a mesh one **layout**: the map from its surface to a texture. It is defined by what goes in (a mesh with final topology, a texture size), what comes out (the same mesh with one UV set) and the evidence (a report within stated thresholds, a layout drawing, checker stills); the scripts here are one way to produce them.
 
-`jam` below is `node tools/jam/jam.mjs`, the toolkit `jam-setup` installs. `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line.
+`jam` below is `node tools/jam/jam.mjs`, the toolkit the `jam-setup` skill installs with `--recipes` (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line.
 
 ## Steps
 
