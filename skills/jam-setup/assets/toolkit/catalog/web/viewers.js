@@ -1,8 +1,13 @@
 // What every media viewer shares: the loading and error overlay, the viewer shown when media
 // cannot be shown, and the one component that shows an asset of any kind by asking the registry.
+import { createContext } from 'preact';
 import { html } from './core.js';
 import { useViewer } from './controller.js';
 import { mediaKind, useMediaKinds, kindsLoading } from './media-kinds.js';
+
+// A page whose stage can fill the screen provides `{ full, setFull }`: a viewer's full-screen button
+// then enlarges the whole stage, which keeps its own navigation, instead of opening a layer of its own.
+export const StageFullscreen = createContext(null);
 
 export const Msg = ({ status, error, onRetry, name }) => html`
   ${status === 'loading' && html`<div class="viewer-msg" aria-live="polite"><span class="spin" aria-label="Loading"></span></div>`}
