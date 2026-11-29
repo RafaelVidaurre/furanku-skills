@@ -1,5 +1,5 @@
-import { html, useState, useRef, useEffect, useQuery, write, href, withQuery, entityHref, ago, Icon, Person, Verdict, VerdictBar, VERDICT, STATE_LABEL, useDraft, useDialog, useUnsaved, toast, newRequestId, ErrorLine, shortHash, CopyId, replace, parseHash, isTyping, scopes, scopeOf, defaultScope, pixelArt } from './core.js';
-import { MediaViewer, UnavailableViewer } from './viewers.js';
+import { html, useState, useRef, useEffect, useQuery, write, href, withQuery, entityHref, ago, Icon, Person, Verdict, VerdictBar, VERDICT, STATE_LABEL, useDraft, useDialog, useUnsaved, ownsArrows, readPref, writePref, toast, newRequestId, ErrorLine, shortHash, CopyId, replace, parseHash, isTyping, scopes, scopeOf, defaultScope, pixelArt } from './core.js';
+import { MediaViewer, UnavailableViewer, StageFullscreen } from './viewers.js';
 import { mediaKind } from './media-kinds.js';
 import { PreviewHost } from './previews.js';
 import { CompareRows } from './compare.js';
@@ -403,6 +403,12 @@ function ItemView({ sub, item, view, viewError, setView, idx, goItem }) {
   const saving = useRef(false);
   const stageRef = useRef(null);
   const attributesRef = useRef(null);
+  // Wide puts the stage across the page and the decision column below it; remembered in this browser.
+  const [wide, setWide] = useState(() => readPref('review-wide', ['1', '0']) === '1');
+  const toggleWide = () => { writePref('review-wide', wide ? '0' : '1'); setWide(!wide); };
+  // Full screen enlarges the whole stage, so stepping through views keeps it open.
+  const [full, setFull] = useState(false);
+  const fullRef = useDialog(() => setFull(false), undefined, full);
   const update = (x) => setDraft({ ...d, ...x });
   const parts = item.parts.filter(p => p.reviewable !== false);
   // An item that chooses one option is decided by a pick; anything else by verdicts per part.
@@ -430,14 +436,13 @@ function ItemView({ sub, item, view, viewError, setView, idx, goItem }) {
   };
   useEffect(() => {
     const key = (e) => {
-      if (e.defaultPrevented || isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.scrim')) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.scrim')) return;
+      // Left and Right step views wherever focus is, unless the focused control uses them itself.
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        // Read the current view from the URL: rapid presses must not reuse a stale selection.
-        const cur = parseHash().query.get('view');
-        const i = Math.max(0, primaryViews.findIndex((v) => v.id === cur));
-        const n = primaryViews[i + (e.key === 'ArrowRight' ? 1 : -1)];
-        if (n) { setView(n.id); e.preventDefault(); }
+        if (!e.shiftKey && !ownsArrows(e) && stepView(e.key === 'ArrowRight' ? 1 : -1)) e.preventDefault();
+        return;
       }
+      if (isTyping(e)) return;
       if (e.key === ']' && sub.items[idx + 1]) goItem(sub.items[idx + 1].id);
       if (e.key === '[' && idx > 0) goItem(sub.items[idx - 1].id);
       if (e.key === 'a' && !e.repeat && !chooses) { e.preventDefault(); save({ whole: 'approved', exceptions: {} }, d.comment, newRequestId()); }
@@ -471,7 +476,16 @@ function ItemView({ sub, item, view, viewError, setView, idx, goItem }) {
   const pixelView = !!view && !isCapture(item.parts.find((p) => p.id === view.part)) && pixelArt(item.targetType);
   const references = item.views.filter((v) => !primaryViews.includes(v));
   const vIdx = primaryViews.indexOf(view);
-  const stepView = (dir) => { const n = primaryViews[vIdx + dir]; if (n) setView(n.id); };
+  // Buttons, arrow keys and swipes take one step from the view in the address (rapid steps never
+  // reuse a stale one) and stop at either end.
+  const stepView = (dir) => {
+    const cur = parseHash().query.get('view') ?? view?.id;
+    const i = primaryViews.findIndex((v) => v.id === cur);
+    const n = i < 0 ? (dir > 0 ? primaryViews[0] : null) : primaryViews[i + dir];
+    if (n) setView(n.id);
+    return !!n;
+  };
+  const viewPager = (cls, size) => vIdx >= 0 && primaryViews.length > 1 && html`<button class=${cls} disabled=${vIdx <= 0} onClick=${() => stepView(-1)} aria-label="Previous view"><${Icon} name="back" size=${size} /></button><span class="muted small">${vIdx + 1}/${primaryViews.length}</span><button class=${cls} disabled=${vIdx >= primaryViews.length - 1} onClick=${() => stepView(1)} aria-label="Next view"><${Icon} name="chev" size=${size} /></button>`;
   const swipe = useSwipe(stepView);
   // Historical default captions include the item's name. Keep authored view names (including
   // multiple views of one part), while using the part label for those default captions.
@@ -498,27 +512,32 @@ function ItemView({ sub, item, view, viewError, setView, idx, goItem }) {
         ${sub.items.length > 1 && html`<span class="item-pager"><span class="muted small">${idx + 1} / ${sub.items.length}</span>
         <button class="icon-btn sm" disabled=${idx === 0} onClick=${() => goItem(sub.items[idx - 1].id)} aria-label="Previous item" title="Previous item ([)"><${Icon} name="back" size=${12} /></button>
         <button class="icon-btn sm" disabled=${idx === sub.items.length - 1} onClick=${() => goItem(sub.items[idx + 1].id)} aria-label="Next item" title="Next item (])"><${Icon} name="chev" size=${12} /></button></span>`}
+        ${item.views.length > 0 && html`<button class=${`icon-btn sm wide-toggle${wide ? ' on' : ''}`} aria-pressed=${wide} aria-label="Wide view" title="Wide view" onClick=${toggleWide}><${Icon} name="wide" size=${14} /></button>`}
       </div>
     </header>
-    <div class="d-body">
+    <div class=${`d-body${wide ? ' wide' : ''}`}>
       <div class="d-main">
         ${item.text && html`<div class="item-text"><${Markdown} text=${item.text} label="About this item" /></div>`}
-        ${item.views.length > 0 && html`<div class="stage">
+        ${item.views.length > 0 && html`<div ref=${fullRef} class=${`stage${full ? ' stage-full dialog full' : ''}`} role=${full ? 'dialog' : undefined} aria-modal=${full ? 'true' : undefined} aria-label=${full ? 'Full screen' : undefined}><${StageFullscreen.Provider} value=${{ full, setFull }}>
+          ${full && html`<header class="dialog-h"><span class="caption">${view ? viewLabel(view) : ''}</span><span class="push"></span><button class="icon-btn" onClick=${() => setFull(false)} aria-label="Close full screen" autofocus><${Icon} name="x" /></button></header>`}
           <div id="review-preview" ref=${stageRef} tabindex="-1" aria-label="Preview" class=${`stage-view${view?.before || isPair(item, view) ? ' compare-view' : ''}${pixelView ? ' pixel-art' : ''}`} data-viewer-root data-active="true"><${EvidenceStage} sub=${sub} item=${item} view=${view} viewError=${viewError} /></div>
+          ${full && html`<nav class="full-nav" aria-label="Views">${viewPager('btn full-step', 18)}</nav>`}
           ${primaryViews.length > 0 && html`<div class="strip" role="tablist" aria-label="Views">${primaryViews.map((v) => html`<button key=${v.id} role="tab" aria-selected=${v === view} tabindex=${v === view ? 0 : -1} class=${`tile view-tile${v === view ? ' on' : ''}`} onClick=${() => v !== view && setView(v.id)}>${v.before && html`<span class="view-cmp" title=${`${v.before.label} / ${v.afterLabel} comparison`}><${Icon} name="split" size=${11} /></span>`}${viewLabel(v)}</button>`)}</div>`}
           ${view && html`<div class="asset-line caption-bar" ...${swipe}>
-            ${vIdx >= 0 && primaryViews.length > 1 && html`<button class="icon-btn sm" disabled=${vIdx <= 0} onClick=${() => stepView(-1)} aria-label="Previous view"><${Icon} name="back" size=${12} /></button><span class="muted small">${vIdx + 1}/${primaryViews.length}</span><button class="icon-btn sm" disabled=${vIdx >= primaryViews.length - 1} onClick=${() => stepView(1)} aria-label="Next view"><${Icon} name="chev" size=${12} /></button>`}
+            ${viewPager('icon-btn sm', 12)}
             <span class="caption">${viewLabel(view)}</span>
             ${view.shows && parts.length > 1 && html`<span class="chip shows-chip" title="The part this view shows">${parts.find((x) => x.id === view.shows)?.label ?? view.shows}</span>`}
             <button class="btn xs note-on-view" title="Add a note about what this view shows" onClick=${() => dispatchEvent(new CustomEvent('catalog:note-on-view', { detail: { item: item.id, view: view.id } }))}><${Icon} name="note" size=${11} />Note</button>
             ${(() => { const r = item.parts.find((x) => x.id === view.part)?.renderer; return r && html`<span class="renderer-badge" title="Rendered outside the catalog: these are the renderer's own pixels">${r}</span>`; })()}
             ${view.before?.from && html`<span class="push muted small">${view.before.label} from <${ReviewRef} id=${view.before.from.submission} member=${view.before.from.item} /></span>`}</div>`}
-        </div>`}
+        <//></div>`}
+        <div class="d-rest">
         ${hasBrief(sub) && (sub.items.length === 1
           ? html`<section class="block submission-note"><${BriefSections} sub=${sub} /></section>`
           : html`<details class="disclosure submission-note"><summary>Brief for all ${sub.items.length} items</summary><${BriefSections} sub=${sub} /></details>`)}
         ${references.length > 0 && html`<details class="disclosure"><summary>Supporting views (${references.length})</summary><div class="reference-links">${references.map(v => html`<button class="btn sm" onClick=${() => setView(v.id)}>${v.caption.replace(/Evidence[ ·:]*/gi, '')}</button>`)}</div></details>`}
         ${attrPart && html`<details ref=${attributesRef} tabindex="-1" class="disclosure"><summary>Properties</summary><${FrozenAttributes} part=${attrPart} /></details>`}
+        </div>
       </div>
       <div class="d-side">
         <section class=${`block${d.editing ? ' editing' : ''}`} aria-label="Decision" ref=${decisionRef}>

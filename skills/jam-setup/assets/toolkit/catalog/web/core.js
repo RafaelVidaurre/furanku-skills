@@ -198,6 +198,15 @@ export const fmtSize = (n) => (n == null ? '' : n < 1024 ? `${n} B` : n < 104857
 export const shortHash = (h) => (h ? h.slice(0, 8) : '');
 export const baseName = (p) => String(p).split('/').pop();
 export function isTyping(e) { return !!e.target.closest?.('input, textarea, select, [contenteditable], [role="slider"], video, [data-viewer-input]'); }
+// Left and Right belong to the focused control only where it uses them itself: text editing, a
+// slider, a list box or native media controls. Other controls that use arrows (a sprite player)
+// consume the key before it reaches the page.
+export function ownsArrows(e) { return !!e.target.closest?.('input, textarea, select, [contenteditable], [role="slider"], video, audio'); }
+
+// Browser preferences: kept in this browser only. A stored value that is missing, unreadable or
+// not one of `allowed` reads as null, so the caller's default applies.
+export function readPref(key, allowed) { try { const v = localStorage.getItem(`catalog-pref:${key}`); return allowed.includes(v) ? v : null; } catch { return null; } }
+export function writePref(key, value) { try { localStorage.setItem(`catalog-pref:${key}`, value); } catch { /* storage refused: the choice lasts for this page only */ } }
 export const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- Toasts ----------
@@ -220,6 +229,7 @@ const G = {
   stop: 'M10 3a7 7 0 1 1 0 14a7 7 0 0 1 0-14z M5 5l10 10', warn: 'M10 3l8 14H2z M10 8v4 M10 14.5v.01', expand: 'M3 8V3h5 M17 8V3h-5 M3 12v5h5 M17 12v5h-5', send: 'M3 10l14-6-6 14-2-6z',
   split: 'M3 4h14v12H3z M10 2v16', sideBySide: 'M2 5h7v10H2z M11 5h7v10h-7z', swap: 'M4 7h12 M13 4l3 3-3 3 M16 13H4 M7 10l-3 3 3 3',
   collapse: 'M8 3v5H3 M12 3v5h5 M8 17v-5H3 M12 17v-5h5', sidebar: 'M3 4h14v12H3z M8 4v12',
+  wide: 'M2 4v12 M18 4v12 M5 10h10 M8 7l-3 3 3 3 M12 7l3 3-3 3',
 };
 // `path` (SVG path data for a 20×20 box) wins over a named glyph: media kinds bring their own.
 export function Icon({ name, path, size = 14, cls = '' }) {
@@ -301,16 +311,18 @@ document.addEventListener('keydown', (e) => {
     else if (!e.shiftKey && document.activeElement === f.at(-1)) { f[0].focus(); e.preventDefault(); }
   }
 }, true);
-export function useDialog(onClose, triggerRef) {
+// `open` false keeps an element that is a dialog only some of the time (a stage shown full screen) out of the stack.
+export function useDialog(onClose, triggerRef, open = true) {
   const ref = useRef();
   const closeRef = useRef(onClose); closeRef.current = onClose;
   useEffect(() => {
+    if (!open) return;
     const prev = triggerRef?.current ?? document.activeElement;
     const entry = { ref, close: () => closeRef.current() };
     if (ref.current?.isConnected) dialogs.push(entry);
     requestAnimationFrame(() => (ref.current?.querySelector('[autofocus]') ?? ref.current?.querySelector('button, input, textarea, [tabindex]'))?.focus());
     return () => { const i = dialogs.indexOf(entry); if (i >= 0) dialogs.splice(i, 1); if (prev?.isConnected) prev.focus?.({ preventScroll: true }); };
-  }, []);
+  }, [open]);
   return ref;
 }
 

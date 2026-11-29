@@ -1,9 +1,10 @@
 // The image kind: pan and zoom viewer, plain thumbnail, and side-by-side, divider and toggle
 // comparison. Registered like any other kind (see media-kinds.js).
-import { html, useEffect, useRef, useState, Icon, useDialog } from '../core.js';
+import { useContext } from 'preact/hooks';
+import { html, useEffect, useRef, useState, Icon, useDialog, readPref, writePref } from '../core.js';
 import { useViewer } from '../controller.js';
 import { registerMediaKind } from '../media-kinds.js';
-import { Msg } from '../viewers.js';
+import { Msg, StageFullscreen } from '../viewers.js';
 import { sideLabel, SideError } from '../compare.js';
 import { SpriteCompare, SpriteThumb, SpriteViewer } from './sprite.js';
 import { TrimmedImage } from './trim.js';
@@ -87,14 +88,18 @@ export function ImageViewer({ src, crop, label, view: extView, onView, viewerId,
 // Image comparison: side by side (linked zoom), divider, or toggle; fullscreen keeps the mode.
 // The mode and full-screen buttons sit over the bottom-left corner of the (first) image, clear of the
 // viewers' own tools (top right), the toggle's side tag (top left) and the divider's handle (middle).
+// The reviewer's last chosen mode is remembered in this browser and opens the next comparison.
 const MODES = [['side', 'Side by side', 'sideBySide'], ['divider', 'Divider', 'split'], ['toggle', 'Toggle', 'swap']];
+const MODE_PREF = 'image-compare-mode';
 export function ImageCompare({ a, b, labels, mark, control }) {
   const [dims, setDims] = useState({});
   const [mode, setModeState] = useState(null);
-  const [explicit, setExplicit] = useState(false);
   const [divider, setDivider] = useState(50);
   const [showB, setShowB] = useState(true);
-  const [full, setFull] = useState(false);
+  const stage = useContext(StageFullscreen);
+  const [ownFull, setOwnFull] = useState(false);
+  const full = stage ? stage.full : ownFull;
+  const setFull = stage ? stage.setFull : setOwnFull;
   const [view, setView] = useState(null);
   const key = JSON.stringify([a.url, a.crop, b.url, b.crop]);
   useEffect(() => {
@@ -122,10 +127,11 @@ export function ImageCompare({ a, b, labels, mark, control }) {
   const aligned = both && dimA?.size && dimB?.size && dimA.size[0] === dimB.size[0] && dimA.size[1] === dimB.size[1];
   const left = dimA?.error ? { ...a, status: 'invalid', error: dimA.error } : { ...a, sourceSize: dimA?.sourceSize };
   const right = dimB?.error ? { ...b, status: 'invalid', error: dimB.error } : { ...b, sourceSize: dimB?.sourceSize };
-  // Unaligned or partial evidence defaults to side by side unless the reviewer chose otherwise.
-  const m = both ? control?.mode ?? (explicit ? mode : aligned ? mode ?? 'divider' : 'side') : 'side';
+  // Unaligned or partial evidence defaults to side by side unless the reviewer chose otherwise here;
+  // aligned evidence opens in the remembered mode, else the divider.
+  const m = both ? control?.mode ?? mode ?? (aligned ? readPref(MODE_PREF, MODES.map(([k]) => k)) ?? 'divider' : 'side') : 'side';
   useEffect(() => { if (control?.divider != null) setDivider(Math.max(0, Math.min(100, control.divider))); if (control?.side) setShowB(control.side === 'b'); }, [control?.divider, control?.side]);
-  const setMode = (x) => { setModeState(x); setExplicit(true); };
+  const setMode = (x) => { setModeState(x); writePref(MODE_PREF, x); };
   // Inline, divider and toggle frames take the images' shape so neither letterboxes on a narrow
   // screen; full screen fills the window instead.
   const ratio = aligned ? `${dimA.size[0]} / ${dimA.size[1]}` : null;
@@ -149,6 +155,7 @@ export function ImageCompare({ a, b, labels, mark, control }) {
     ${m !== 'side' && modes(inFull)}
     </div>
   </div>`;
+  if (stage) return body(full);
   return html`${body(false)}${full && html`<${FullScreen} onClose=${() => setFull(false)}>${body(true)}<//>`}`;
 }
 
