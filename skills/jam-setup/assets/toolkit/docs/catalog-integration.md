@@ -6,6 +6,23 @@ The catalog takes its content from the project itself:
 
 Do the steps in order. Stop after step 1 when the person only needs to see the engine's content.
 
+## The page's layout
+
+Each part of the page has one job; steps 3 and 4 fill them.
+
+| Part | Its job | Comes from |
+| --- | --- | --- |
+| Top bar | The broadest split of the whole catalog: **Content** (what the game is made of) and **Source material** (the files content is made from) | Scopes; the defaults unless the project has a separate library |
+| Sidebar | Breaks the open section down by **type** (one entry per type, under its `plural`), then by top-level **category** | Types and categories |
+| Filters above the list | Narrow a type by its fields (rarity, status, class) | Fields with `filter: true` |
+| Collections and tags | Sets and labels that cut across types | Collections, tags |
+
+- **A section is never a type.** The sidebar already lists every type, so a section per kind of content duplicates it and puts its name ("Enemies") over everything else. Add a section only for a library a person never browses together with the content, and keep three at most.
+- **A category files units by the game's own grouping** (biome, faction, act, tier). The type is already the first breakdown, so a category never repeats it (`Crypt/Undead`, not `Enemies/Undead`).
+- **Every card of a type shows the same kind of picture.** The type's `thumb` names one role, and the source fills it by one rule for every unit: what shows the unit itself as the game presents it (its icon or portrait when the game has one, else its main animation as a `sheet`, else one still, `crop`ped from an atlas when it lives in one). A whole sprite sheet, a scene's background or a picture of something else is never a card. A unit the rule cannot serve has no picture, and the rule's source is fixed; it is never filled with a picture of another kind. Keep backgrounds transparent, and set `display.pixelArt` for pixel art.
+
+`jam catalog doctor` reports more than three sections, or a section named after the only type it holds, under `structure`, and types whose cards mix animations and stills, mix kinds of media, or leave some units blank, under `display`.
+
 When the project declares which assets belong in its catalog, its `jam` plugin can use `{ "plugin": "jam", "options": { "includeRuns": false } }`. This keeps media measurements and doctor checks available. Recipe runs appear as catalog units by default.
 
 ## 1. The engine's content
@@ -69,7 +86,7 @@ Done when every row names one source of truth and the person has confirmed the l
   3. gameplay tags (`names`);
   4. folder conventions, as the last resort.
 
-  A rule that no fact in the data can decide is a question for the person, not a guess. Check the project's glossary for the archetype names, because a word may already mean something else there.
+  A rule that no fact in the data can decide is a question for the person, not a guess. A rule also says what it leaves out: shared bases, summons and projectiles spawned by another unit, allies, disabled and test entries are not units of the archetype when the game's data marks them so. Check the project's glossary for the archetype names, because a word may already mean something else there.
 
 Done when every archetype has a rule whose fact you have seen in the data.
 
@@ -79,7 +96,7 @@ Create `jam/catalog/<project>.ts` and list it in `plugins` after `engine`. The c
 
 | The project has | Plugin piece |
 | --- | --- |
-| Kinds of content (characters, items, effects) | a type each, with a `plural` for lists; they share the Content scope, and the page lists that scope by type. Register a scope only for a separate library |
+| Kinds of content (characters, items, effects) | a type each, with a `plural` for lists, in the Content section ([The page's layout](#the-pages-layout)) |
 | Content outside the engine | a source that reads its files and returns units, listing those files as `inputs` |
 | Archetypes of engine assets | `enrich`: retype or categorise `engine:` units by the rule's fact |
 | References in data or code that the engine cannot see | a relation whose `from(unit)` returns the unit ids an attribute names |
@@ -141,8 +158,8 @@ The `Source files` relation links content to inventory entries through each unit
 
 ## 5. Check the result
 
-- `jam catalog run problems` is empty, and `jam catalog doctor` passes.
-- For one unit of every type and archetype, `jam catalog run unit.get --input '{"id":"<unit>"}'` shows the type, the attributes the rule used, and the relations you expect in both directions.
+- `jam catalog run problems` is empty, `jam catalog doctor` passes, and each of its `display` notes is fixed or explained to the person.
+- For one unit of every type and archetype, `jam catalog run unit.get --input '{"id":"<unit>"}'` shows the type, the attributes the rule used, and the relations you expect in both directions, and `jam catalog capture --target unit:<id> --part <thumb role> --out <scratch>/<type>.png` shows that unit itself. Open the image.
 - Each new inspector or panel is checked by capturing it: `jam catalog capture --target unit:<id> --part inspector:<key> --out <scratch>/<key>.png`. Open the image.
 - `jam catalog run summary` answers within a couple of seconds on the full project. A source that rereads everything on every call shows up here.
 

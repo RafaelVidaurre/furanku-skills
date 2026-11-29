@@ -54,10 +54,10 @@ const cueStarts = (text: string): Array<number> =>
 export default definePlugin({
   name: "storybook",
 
-  // Two top-level groups instead of the default main/material split.
+  // One broad section instead of the default main/material split. Its types (scenes and
+  // characters) are the sidebar's breakdown of it, so neither needs a section of its own.
   scopes: [
-    { id: "story", label: "Story", description: "Scenes in running order" },
-    { id: "cast", label: "Cast", description: "Characters that appear in scenes" }
+    { id: "story", label: "Story", description: "Scenes in running order and the characters in them" }
   ],
 
   // Each source is reloaded only when one of its own inputs changed.
@@ -86,7 +86,7 @@ export default definePlugin({
       name: "characters",
       inputs: (context) => [`${folder(context)}/characters.json`],
       load: async (context) => ({
-        types: { character: { label: "Character", scope: "cast", fields: [], roles: [{ key: "portrait", label: "Portrait", mediaKinds: ["image"] }] } },
+        types: { character: { label: "Character", scope: "story", fields: [], roles: [{ key: "portrait", label: "Portrait", mediaKinds: ["image"] }] } },
         units: (await readList<Character>(context, "characters.json")).map((character): UnitInput => ({
           id: `character/${character.id}`,
           type: "character",

@@ -52,11 +52,12 @@ test("sources, scopes, enrich, relations and link meta: several sources merge in
   assert.equal(summary.problems, 0)
   // Scopes replace the default split; a type names one, and search filters by it.
   const schema = await app.run("schema", {})
-  assert.deepEqual(ids(schema.scopes), ["story", "cast"])
+  assert.deepEqual(ids(schema.scopes), ["story"])
   assert.equal(schema.schema.types.scene.scope, "story")
-  assert.equal(schema.unitScopes["character/ada"], "cast")
-  assert.equal((await app.run("unit.search", { scope: "story" })).total, 3)
-  assert.deepEqual(ids((await app.run("unit.search", { scope: "cast" })).units).sort(), ["character/ada", "character/bo", "character/cy"])
+  assert.equal(schema.unitScopes["character/ada"], "story")
+  const story = await app.run("unit.search", { scope: "story" })
+  assert.equal(story.total, 6)
+  assert.deepEqual(story.facets.type.values.map((v: Any) => [v.value, v.count]).sort(), [["character", 3], ["scene", 3]], "the section's types are its sidebar")
   await rejects(app.run("unit.search", { scope: "main" }), "invalid")
   // enrich: categories and a derived position, applied after the sources merged.
   const opening = await app.run("unit.get", { id: "scene/opening" })

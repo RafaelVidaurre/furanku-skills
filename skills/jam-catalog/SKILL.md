@@ -1,6 +1,6 @@
 ---
 name: jam-catalog
-description: Browse, organise and review a game project's content through its local catalog, and extend the catalog with plugins. Use when the user asks for the catalog or review link, asks what is waiting on them, wants to find, inspect or tag units and assets, leave or resolve a note, submit work for review or record a verdict, when the catalog should show the project's own content (its engine assets, archetypes, server data), or when a project needs its own unit types, checks or actions in the catalog.
+description: Browse, organise and review a game project's content through its local catalog, and extend the catalog with plugins. Use when the user asks for the catalog or review link, asks what is waiting on them, wants to find, inspect or tag units and assets, leave or resolve a note, submit work for review or record a verdict, when the catalog should show the project's own content (its engine assets, archetypes, server data), when its layout is wrong (sections, misfiled or inconsistent cards, animations not playing), or when a project needs its own unit types, checks or actions in the catalog.
 ---
 
 # Content catalog
@@ -95,7 +95,7 @@ Done when `review.get` shows the submission or decision, and the person has its 
 
 ## Extending the catalog
 
-When the person wants the catalog to show the project's own content (the game engine's assets, archetypes such as weapons or creatures, data from the server, animations cut from sprite sheets), follow `tools/jam/docs/catalog-integration.md`.
+When the person wants the catalog to show the project's own content (the game engine's assets, archetypes such as weapons or creatures, data from the server, animations cut from sprite sheets), or its layout is wrong (a section per kind of content, units of the wrong kind in a type, cards drawn differently within a type), follow `tools/jam/docs/catalog-integration.md`; its "The page's layout" says what goes in the top bar, the sidebar and each card. `jam catalog doctor` reports layout faults under `structure` and `display`.
 
 A project adds its own sources, relations, media kinds, checks, actions, scopes, inspectors and panels (its own browser modules on a unit's page) with a plugin: a module listed under `plugins` in `catalog.config.json`, kept under `jam/catalog/`, that imports `tools/jam/catalog-plugin.ts`. The contract, with a complete small plugin, is `tools/jam/src/catalog/README.md` (section "Plugins"); `tools/jam/examples/plugins/storybook.ts` uses every extension point. `jam catalog example <new folder>` creates a sample project to try things in.
 
