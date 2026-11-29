@@ -199,8 +199,10 @@ const searchIn = (p: Projection, section: Section, input: SearchInput) =>
     for (const [key, facet] of Object.entries(facets)) {
       const counts = new Map<string, number>()
       const types = new Set<string>()
+      let listed = 0
       for (const entry of all) {
         if (!passes(entry, key)) continue
+        listed++
         if (section === "units") types.add((entry as Unit).type)
         for (const value of values(entry, key)) counts.set(value, (counts.get(value) ?? 0) + 1)
       }
@@ -211,6 +213,8 @@ const searchIn = (p: Projection, section: Section, input: SearchInput) =>
         const field = key.slice(5)
         const declares = (type: string) => !!p.snapshot.schema.types[type]?.fields.some((own) => own.key === field && own.filter)
         if (counts.size === 0 || types.size === 0 || ![...types].every(declares)) continue
+        // One value every listed unit shares narrows nothing.
+        if (counts.size === 1 && [...counts.values()][0] === listed) continue
       }
       facetOut[key] = {
         label: facet.label,
