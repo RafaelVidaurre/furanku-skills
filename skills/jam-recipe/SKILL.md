@@ -7,7 +7,7 @@ description: Make game content with the jam toolkit by following a recipe (a wri
 
 A **recipe** is a named, ordered list of steps that turns a brief into delivered content. A **run** is one attempt of a recipe for one subject, such as `oak-barrel`. Each step has a **gate**: who must accept it (a person, an agent, or nobody). The toolkit tells you the next step, checks what you record, and keeps the record.
 
-`jam` below is `node tools/jam/jam.mjs`, run from anywhere in the project (`tools/jam` is the `toolkit` field of `jam.config.json`). When that file is missing, or `jam doctor` shows a failing line the next step needs, use the `jam-setup` skill, then come back. Every command and flag is in `tools/jam/docs/cli.md` and in `jam <command> --help`.
+`jam` below is `node tools/jam/jam.mjs`, run from anywhere in the project (`tools/jam` is the `toolkit` field of `jam.config.json`). When that file is missing, or `jam doctor` shows a failing line the next step needs, use the `jam-setup` skill with `--recipes` (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed), then come back. Every command and flag is in `tools/jam/docs/cli.md` and in `jam <command> --help`.
 
 Two branches: [follow a recipe](#follow-a-recipe), or [author one](#author-a-recipe) when the project's workflow differs from what exists.
 

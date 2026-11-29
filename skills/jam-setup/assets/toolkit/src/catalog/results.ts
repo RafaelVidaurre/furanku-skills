@@ -65,7 +65,7 @@ export const AssetRef = Schema.Struct({
 
 const DisplayDef = Schema.Struct({ pixelArt: Bool })
 export const RoleDef = Schema.Struct({ key: Str, label: Str, mediaKinds: Strings, many: Bool, expected: Bool, help: Nullable(Str) })
-const FieldDef = Schema.Struct({ key: Str, label: Str, kind: Str, unit: Nullable(Str), help: Nullable(Str), group: Nullable(Str), filter: Bool, derived: Bool, summary: Bool })
+const FieldDef = Schema.Struct({ key: Str, label: Str, kind: Str, unit: Nullable(Str), help: Nullable(Str), group: Nullable(Str), filter: Bool, derived: Bool, summary: Bool, technical: Bool })
 const MountFields = { key: Str, label: Str, module: Str, export: Str, help: Nullable(Str) }
 const MountDef = Schema.Struct(MountFields)
 const InspectorDef = Schema.Struct({ ...MountFields, default: Bool })

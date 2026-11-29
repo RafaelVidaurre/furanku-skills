@@ -112,7 +112,7 @@ export const diagnose: Effect.Effect<ReadonlyArray<DoctorLine>, never, Toolkit |
     checkout.git
       ? line("git", "ok", `branch ${checkout.branch ?? `detached at ${checkout.head?.slice(0, 12)}`}`)
       : line("git", "warn", "not a Git checkout; delivery cannot verify that delivered files are tracked", "run git init when the project should be versioned"),
-    ...(checkout.git ? [lfs !== null ? line("git lfs", "ok", lfs.split("\n")[0] ?? "installed") : line("git lfs", "warn", "git-lfs is not installed; delivered binaries would go into ordinary Git history", "install git-lfs, run git lfs install, then rerun the installer")] : [])
+    ...(checkout.git ? [lfs !== null ? line("git lfs", "ok", lfs.split("\n")[0] ?? "installed") : line("git lfs", "ok", "not installed; optional, only for a project that keeps its binaries in Git LFS")] : [])
   ])
 
   const state = yield* Effect.result(configs.state)

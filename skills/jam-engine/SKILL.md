@@ -7,7 +7,7 @@ description: Choose, configure and use the engine adapter that gives the jam ski
 
 An **engine adapter** is the one place a project's engine is named. It supplies **facts** (conventions), optional **commands** that reach the engine, and **guidance** for what is done by hand. Asset skills read facts and call commands through `jam engine`; they never name an engine.
 
-When `tools/jam/jam.mjs` is missing, use the `jam-setup` skill first. Run everything from the project root; `jam` below is `node tools/jam/jam.mjs`.
+When `tools/jam/jam.mjs` is missing, use the `jam-setup` skill first (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). Run everything from the project root; `jam` below is `node tools/jam/jam.mjs`.
 
 ## Choose and configure
 

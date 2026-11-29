@@ -1,6 +1,11 @@
 #!/usr/bin/env node
-// Install or upgrade the jam toolkit in a game project: the toolkit folder plus the project files it needs.
-// Usage: node install.mjs [--project <dir>] [--dir <toolkit folder>] [--check] [--no-deps] [--no-lfs] [--force]
+// Install or upgrade the jam toolkit in a project. By default only the toolkit itself: its folder and its
+// Node packages, which is all the catalog and the jam command need. The asset pipeline's needs (Python
+// imaging, Blender, ignore rules for jam's scratch files, the jam catalog plugin) are added with --recipes,
+// or when the project already uses jam recipes (it has jam.config.json).
+// It never changes how the repository stores files (Git LFS is lfs.mjs, run only on the person's say)
+// and never creates catalog files (`jam catalog init` does, when the person wants a catalog).
+// Usage: node install.mjs [--project <dir>] [--dir <toolkit folder>] [--check] [--no-deps] [--recipes] [--force]
 // Prints one JSON summary on stdout; exits 2 when a required npm install failed. Never authenticates, spends or commits.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
@@ -18,13 +23,11 @@ const SKIP_FILES = new Set(['.DS_Store', MARKER]);
 const WIN = process.platform === 'win32';
 
 const TOOLKIT_IGNORE = ['node_modules/', '.venv/', '__pycache__/'];
-const LFS_EXTENSIONS = ['glb', 'bin', 'fbx', 'obj', 'blend', 'png', 'jpg', 'jpeg', 'webp', 'exr', 'psd', 'wav', 'mp4', 'webm', 'zip'];
 
 // How to install each prerequisite on the user's OS; the summary carries the ones that are missing.
 const OS = WIN ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux';
 const HOW = {
   node: { windows: 'winget install OpenJS.NodeJS.LTS', macos: 'brew install node', linux: 'install Node.js 22.20+ from https://nodejs.org or your distribution (e.g. nvm install --lts)' },
-  'git-lfs': { windows: 'winget install GitHub.GitLFS; git lfs install', macos: 'brew install git-lfs && git lfs install', linux: 'sudo apt install git-lfs && git lfs install (or your distribution\'s package)' },
   python: { windows: 'winget install Python.Python.3.12', macos: 'brew install python@3.12', linux: 'sudo apt install python3 python3-venv (or your distribution\'s package)' },
   blender: { windows: 'winget install BlenderFoundation.Blender', macos: 'brew install --cask blender', linux: 'sudo snap install blender --classic (or https://www.blender.org/download/)' },
 };
@@ -172,45 +175,17 @@ function blender(root) {
   return { blender: hit, source: 'detected and recorded in jam.local.json' };
 }
 
-// Binaries under the tracked content roots go to LFS, plus whatever the engine adapter says its own binaries are.
-function lfs(root, roots, engineGlobs) {
-  if (!ok(run('git', ['rev-parse', '--git-dir'], { cwd: root }))) return 'skipped: not a Git repository';
-  if (!ok(run('git', ['lfs', 'version'], { cwd: root }))) return 'skipped: git-lfs is not installed; install it, then rerun to track content binaries in LFS';
-  const lines = [
-    ...roots.tracked.flatMap((folder) => LFS_EXTENSIONS.map((ext) => `${folder}/**/*.${ext} filter=lfs diff=lfs merge=lfs -text`)),
-    ...engineGlobs.map((glob) => `${glob} filter=lfs diff=lfs merge=lfs -text`),
-  ];
-  const changed = replaceBlock(join(root, '.gitattributes'), '# >>> jam toolkit: content binaries in Git LFS', '# <<< jam toolkit', lines);
-  const hooked = ok(run('git', ['config', 'filter.lfs.clean'], { cwd: root }));
-  return `${changed ? 'added' : 'present'}: binaries under ${roots.tracked.join(', ')} tracked in LFS${hooked ? '' : '; run `git lfs install` once on this machine'}`;
-}
-
-// catalog.config.json version 3 lists plugins, each a name or path or { plugin, options }. The installer writes
-// only that version: it creates the file for a new project and adds jam to a version 3 file. Any other file is
-// left as it is; whether the catalog's files need migrating is the toolkit's to say (`catalogMigration`).
+// catalog.config.json version 3 lists plugins, each a name or path or { plugin, options }. For the asset pipeline
+// the jam plugin is added to a version 3 file that exists; a project without one gets it from `jam catalog init`.
 const pluginName = (entry) => (typeof entry === 'string' ? entry : entry?.plugin);
-function catalog(root, roots) {
+function addJamPlugin(root) {
   const file = join(root, 'catalog.config.json');
-  const result = {};
-  let config = existsSync(file) ? readJsonOr(file) : null;
-  if (!existsSync(file)) {
-    const manifest = `${roots.tracked[0] ?? dirname(roots.delivered)}/catalog.json`;
-    config = { version: 3, plugins: [{ plugin: 'manifest', options: { file: manifest } }, 'jam'] };
-    result.catalogConfig = 'created';
-  } else if (config?.version === 3) {
-    const listed = (config.plugins ?? []).some((entry) => pluginName(entry) === 'jam');
-    result.catalogConfig = listed ? 'present' : 'added the jam plugin';
-    if (!listed) config = { ...config, plugins: [...(config.plugins ?? []), 'jam'] };
-  } else return { catalogConfig: 'left as it is' };
-  if (result.catalogConfig !== 'present') writeJson(file, config);
-  const manifest = config.plugins.find((entry) => pluginName(entry) === 'manifest')?.options?.file;
-  if (!manifest) return result;
-  if (!existsSync(join(root, manifest))) {
-    // Hand-registered units live in one file each, in a folder beside the manifest.
-    writeJson(join(root, manifest), { ...readJson(join(ASSETS, 'project/catalog.json')), assetRoots: roots.tracked, unitFiles: [`${dirname(manifest)}/Catalog`] });
-    result.catalogManifest = `created ${manifest} (hand-registered external content)`;
-  } else result.catalogManifest = 'present';
-  return result;
+  if (!existsSync(file)) return 'no catalog.config.json: "jam catalog init" lists the jam plugin when the person wants a catalog';
+  const config = readJsonOr(file);
+  if (config?.version !== 3) return 'left as it is';
+  if ((config.plugins ?? []).some((entry) => pluginName(entry) === 'jam')) return 'present';
+  writeJson(file, { ...config, plugins: [...(config.plugins ?? []), 'jam'] });
+  return 'added the jam plugin';
 }
 
 const MIGRATE_CATALOG = 'needs migration: run jam catalog migrate';
@@ -234,8 +209,9 @@ function jam(root, dir, args) {
 }
 
 async function main() {
-  const { values: o } = parseArgs({ options: { project: { type: 'string' }, dir: { type: 'string' }, check: { type: 'boolean' }, 'no-deps': { type: 'boolean' }, 'no-lfs': { type: 'boolean' }, force: { type: 'boolean' }, help: { type: 'boolean' } } });
-  if (o.help) { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 4).join('\n')); return; }
+  // --no-lfs is accepted from older instructions; the installer never touches Git LFS.
+  const { values: o } = parseArgs({ options: { project: { type: 'string' }, dir: { type: 'string' }, check: { type: 'boolean' }, 'no-deps': { type: 'boolean' }, recipes: { type: 'boolean' }, 'no-lfs': { type: 'boolean' }, force: { type: 'boolean' }, help: { type: 'boolean' } } });
+  if (o.help) { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 8).join('\n')); return; }
   const root = projectRoot(o.project);
   if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`project directory not found: ${root}`);
   const [major, minor] = process.versions.node.split('.').map(Number);
@@ -265,8 +241,11 @@ async function main() {
   writeJson(join(dir, MARKER), { source: 'furanku-skills jam-setup', digest: digestOf(files), files });
   summary.installed = state.state === 'absent' ? 'installed' : state.state === 'current' ? 'reinstalled (unchanged)' : 'upgraded';
 
+  // The asset pipeline is set up when asked, or kept up when the project already uses it.
+  const pipeline = !!o.recipes || before !== null;
+  summary.pipeline = o.recipes ? 'set up (--recipes)' : pipeline ? `kept up (${CONFIG} exists)` : 'not set up: only the toolkit (add --recipes for the asset pipeline)';
   if (o['no-deps']) summary.dependencies = 'skipped (--no-deps)';
-  else summary.dependencies = { jam: npmInstall(dir), ...python(root, toolkit) };
+  else summary.dependencies = { jam: npmInstall(dir), ...(pipeline ? python(root, toolkit) : {}) };
   const failed = typeof summary.dependencies === 'object' && summary.dependencies.jam !== 'installed';
   // The toolkit's own commands work once its packages match the lockfile, whoever installed them.
   const stamp = join(dir, 'node_modules', '.jam-installed');
@@ -288,33 +267,31 @@ async function main() {
     summary.configuration = typeof summary.configuration === 'object' ? { ...summary.configuration, toolkit } : `version 2 (toolkit set to ${toolkit})`;
   }
 
-  const roots = await contentRoots(root, config);
-  summary.roots = { scratch: roots.scratch, tracked: roots.tracked, from: roots.source };
-  summary.gitignore = replaceBlock(join(root, '.gitignore'), '# >>> jam toolkit', '# <<< jam toolkit', [`/${roots.scratch}/`, '/jam.local.json', '.catalog/.local/']) ? 'updated' : 'present';
   const hadCatalog = existsSync(join(root, 'catalog.config.json')) || existsSync(join(root, '.catalog'));
-  Object.assign(summary, catalog(root, roots));
-  summary.catalogMigration = catalogMigration(root, dir, toolkit, usable);
-  const engineBinaries = usable && config?.version === 2 ? jam(root, dir, ['engine', 'facts', 'binaries.lfs']) : null;
-  summary.lfs = o['no-lfs'] ? 'skipped (--no-lfs)' : lfs(root, roots, engineBinaries?.ok && Array.isArray(engineBinaries.value) ? engineBinaries.value : []);
-  summary.dcc = blender(root);
-
-  if (usable) {
-    const doctor = jam(root, dir, ['doctor']);
-    summary.doctor = doctor.ok ? doctor.value : { error: doctor.value.error?.message };
-  } else summary.doctor = `not run: the toolkit's packages are not installed${o['no-deps'] ? ' (--no-deps)' : ''}; run "node ${toolkit}/jam.mjs doctor" afterwards`;
+  summary.catalogMigration = hadCatalog ? catalogMigration(root, dir, toolkit, usable) : 'no catalog in this project';
+  summary.lfs = 'not changed: the installer never touches Git LFS';
+  if (pipeline) {
+    const roots = await contentRoots(root, config);
+    summary.roots = { scratch: roots.scratch, delivered: roots.delivered, from: roots.source };
+    summary.gitignore = replaceBlock(join(root, '.gitignore'), '# >>> jam toolkit', '# <<< jam toolkit', [`/${roots.scratch}/`, '/jam.local.json']) ? 'updated' : 'present';
+    summary.catalogConfig = addJamPlugin(root);
+    summary.dcc = blender(root);
+    if (usable) {
+      const doctor = jam(root, dir, ['doctor']);
+      summary.doctor = doctor.ok ? doctor.value : { error: doctor.value.error?.message };
+    } else summary.doctor = `not run: the toolkit's packages are not installed${o['no-deps'] ? ' (--no-deps)' : ''}; run "node ${toolkit}/jam.mjs doctor" afterwards`;
+  }
 
   const next = [];
   if (failed) next.push('Fix the failed npm install: rerun this installer after addressing the reported error');
-  if (config === null) next.push(`Create ${CONFIG}: "node ${toolkit}/jam.mjs setup" prints the choices to decide with the user, then "node ${toolkit}/jam.mjs setup --from <choices.json>"; rerun this installer afterwards if the content folders differ from the defaults`);
+  if (pipeline && config === null) next.push(`Create ${CONFIG}: "node ${toolkit}/jam.mjs setup" prints the choices to decide with the user, then "node ${toolkit}/jam.mjs setup --from <choices.json>"; rerun this installer with --recipes afterwards if the content folders differ from the defaults`);
   if (config?.version === 1) next.push(`Upgrade ${CONFIG}: "node ${toolkit}/jam.mjs config migrate" (add --dry-run to preview)`);
   if (summary.catalogMigration === MIGRATE_CATALOG) next.push(`Migrate the catalog's files (catalog.config.json, its manifest and .catalog/) as ${toolkit}/docs/catalog-migration.md says: "node ${toolkit}/jam.mjs catalog migrate" (add --dry-run to preview)`);
-  else if (summary.catalogMigration !== 'current' && (usable || hadCatalog)) next.push(`Check the catalog's files: ${summary.catalogMigration}`);
-  next.push(`Commit ${toolkit}/, ${existsSync(join(root, 'jam')) ? 'jam/, ' : ''}catalog.config.json, .gitignore and .gitattributes changes when the user wants them versioned`);
+  else if (hadCatalog && summary.catalogMigration !== 'current') next.push(`Check the catalog's files: ${summary.catalogMigration}`);
+  next.push(pipeline ? `Commit ${toolkit}/, ${existsSync(join(root, 'jam')) ? 'jam/, ' : ''}and the .gitignore changes when the user wants them versioned` : `Commit ${toolkit}/ when the user wants it versioned`);
   const fixes = [];
-  if (String(summary.lfs).includes('git-lfs is not installed')) fixes.push(fix('git-lfs', 'versions content binaries; rerun the installer afterwards'));
-  else if (String(summary.lfs).includes('git lfs install')) fixes.push({ tool: 'git-lfs', why: 'enable LFS once on this machine', os: OS, command: 'git lfs install' });
-  if (typeof summary.dependencies === 'object' && String(summary.dependencies.imaging).startsWith('missing') && !summary.dependencies.python) fixes.push(fix('python', 'turnaround cropping and the side-view check; rerun the installer afterwards'));
-  if (!summary.dcc.blender) fixes.push(fix('blender', 'only for local Blender steps (mesh finishing, rigging, format conversion); rerun the installer afterwards'));
+  if (typeof summary.dependencies === 'object' && String(summary.dependencies.imaging).startsWith('missing') && !summary.dependencies.python) fixes.push(fix('python', 'turnaround cropping and the side-view check; rerun the installer with --recipes afterwards'));
+  if (pipeline && !summary.dcc.blender) fixes.push(fix('blender', 'only for local Blender steps (mesh finishing, rigging, format conversion); rerun the installer with --recipes afterwards'));
   summary.fixes = fixes;
   summary.complete = !failed;
   summary.next = next;

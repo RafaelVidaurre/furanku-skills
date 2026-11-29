@@ -35,6 +35,8 @@ export interface FieldDef {
   /** A live fact shown beside content; never part of what a verdict approves. */
   readonly derived: boolean
   readonly summary: boolean
+  /** How the unit is stored (paths, ids, classes): shown under Technical details only. */
+  readonly technical: boolean
 }
 
 /** A browser module mounted for a unit of a type: an inspector in its media strip, or a sidebar panel. */

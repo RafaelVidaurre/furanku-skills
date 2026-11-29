@@ -66,7 +66,7 @@ Those numbers are an illustration. A recipe names its default budget; `--budget`
 
 - `routes.<capability>` names the provider normally used for `image`, `mesh`, `sound` or `voice`. It is a preference, not a restriction: see [providers.md](providers.md#routes).
 - `engine.adapter` and `engine.facts`: the `jam-engine` skill.
-- `roots.scratch`, `roots.delivered`, `roots.scan`: where runs work, where they deliver, and further folders searched for run files. After changing them, run the installer again so `.gitignore` and Git LFS rules follow.
+- `roots.scratch`, `roots.delivered`, `roots.scan`: where runs work, where they deliver, and further folders searched for run files. After changing them, run the installer again so `.gitignore` follows (and `lfs.mjs` again when the project keeps content in Git LFS).
 - `checks.<name>`: a project check as a command. The `jam-recipe` skill's authoring reference shows one.
 
 ## This machine

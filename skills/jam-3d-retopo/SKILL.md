@@ -7,7 +7,7 @@ description: Bring a mesh's topology within a triangle and material budget while
 
 The operation turns one mesh into a **candidate**: a GLB within the triangle and material budget that still has the source's shape. It is defined by what goes in (a mesh, a budget), what comes out (the candidate) and the evidence (a measurement, a report, stills); the scripts here are one way to produce them, and any tool that produces the same three is as good.
 
-`jam` below is `node tools/jam/jam.mjs`, the toolkit `jam-setup` installs. `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line. Models are `.glb`, `.gltf`, `.fbx`, `.obj` or `.blend`; the reports read `.glb`.
+`jam` below is `node tools/jam/jam.mjs`, the toolkit the `jam-setup` skill installs with `--recipes` (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line. Models are `.glb`, `.gltf`, `.fbx`, `.obj` or `.blend`; the reports read `.glb`.
 
 ## Steps
 

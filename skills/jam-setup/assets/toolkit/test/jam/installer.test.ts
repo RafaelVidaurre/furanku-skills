@@ -1,5 +1,6 @@
-// jam-setup's installer vendors the toolkit into a project. Hermetic: temporary projects, no
-// network (packages are never downloaded here), no Git LFS changes outside the project.
+// jam-setup's installer vendors the toolkit into a project, and changes nothing else unless the
+// asset pipeline is asked for or already in use. It never writes Git LFS rules or catalog files.
+// Hermetic: temporary projects, no network (packages are never downloaded here).
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -25,9 +26,9 @@ const lendPackages = (root: string, toolkit = "tools/jam"): void => {
 }
 
 describe("installing", () => {
-  it("a fresh install vendors one package with its launcher and wires the project from the default roots; a rerun changes nothing", () => {
-    const root = tempProject({ files: { ".gitignore": "dist/\n" } })
-    const first = install(root, "--no-lfs")
+  it("a fresh install vendors only the toolkit; --recipes adds the pipeline's ignore rules; neither writes LFS rules or catalog files; a rerun changes nothing", () => {
+    const root = tempProject({ git: true, files: { ".gitignore": "dist/\n" } })
+    const first = install(root)
     assert.equal(first.status, 0, first.stderr)
     assert.equal(first.json["installed"], "installed")
     for (const file of ["jam.mjs", "package.json", "package-lock.json", ".npmrc", "catalog-plugin.ts", "catalog-plugin-web.d.ts", "src/cli/main.ts", "src/jam/cli.ts", "recipes/prop.json", "providers/meshy.json", "engines/web.json", "schemas/recipe.schema.json", "defaults/config.json", "scripts/crop_turnaround.py", "docs/cli.md", "docs/catalog-migration.md", ".jam-toolkit.json", ".gitignore"]) {
@@ -36,14 +37,19 @@ describe("installing", () => {
     assert.ok(!existsSync(join(root, "tools/jam/test")), "toolkit tests stay in the skill")
     assert.ok(!existsSync(join(root, "tools/jam/node_modules")))
     assert.ok(!existsSync(join(root, "tools/jam/core.mjs")), "nothing of version 1 is shipped")
-    assert.deepEqual(readJson(root, "catalog.config.json"), { version: 3, plugins: [{ plugin: "manifest", options: { file: "Art/catalog.json" } }, "jam"] })
-    assert.deepEqual(readJson<{ version: number; assetRoots: unknown }>(root, "Art/catalog.json"), { ...readJson(join(TOOLKIT, ".."), "project/catalog.json"), assetRoots: ["Art"], unitFiles: ["Art/Catalog"] })
-    assert.equal(readJson<{ version: number }>(root, "Art/catalog.json").version, 2)
-    assert.equal(read(root, ".gitignore"), "dist/\n\n# >>> jam toolkit\n/Art/.scratch/\n/jam.local.json\n.catalog/.local/\n# <<< jam toolkit\n")
-    assert.deepEqual([first.json["configuration"], first.json["dependencies"], first.json["complete"]], ["missing", "skipped (--no-deps)", true])
-    assert.match(first.json["next"][0], /node tools\/jam\/jam\.mjs setup --from <choices\.json>/)
-    const second = install(root, "--no-lfs")
-    assert.deepEqual([second.json["installed"], second.json["gitignore"], second.json["catalogConfig"], second.json["catalogManifest"]], ["reinstalled (unchanged)", "present", "present", "present"])
+    for (const untouched of ["catalog.config.json", "Art", ".gitattributes", "jam.local.json"]) assert.ok(!existsSync(join(root, untouched)), `${untouched} is not created`)
+    assert.equal(read(root, ".gitignore"), "dist/\n", "only the toolkit's own folder ignores its packages")
+    assert.deepEqual([first.json["configuration"], first.json["dependencies"], first.json["complete"], first.json["lfs"], first.json["catalogMigration"]], ["missing", "skipped (--no-deps)", true, "not changed: the installer never touches Git LFS", "no catalog in this project"])
+    assert.match(first.json["pipeline"], /^not set up/)
+    assert.deepEqual(first.json["next"], ["Commit tools/jam/ when the user wants it versioned"])
+
+    const recipes = install(root, "--recipes")
+    assert.equal(read(root, ".gitignore"), "dist/\n\n# >>> jam toolkit\n/Art/.scratch/\n/jam.local.json\n# <<< jam toolkit\n")
+    assert.ok(!existsSync(join(root, ".gitattributes")) && !existsSync(join(root, "catalog.config.json")))
+    assert.match(recipes.json["catalogConfig"], /^no catalog\.config\.json: "jam catalog init"/)
+    assert.match(recipes.json["next"][0], /node tools\/jam\/jam\.mjs setup --from <choices\.json>/)
+    const second = install(root, "--recipes")
+    assert.deepEqual([second.json["installed"], second.json["gitignore"]], ["reinstalled (unchanged)", "present"])
   })
 
   it("--check reports the state and writes nothing", () => {
@@ -51,7 +57,7 @@ describe("installing", () => {
     const check = install(root, "--check")
     assert.deepEqual([check.json["installed"], check.json["configuration"], check.json["toolkit"]], ["absent", "missing", "tools/jam/"])
     assert.ok(!existsSync(join(root, "tools")) && !existsSync(join(root, "catalog.config.json")) && !existsSync(join(root, ".gitignore")))
-    install(root, "--no-lfs")
+    install(root)
     write(root, "tools/jam/jam.mjs", "// edited")
     write(root, "jam.config.json", JSON.stringify(CONFIG))
     const after = install(root, "--check")
@@ -61,38 +67,36 @@ describe("installing", () => {
 
   it("never overwrites local edits, a folder it did not create, or someone else's file, unless forced", () => {
     const edited = tempProject()
-    install(edited, "--no-lfs")
+    install(edited)
     write(edited, "tools/jam/jam.mjs", "// local edit")
-    const refused = install(edited, "--no-lfs")
+    const refused = install(edited)
     assert.equal(refused.status, 1)
     assert.match(refused.stderr, /locally edited toolkit files would be overwritten: jam\.mjs\. .*project recipes, adapters and providers live under jam\//)
-    assert.equal(install(edited, "--no-lfs", "--force").status, 0)
+    assert.equal(install(edited, "--force").status, 0)
     assert.notEqual(read(edited, "tools/jam/jam.mjs"), "// local edit")
 
     const foreign = tempProject({ files: { "tools/jam/readme.txt": "ours" } })
-    const left = install(foreign, "--no-lfs")
+    const left = install(foreign)
     assert.match(left.stderr, /tools\/jam\/ exists and was not installed by jam-setup; move it aside, or install elsewhere with --dir/)
     assert.equal(read(foreign, "tools/jam/readme.txt"), "ours")
 
     // A marker from an older version that did not own a path the toolkit now ships.
     const taken = tempProject({ files: { "tools/jam/.jam-toolkit.json": JSON.stringify({ digest: "old", files: {} }), "tools/jam/recipes/prop.json": "{\"mine\": true}", ".gitignore": "keep-me\n" } })
-    assert.match(install(taken, "--no-lfs").stderr, /already exist with other content: recipes\/prop\.json/)
+    assert.match(install(taken).stderr, /already exist with other content: recipes\/prop\.json/)
     assert.equal(read(taken, "tools/jam/recipes/prop.json"), "{\"mine\": true}")
-    assert.equal(install(taken, "--no-lfs", "--force").status, 0)
-    assert.match(read(taken, ".gitignore"), /^keep-me\n\n# >>> jam toolkit/)
+    assert.equal(install(taken, "--force").status, 0)
+    assert.equal(read(taken, ".gitignore"), "keep-me\n", "a project without the pipeline keeps its ignore file as it was")
   })
 
   it("default content folders the project already has in another letter case keep the project's spelling", () => {
     const root = tempProject({ files: { "art/concepts/hero.png": "x", ".gitignore": "" } })
-    const result = install(root, "--no-lfs")
+    const result = install(root, "--recipes")
     assert.equal(result.status, 0, result.stderr)
-    assert.deepEqual(result.json["roots"], { scratch: "art/.scratch", tracked: ["art"], from: result.json["roots"].from })
+    assert.equal(result.json["roots"].scratch, "art/.scratch")
     assert.match(read(root, ".gitignore"), /\n\/art\/\.scratch\/\n/)
-    assert.deepEqual(readJson<{ plugins: unknown }>(root, "catalog.config.json").plugins, [{ plugin: "manifest", options: { file: "art/catalog.json" } }, "jam"])
-    assert.deepEqual(readJson<{ assetRoots: unknown; unitFiles: unknown }>(root, "art/catalog.json"), { ...readJson(join(TOOLKIT, ".."), "project/catalog.json"), assetRoots: ["art"], unitFiles: ["art/Catalog"] })
   })
 
-  it("--dir installs somewhere else, records it as the toolkit of the configuration, and derives ignore and LFS entries from the configured roots", () => {
+  it("--dir installs somewhere else and records it; a project with jam.config.json keeps its pipeline ignore rules from the configured roots; no LFS rules", () => {
     const config = { ...CONFIG, roots: { scratch: "content/.work", delivered: "content/final", scan: ["content", "audio"] } }
     const root = tempProject({ git: true, files: { "jam.config.json": JSON.stringify(config) } })
     const result = install(root, "--dir", "vendor/jam-toolkit")
@@ -100,18 +104,13 @@ describe("installing", () => {
     assert.equal(result.json["toolkit"], "vendor/jam-toolkit/")
     assert.ok(existsSync(join(root, "vendor/jam-toolkit/jam.mjs")) && !existsSync(join(root, "tools")))
     assert.equal(readJson<{ toolkit: string }>(root, "jam.config.json").toolkit, "vendor/jam-toolkit")
-    assert.deepEqual(result.json["roots"], { scratch: "content/.work", tracked: ["content", "audio"], from: "jam.config.json" })
+    assert.deepEqual(result.json["roots"], { scratch: "content/.work", delivered: "content/final", from: "jam.config.json" })
+    assert.match(result.json["pipeline"], /^kept up/)
     assert.match(read(root, ".gitignore"), /# >>> jam toolkit\n\/content\/\.work\/\n\/jam\.local\.json\n/)
-    assert.deepEqual(readJson<{ plugins: unknown }>(root, "catalog.config.json").plugins, [{ plugin: "manifest", options: { file: "content/catalog.json" } }, "jam"])
-    if (spawnSync("git", ["lfs", "version"]).status === 0) {
-      const attributes = read(root, ".gitattributes")
-      assert.match(attributes, /content\/\*\*\/\*\.glb filter=lfs diff=lfs merge=lfs -text\n/)
-      assert.match(attributes, /audio\/\*\*\/\*\.wav filter=lfs/)
-      assert.doesNotMatch(attributes, /Art\//)
-    } else assert.match(result.json["lfs"], /git-lfs is not installed/)
-    // The next run finds the toolkit where the configuration says it is.
+    assert.ok(!existsSync(join(root, ".gitattributes")) && !existsSync(join(root, "catalog.config.json")))
+    // The next run finds the toolkit where the configuration says it is; the old --no-lfs is still accepted.
     assert.equal(install(root, "--no-lfs").json["toolkit"], "vendor/jam-toolkit/")
-    assert.match(install(root, "--no-lfs", "--dir", "../outside").stderr, /--dir \.\.\/outside: expected a folder inside the project/)
+    assert.match(install(root, "--dir", "../outside").stderr, /--dir \.\.\/outside: expected a folder inside the project/)
   })
 })
 
@@ -146,7 +145,7 @@ describe("upgrading from version 1", () => {
     // Without the toolkit's packages it cannot ask the toolkit whether the catalog's files need migrating.
     assert.equal(result.json["catalogMigration"], 'not checked: the toolkit\'s packages are not installed; run "node tools/jam/jam.mjs catalog migrate --dry-run" afterwards')
     assert.ok((result.json["next"] as Array<string>).some((line) => line.includes('"node tools/jam/jam.mjs catalog migrate --dry-run"')))
-    assert.equal(read(root, ".gitignore"), "# >>> jam toolkit\n/Art/.scratch/\n/jam.local.json\n.catalog/.local/\n# <<< jam toolkit\n")
+    assert.equal(read(root, ".gitignore"), "# >>> jam toolkit\n/Art/.scratch/\n/jam.local.json\n# <<< jam toolkit\n", "the catalog ignores its own machine-local folder")
     // Without the toolkit's packages the configuration cannot be migrated yet; the summary says how.
     assert.match(result.json["configuration"], /version 1: run "node tools\/jam\/jam\.mjs config migrate"/)
     assert.equal(readJson<{ version: number }>(root, "jam.config.json").version, 1)
@@ -172,60 +171,61 @@ describe("upgrading from version 1", () => {
     assert.match(read(root, "tools/jam/.gitignore"), /^node_modules\/$/m, "the toolkit's packages are ignored")
   })
 
-  it("leaves an older catalog.config.json to the catalog's migration, keeps a version 3 file, and adds jam when no entry names it", () => {
+  it("leaves an older catalog.config.json to the catalog's migration; with the pipeline, adds jam to a version 3 file that does not name it", () => {
     for (const older of [{ version: 1, adapter: "manifest", options: { manifest: "content/library.json" } }, { version: 2, plugins: ["manifest"], options: { manifest: { file: "content/library.json" } } }]) {
       const root = tempProject({ files: { "catalog.config.json": JSON.stringify(older) } })
-      install(root, "--no-lfs")
+      install(root)
       lendPackages(root)
-      const result = install(root, "--no-lfs")
-      assert.deepEqual([result.json["catalogConfig"], result.json["catalogManifest"], result.json["catalogMigration"]], ["left as it is", undefined, "needs migration: run jam catalog migrate"])
+      const result = install(root)
+      assert.deepEqual([result.json["catalogConfig"], result.json["catalogMigration"]], [undefined, "needs migration: run jam catalog migrate"])
       assert.equal(read(root, "catalog.config.json"), JSON.stringify(older))
-      assert.ok(!existsSync(join(root, "content/library.json")), "no manifest is created beside a configuration that is not migrated")
+      assert.ok(!existsSync(join(root, "content/library.json")), "the installer creates no catalog file")
     }
 
     const current = JSON.stringify({ version: 3, plugins: [{ plugin: "jam", options: {} }, "./jam/catalog/game.ts"] })
     const v3 = tempProject({ files: { "catalog.config.json": current } })
-    assert.equal(install(v3, "--no-lfs").json["catalogConfig"], "present", "an object entry naming jam lists it")
+    assert.equal(install(v3).json["catalogConfig"], undefined, "without the pipeline the catalog configuration is not the installer's")
+    assert.equal(install(v3, "--recipes").json["catalogConfig"], "present", "an object entry naming jam lists it")
     assert.equal(read(v3, "catalog.config.json"), current)
     writeFileSync(join(v3, "catalog.config.json"), JSON.stringify({ version: 3, plugins: [{ plugin: "manifest", options: { file: "content/library.json" } }] }))
-    const added = install(v3, "--no-lfs")
-    assert.deepEqual([added.json["catalogConfig"], added.json["catalogManifest"]], ["added the jam plugin", "created content/library.json (hand-registered external content)"])
+    assert.equal(install(v3, "--recipes").json["catalogConfig"], "added the jam plugin")
     assert.deepEqual(readJson<{ plugins: unknown }>(v3, "catalog.config.json").plugins, [{ plugin: "manifest", options: { file: "content/library.json" } }, "jam"])
+    assert.ok(!existsSync(join(v3, "content/library.json")))
   })
 
   it("asks the toolkit whether the catalog's files need migrating: a version 1 manifest, records without the format 2 marker, a manifest option without a file", () => {
     const config = JSON.stringify({ version: 3, plugins: [{ plugin: "manifest", options: { file: "content/library.json" } }, "jam"] })
     const root = tempProject({ files: { "catalog.config.json": config, "content/library.json": JSON.stringify({ version: 1, units: [] }), ".catalog/categories.json": JSON.stringify({ categories: ["Lore"], revision: 1 }) } })
-    install(root, "--no-lfs")
+    install(root)
     lendPackages(root)
-    const result = install(root, "--no-lfs")
-    assert.deepEqual([result.json["catalogConfig"], result.json["catalogManifest"], result.json["catalogMigration"]], ["present", "present", "needs migration: run jam catalog migrate"])
+    const result = install(root)
+    assert.equal(result.json["catalogMigration"], "needs migration: run jam catalog migrate")
     assert.ok((result.json["next"] as Array<string>).some((line) => line.includes('"node tools/jam/jam.mjs catalog migrate"')))
     assert.equal(read(root, "content/library.json"), JSON.stringify({ version: 1, units: [] }), "the installer rewrites no catalog file")
 
     write(root, "content/library.json", JSON.stringify({ version: 2, units: [] }))
     write(root, ".catalog/format.json", JSON.stringify({ format: 2 }))
-    const migrated = install(root, "--no-lfs")
+    const migrated = install(root)
     assert.equal(migrated.json["catalogMigration"], "current")
     assert.ok(!(migrated.json["next"] as Array<string>).some((line) => line.includes("catalog migrate")))
 
     // A plain "manifest" entry reads catalog.manifest.json, which may still be version 1.
     write(root, "catalog.config.json", JSON.stringify({ version: 3, plugins: ["manifest", "jam"] }))
     write(root, "catalog.manifest.json", JSON.stringify({ version: 1, units: [] }))
-    assert.equal(install(root, "--no-lfs").json["catalogMigration"], "needs migration: run jam catalog migrate")
+    assert.equal(install(root).json["catalogMigration"], "needs migration: run jam catalog migrate")
   })
 
   it("an unreadable catalog file is not taken as current: the installer passes on the dry run's refusal naming the file", () => {
     const root = tempProject({ files: { "catalog.config.json": JSON.stringify({ version: 3, plugins: ["manifest", "jam"] }), "catalog.manifest.json": JSON.stringify({ version: 2, units: [] }), ".catalog/format.json": "{ not json" } })
-    install(root, "--no-lfs")
+    install(root)
     lendPackages(root)
-    const result = install(root, "--no-lfs")
+    const result = install(root)
     assert.equal(result.status, 0, result.stderr)
     assert.match(result.json["catalogMigration"], /^dry run refused: cannot migrate: \.catalog\/format\.json/)
     assert.ok((result.json["next"] as Array<string>).some((line) => line.startsWith("Check the catalog's files: dry run refused")))
     writeFileSync(join(root, "catalog.config.json"), "{ not json")
-    const broken = install(root, "--no-lfs")
+    const broken = install(root)
     assert.equal(broken.status, 0, broken.stderr)
-    assert.deepEqual([broken.json["catalogConfig"], broken.json["catalogMigration"].startsWith("dry run refused: ")], ["left as it is", true])
+    assert.equal(broken.json["catalogMigration"].startsWith("dry run refused: "), true)
   })
 })

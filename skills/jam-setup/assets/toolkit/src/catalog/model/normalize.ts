@@ -98,7 +98,9 @@ const normalizeSchema = (sources: MergedSources, rules: NormalizeRules, problems
       group: field.group ?? null,
       filter: field.filter === true,
       derived: field.derived === true,
-      summary: field.summary !== false
+      // A technical field never reaches a card's summary.
+      summary: field.summary !== false && field.technical !== true,
+      technical: field.technical === true
     }))
     types[key] = {
       scope: type.scope ?? rules.scopes[0] ?? "main",

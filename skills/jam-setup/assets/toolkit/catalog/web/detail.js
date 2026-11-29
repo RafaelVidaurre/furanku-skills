@@ -46,8 +46,9 @@ export function UnitDetail({ route, ctx }) {
   if (notMember) return html`<div class="detail"><${MemberNav} route=${route} col=${ctx} unitId=${id} /><div class="errline" role="alert"><${Icon} name="warn" size=${13} /><span>${unavailable}</span></div></div>`;
   if (!d || d.unit.id !== id) return html`<${Loading} q=${q} />`;
   const target = { kind: 'unit', id };
-  const contentFields = Object.keys(d.unit.attrs).filter(k => !d.type.fields.find(f => f.key === k)?.derived);
-  const technicalFields = d.type.fields.filter(f => f.derived && d.unit.attrs[f.key] != null && !shownAsRelation(d, f));
+  // What the content is comes first; how it is stored (paths, ids, classes, anything the type does not declare) waits under Technical details.
+  const contentFields = d.type.fields.filter((f) => !isTechnical(f) && d.unit.attrs[f.key] != null);
+  const technicalFields = [...d.type.fields.filter((f) => isTechnical(f) && d.unit.attrs[f.key] != null && !shownAsRelation(d, f)), ...undeclared(d)];
   return html`<div class="detail">
     <header class="d-head">
       ${ctx && html`<${MemberNav} route=${route} col=${ctx} unitId=${id} />`}
@@ -157,17 +158,33 @@ function Value({ v, f, refs }) {
   if (v && typeof v === 'object') return html`<details class="nested"><summary>${Array.isArray(v) ? `${v.length} items` : `${Object.keys(v).length} fields`}</summary><pre>${JSON.stringify(v, null, 2)}</pre></details>`;
   return html`${String(v)}${f?.unit ? html`<span class="muted"> ${f.unit}</span>` : ''}`;
 }
+const isTechnical = (f) => !!(f.technical || f.derived);
+/** Attributes a unit carries that its type does not declare: not curated for people, so technical. */
+const undeclared = (d) => Object.keys(d.unit.attrs).filter((k) => !d.type.fields.some((f) => f.key === k) && d.unit.attrs[k] != null);
+/** A value that reads at a glance (a number, a word, a short name) sits in the stat grid; longer text gets the full width. */
+const glance = (f, v) => f.kind === 'number' || typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 28 && !v.includes('\n'));
+
 function Attributes({ d, technical = false }) {
-  const fields = d.type.fields.filter((f) => !!f.derived === technical && d.unit.attrs[f.key] != null && !(technical && shownAsRelation(d, f)));
-  const extra = technical ? [] : Object.keys(d.unit.attrs).filter((k) => !d.type.fields.some((f) => f.key === k));
+  const fields = d.type.fields.filter((f) => isTechnical(f) === technical && d.unit.attrs[f.key] != null && !(technical && shownAsRelation(d, f)));
+  const extra = technical ? undeclared(d) : [];
   if (!fields.length && !extra.length && !(technical && d.unit.sources.length)) return null;
   const groups = [...new Set(fields.map((f) => f.group ?? ''))];
-  return html`<div class="attr-wrap">${groups.map((g) => html`
+  const row = (f) => html`<div><dt>${f.label}${(f.help || d.unit.explain[f.key]) && html`<${Help} text=${d.unit.explain[f.key] ?? f.help} label=${f.label} />`}</dt><dd><${Value} v=${d.unit.attrs[f.key]} f=${f} refs=${d.refs[f.key]} /></dd></div>`;
+  if (technical) return html`<div class="attr-wrap technical">${groups.map((g) => html`
     ${g && html`<div class="attr-group">${g}</div>`}
-    <dl class="attrs">${fields.filter((f) => (f.group ?? '') === g).map((f) => html`<div><dt>${f.label}${(f.help || d.unit.explain[f.key]) && html`<${Help} text=${d.unit.explain[f.key] ?? f.help} label=${f.label} />`}</dt><dd><${Value} v=${d.unit.attrs[f.key]} f=${f} refs=${d.refs[f.key]} /></dd></div>`)}</dl>`)}
-    ${extra.length > 0 && html`<dl class="attrs">${extra.map((k) => html`<div><dt>${k}</dt><dd><${Value} v=${d.unit.attrs[k]} /></dd></div>`)}</dl>`}
-    ${technical && d.unit.sources.length > 0 && html`<details class="source"><summary>Source</summary>${d.unit.sources.map((s) => html`<div class="mono small">${s}</div>`)}</details>`}
+    <dl class="tech">${fields.filter((f) => (f.group ?? '') === g).map(row)}</dl>`)}
+    ${extra.length > 0 && html`<div class="attr-group">Not declared by the type</div><dl class="tech">${extra.map((k) => html`<div><dt>${k}</dt><dd><${Value} v=${d.unit.attrs[k]} /></dd></div>`)}</dl>`}
+    ${d.unit.sources.length > 0 && html`<div class="attr-group">Defined in</div><dl class="tech">${d.unit.sources.map((s) => html`<div><dd>${s}</dd></div>`)}</dl>`}
   </div>`;
+  // Fields without a group (a unit's own text, its headline numbers) lead; named groups follow.
+  return html`<div class="attr-wrap">${[...groups].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : 0)).map((g) => {
+    const mine = fields.filter((f) => (f.group ?? '') === g);
+    const stats = mine.filter((f) => glance(f, d.unit.attrs[f.key]));
+    const prose = mine.filter((f) => !glance(f, d.unit.attrs[f.key]));
+    return html`${g && html`<div class="attr-group">${g}</div>`}
+      ${stats.length > 0 && html`<dl class="attrs stats">${stats.map(row)}</dl>`}
+      ${prose.length > 0 && html`<dl class="attrs prose">${prose.map(row)}</dl>`}`;
+  })}</div>`;
 }
 // Both directions of every relation plugins declare ("Uses" / "Used by", "Made from" / "In the
 // engine"…). A relation whose units an attribute of the details already lists is not shown twice.

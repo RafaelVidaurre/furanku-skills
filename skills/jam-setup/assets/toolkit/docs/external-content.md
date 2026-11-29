@@ -20,7 +20,7 @@ Keep the original download unchanged next to any converted file. When the person
 
 ## Declare it in the catalog
 
-The catalog's `manifest` plugin reads hand-declared content. `catalog.config.json` names the manifest file (option `file` of its `manifest` entry, `Art/catalog.json` by default). The manifest's `unitFiles` names a folder (`Art/Catalog` in the starter); put one JSON file per unit there, named after the unit (`chair.json`), or one file per pack holding a `units` array. Create the folder if it is missing.
+The catalog's `manifest` plugin reads hand-declared content. `catalog.config.json` names the manifest file (option `file` of its `manifest` entry). Without one yet, `jam catalog init --manifest <folder>/catalog.json` (in a project without `catalog.config.json`) starts it, or add the entry and file by hand. The manifest's `unitFiles` names a folder (`<folder>/units` in the starter); put one JSON file per unit there, named after the unit (`chair.json`), or one file per pack holding a `units` array. Create the folder if it is missing.
 
 ```json
 {

@@ -9,7 +9,7 @@ This skill ships the adapter folder `adapter/` (`adapter.json`, `commands/`, `do
 
 ## Requirements
 
-- The jam toolkit installed in the project (`tools/jam/jam.mjs`; the `jam-setup` skill installs it). Its Node runs the commands.
+- The jam toolkit installed in the project (`tools/jam/jam.mjs`; the `jam-setup` skill's installer adds it, `npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). Its Node runs the commands.
 - Optional: ffmpeg, to show Ogg Theora videos (`.ogv`) in the catalog; without it they are listed with no preview.
 - A Godot 4 project whose scenes and resources are saved as text (`.tscn`, `.tres`), as Godot saves them by default. No Godot editor is needed on the machine.
 
