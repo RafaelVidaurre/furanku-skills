@@ -71,7 +71,9 @@ test("review viewer: arrows step views from viewer controls; Wide and comparison
     await wideButton.click()
     await p.getByRole("radio", { name: "Toggle" }).click()
     const checkWide = async () => {
-      const [body, stage, rest, side] = await Promise.all([".d-body", ".stage", ".d-rest", ".d-side"].map((s) => box(p, s)))
+      const [body, stage, rest, side] = await Promise.all([
+        box(p, ".d-body"), box(p, ".stage"), box(p, ".d-rest"), box(p, ".d-side")
+      ])
       assert.ok(stage.width > body.width - 4, "the stage spans the page")
       assert.ok(side.y >= stage.y + stage.height, "the decision column sits below the stage")
       assert.ok(rest.y >= stage.y + stage.height && side.x >= rest.x + rest.width, "beside the description")
@@ -127,7 +129,7 @@ test("review viewer: arrows step views from viewer controls; Wide and comparison
     await p.setViewportSize({ width: 390, height: 800 })
     await p.reload()
     await settled(p)
-    const [stage, rest, side] = await Promise.all([".stage", ".d-rest", ".d-side"].map((s) => box(p, s)))
+    const [stage, rest, side] = await Promise.all([box(p, ".stage"), box(p, ".d-rest"), box(p, ".d-side")])
     assert.ok(rest.y >= stage.y + stage.height && side.y >= rest.y + rest.height - 1, "stage, description and decision stack")
     assert.equal(await wideButton.isVisible(), false)
     await shot(p, "wide-390")
