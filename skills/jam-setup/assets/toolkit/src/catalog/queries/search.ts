@@ -39,7 +39,7 @@ const facetsFor = (p: Projection, section: Section): Record<string, Facet<never>
     },
     name: (value) => (value === "changed" ? "Changed since verdict" : STATE_LABEL[value as ReviewState])
   })
-  const notes: Facet<Entry> = { label: "Notes", values: (entry) => (openNotes(p, kind, entry.id) ? ["open"] : []), name: () => "Open notes" }
+  const notes: Facet<Entry> = { label: "Open notes", values: (entry) => (openNotes(p, kind, entry.id) ? ["open"] : []), name: () => "Has open notes" }
   const users = (asset: Asset): Array<string> => unique((p.usage.get(asset.id) ?? []).map((use) => use.unit))
 
   if (section === "units") {
@@ -198,10 +198,20 @@ const searchIn = (p: Projection, section: Section, input: SearchInput) =>
     const facetOut: Record<string, { label: string; tree: boolean; values: Array<{ value: string; label: string; count: number; selected: boolean }> }> = {}
     for (const [key, facet] of Object.entries(facets)) {
       const counts = new Map<string, number>()
-      for (const entry of all) if (passes(entry, key)) for (const value of values(entry, key)) counts.set(value, (counts.get(value) ?? 0) + 1)
+      const types = new Set<string>()
+      for (const entry of all) {
+        if (!passes(entry, key)) continue
+        if (section === "units") types.add((entry as Unit).type)
+        for (const value of values(entry, key)) counts.set(value, (counts.get(value) ?? 0) + 1)
+      }
       for (const value of filters[key] ?? []) if (!counts.has(value)) counts.set(value, 0)
-      // An attribute filter of types this section does not hold is not offered here.
-      if (key.startsWith("attr.") && counts.size === 0) continue
+      // A field's filter belongs to its type: it is offered only while every unit listed is of a
+      // type that filters by that field (the list is narrowed to such types), or while it is in use.
+      if (key.startsWith("attr.") && !(filters[key]?.length)) {
+        const field = key.slice(5)
+        const declares = (type: string) => !!p.snapshot.schema.types[type]?.fields.some((own) => own.key === field && own.filter)
+        if (counts.size === 0 || types.size === 0 || ![...types].every(declares)) continue
+      }
       facetOut[key] = {
         label: facet.label,
         tree: !!facet.tree,

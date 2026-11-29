@@ -51,7 +51,7 @@ export function ListPane({ route, compact }) {
     <div class="list-bar">
       <input class="search" type="search" placeholder="Filter" aria-label="Filter list" value=${q} onInput=${(e) => setQ({ q: e.target.value })} data-list-search
         onKeyDown=${(e) => { if (e.key === 'Escape' && e.target.value) { e.stopPropagation(); e.preventDefault(); setQ({ q: null }); } }} />
-      ${data && Object.entries(data.facets).filter(([k]) => !['review', 'role'].includes(k)).map(([k, f]) => html`<${FacetMenu} key=${k} name=${k} f=${f} onToggle=${(v) => toggle(k, v)} onClear=${() => setQ({ [`f.${k}`]: null })} />`)}
+      ${data && Object.entries(data.facets).filter(([k, f]) => !['review', 'role'].includes(k) && f.values.length > 0).map(([k, f]) => html`<${FacetMenu} key=${k} name=${k} f=${f} onToggle=${(v) => toggle(k, v)} onClear=${() => setQ({ [`f.${k}`]: null })} />`)}
       <span class="push"></span>
       ${route.section === 'collections' && html`<${NewCollection} />`}
       ${!compact && html`<span class="seg" aria-label="Layout">

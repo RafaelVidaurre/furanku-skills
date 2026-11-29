@@ -14,14 +14,16 @@ Each part of the page has one job; steps 3 and 4 fill them.
 | --- | --- | --- |
 | Top bar | The broadest split of the whole catalog: **Content** (what the game is made of) and **Source material** (the files content is made from) | Scopes; the defaults unless the project has a separate library |
 | Sidebar | Breaks the open section down by **type** (one entry per type, under its `plural`), then by top-level **category** | Types and categories |
-| Filters above the list | Narrow a type by its fields (rarity, status, class) | Fields with `filter: true` |
+| Filters above the list | Narrow the open type by its fields (rarity, status, class); shown once the list holds only types that have the field, such as after picking the type in the sidebar | Fields with `filter: true` |
 | Collections and tags | Sets and labels that cut across types | Collections, tags |
 
 - **A section is never a type.** The sidebar already lists every type, so a section per kind of content duplicates it and puts its name ("Enemies") over everything else. Add a section only for a library a person never browses together with the content, and keep three at most.
 - **A category files units by the game's own grouping** (biome, faction, act, tier). The type is already the first breakdown, so a category never repeats it (`Crypt/Undead`, not `Enemies/Undead`).
+- **Every field is something the person reads or judges, in the game's words.** Each attribute a source returns is shown on the unit's page, so return only what describes the thing in the game: its stats, its rules, its text. Label a field with the word the game or its designers use ("Rarity", "Lost on death"), never the code's identifier (`purchase_wallet_scope`, `at_risk`), and turn enum numbers and code constants into the names the game shows. A value whose meaning the data does not settle is left out and asked about. Where a unit is defined (source files, resource ids) is provenance: `summary: false`, or the unit's `sources`.
+- **A filter is a question a person asks of one type.** Give `filter: true` only to a field whose values split that type's units into groups someone browses ("Complete or Broken"); never to provenance, free text, or a field with one value across the type.
 - **Every card of a type shows the same kind of picture.** The type's `thumb` names one role, and the source fills it by one rule for every unit: what shows the unit itself as the game presents it (its icon or portrait when the game has one, else its main animation as a `sheet`, else one still, `crop`ped from an atlas when it lives in one). A whole sprite sheet, a scene's background or a picture of something else is never a card. A unit the rule cannot serve has no picture, and the rule's source is fixed; it is never filled with a picture of another kind. Keep backgrounds transparent, and set `display.pixelArt` for pixel art.
 
-`jam catalog doctor` reports more than three sections, or a section named after the only type it holds, under `structure`, and types whose cards mix animations and stills, mix kinds of media, or leave some units blank, under `display`.
+`jam catalog doctor` reports more than three sections, or a section named after the only type it holds, under `structure`; types whose cards mix animations and stills, mix kinds of media, or leave some units blank, under `display`; and filters whose type's units all share one value or none, under `filters`.
 
 When the project declares which assets belong in its catalog, its `jam` plugin can use `{ "plugin": "jam", "options": { "includeRuns": false } }`. This keeps media measurements and doctor checks available. Recipe runs appear as catalog units by default.
 
