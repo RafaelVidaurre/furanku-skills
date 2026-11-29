@@ -6,6 +6,7 @@ import './kinds/image.js';
 import './kinds/video.js';
 import './kinds/model.js';
 import './kinds/audio.js';
+import './kinds/aseprite.js';
 import { loadKindModules, kindProblems, useMediaKinds } from './media-kinds.js';
 import { catalog } from './plugin-api.js';
 import { InboxView } from './inbox.js';

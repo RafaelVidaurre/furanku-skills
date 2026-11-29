@@ -57,7 +57,8 @@ export const AssetRef = Schema.Struct({
   mime: Nullable(Str),
   url: Nullable(Str),
   crop: CropOut,
-  sheet: opt(Open.annotate({ description: "A thumbnail of an animation cut from this image: the sheet, so its first frame is shown" }))
+  sheet: opt(Open.annotate({ description: "A thumbnail of an animation cut from this image: the sheet, so its first frame is shown" })),
+  tag: opt(Str.annotate({ description: "The animation an animated source (an Aseprite file) opens on, from its link's meta.tag" }))
 })
 
 // ---- Project schema

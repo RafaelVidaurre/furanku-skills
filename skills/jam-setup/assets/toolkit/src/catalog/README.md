@@ -165,6 +165,9 @@ The catalog shows the selected region in thumbnails, the image viewer, and revie
 
 ### Sprite sheets
 
+**Aseprite files.** A role whose `mediaKinds` include `aseprite` takes `.aseprite`/`.ase` files as they are. The page decodes them itself (visible layers with their opacity, blend modes drawn as normal; RGBA, grayscale and indexed color; tilemap layers are not drawn) and plays each tag as a clip, plus "All frames", at the file's own frame durations. The link's `meta.tag` names the clip the player and the card open on; without it a tag named `idle`, else the first. The player's state adds `animation.clip` and `animation.clips`, and `viewer.control { "animation": { "clip": "<tag>" } }` switches clips. Reviews freeze the file's bytes.
+
+
 A link's `sheet` says how its image is cut into the frames of one animation; the page then plays the image instead of showing it still. Pixel values are the image's own, from its top-left corner. Two forms:
 
 ```json
@@ -191,7 +194,7 @@ A sheet is reviewed with its image: a frozen part keeps the sheet beside the byt
 
 A media kind is `{ id, label, extensions, sniff(head), validate?(file), web? }`. `sniff` receives at most the first 64 bytes and returns the MIME type or null. Extensions only say which kind a file was meant to be; a file whose bytes are another kind is `invalid`. `validate` may refuse a file that sniffs correctly (it returns the reason). `web` declares the browser module that registers the kind's viewer, thumbnail and comparison in the page; [Adding a media kind](#adding-a-media-kind) shows both halves.
 
-`media-core` registers `image` (PNG, JPEG, WebP, GIF), `video` (MP4, WebM), `model` (self-contained GLB; a GLB that refers to external buffers or images is `unsupported`) and `audio` (WAV, OGG, FLAC, MP3). WAV and WebP share the RIFF container and are told apart by its format tag.
+`media-core` registers `image` (PNG, JPEG, WebP, GIF), `video` (MP4, WebM), `model` (self-contained GLB; a GLB that refers to external buffers or images is `unsupported`) `audio` (WAV, OGG, FLAC, MP3) and `aseprite` (Aseprite's own `.aseprite`/`.ase` sprite files; optional, used only when a project links one). WAV and WebP share the RIFF container and are told apart by its format tag.
 
 A file's state is `ok`, `missing`, `invalid` (bytes are not the declared kind, or not media although the extension says so), `unsupported` (an unknown format, or refused by `validate`) or `forbidden` (outside the asset roots).
 

@@ -47,7 +47,9 @@ export const thumbOf = (p: Projection, unit: Unit): AssetRef | null => {
     unit.links.find((candidate) => p.snapshot.assetsById.get(candidate.asset)?.kind === "image") ?? unit.links[0]
   if (!link) return null
   const ref = assetRefById(p, link.asset)
-  return ref ? { ...ref, ...imagePresentation(link) } : ref
+  // An animated source's card opens on the animation its link names.
+  const tag = typeof link.meta?.["tag"] === "string" ? { tag: link.meta["tag"] } : {}
+  return ref ? { ...ref, ...imagePresentation(link), ...tag } : ref
 }
 
 export const openNotes = (p: Projection, kind: string, id: string): number =>
