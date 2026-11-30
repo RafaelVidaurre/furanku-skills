@@ -68,7 +68,10 @@ export interface TypeDef {
   readonly plural: string
   readonly roles: ReadonlyArray<RoleDef>
   readonly fields: ReadonlyArray<FieldDef>
+  /** The first role a card shows. */
   readonly thumb: string | null
+  /** The roles a card may show, in order: the first the unit has. */
+  readonly cards: ReadonlyArray<string>
   readonly help: string | null
   readonly audioTranscript: unknown
   /** False when the fields are provenance and reviewers judge only the media. */

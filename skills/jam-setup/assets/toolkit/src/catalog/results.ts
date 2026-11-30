@@ -76,6 +76,7 @@ export const TypeDef = Schema.Struct({
   roles: Schema.Array(RoleDef),
   fields: Schema.Array(FieldDef),
   thumb: Nullable(Str),
+  cards: Schema.Array(Str),
   help: Nullable(Str),
   audioTranscript: Schema.Unknown,
   reviewAttributes: Bool,

@@ -59,7 +59,11 @@ export interface TypeInput {
   readonly scope?: string
   readonly fields?: ReadonlyArray<FieldInput>
   readonly roles?: ReadonlyArray<RoleInput>
-  readonly thumb?: string | null
+  /**
+   * The role a card shows, or several in order of preference: the card shows the first the unit
+   * has, and no picture when it has none. Default: the type's roles in their order.
+   */
+  readonly thumb?: string | ReadonlyArray<string> | null
   readonly help?: string | null
   readonly audioTranscript?: unknown
   readonly reviewAttributes?: boolean

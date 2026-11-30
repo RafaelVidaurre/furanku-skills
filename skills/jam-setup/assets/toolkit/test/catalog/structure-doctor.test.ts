@@ -137,3 +137,31 @@ test("a unit's page data: technical fields are marked, kept off cards, and docto
     cleanup(dir)
   }
 })
+
+test("a card shows the first of its type's card roles the unit has; doctor names a type none of whose cards has a picture", async () => {
+  const dir = await makeProject({
+    assets: { "art/a.png": png(4, 4), "art/b.png": png(4, 4) },
+    extra: {
+      types: {
+        asset: { label: "Asset", thumb: ["preview", "source"], fields: [], roles: [{ key: "preview", label: "Preview", mediaKinds: ["image"] }, { key: "source", label: "Imported from", mediaKinds: ["image"] }] },
+        icon: { label: "Icon", thumb: "icon", fields: [], roles: [{ key: "icon", label: "Icon", mediaKinds: ["image"] }, { key: "sketch", label: "Sketch", mediaKinds: ["image"] }] }
+      }
+    },
+    units: [
+      { id: "asset/previewed", type: "asset", links: [{ role: "preview", asset: "art/a.png" }, { role: "source", asset: "art/b.png" }] },
+      { id: "asset/imported", type: "asset", links: [{ role: "source", asset: "art/b.png" }] },
+      { id: "icon/sketched", type: "icon", links: [{ role: "sketch", asset: "art/a.png" }] }
+    ]
+  })
+  try {
+    const app = await open(dir)
+    const found = await app.run("unit.search", { pageSize: 10 })
+    const thumb = (id: string) => found.units.find((u: Any) => u.id === id).thumb?.path ?? null
+    assert.deepEqual([thumb("asset/previewed"), thumb("asset/imported"), thumb("icon/sketched")], ["art/a.png", "art/b.png", null], "the preview, else the imported file; a sketch is not the icon")
+    assert.deepEqual((await app.run("schema", {})).schema.types.asset.cards, ["preview", "source"])
+    const display = (await app.run("doctor", {})).checks.find((c: Any) => c.name === "display").problems.map((p: Any) => p.message)
+    assert.ok(display.includes("Icon: none of its 1 units has a card picture (icon); make that media or name a role the units have as `thumb`"), display.join("\n"))
+  } finally {
+    cleanup(dir)
+  }
+})
