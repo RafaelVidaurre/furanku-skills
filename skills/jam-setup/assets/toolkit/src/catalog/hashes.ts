@@ -19,15 +19,19 @@ export const ensureHashed = (p: Projection, assets: Iterable<string>): Effect.Ef
     const { assetsById, facts } = p.snapshot
     const wanted = [...new Set(assets)].filter((id) => {
       const known = facts.get(id)
-      return known !== undefined && known.state === "ok" && known.sha256 === undefined
+      return known !== undefined && known.state === "ok" && (known.sha256 === undefined || (known.companions ?? []).some((companion) => companion.sha256 === undefined))
     })
     if (wanted.length === 0) return
     const media = yield* MediaKinds
     const within = assetFiles((yield* ProjectFiles).root, p.snapshot.assetRoots)
     yield* Effect.forEach(wanted, (id) =>
-      Effect.map(media.hash(assetsById.get(id)!.path, within), (sha256) => {
+      Effect.gen(function*() {
+        const before = facts.get(id)!
+        const sha256 = before.sha256 ?? (yield* media.hash(assetsById.get(id)!.path, within))
+        const companions = before.companions === undefined ? undefined : yield* Effect.forEach(before.companions, (companion) =>
+          companion.sha256 !== undefined ? Effect.succeed(companion) : Effect.map(media.hash(companion.path, within), (digest) => (digest === null ? companion : { ...companion, sha256: digest })))
         const known = facts.get(id)
-        if (sha256 !== null && known !== undefined) facts.set(id, { ...known, sha256 })
+        if (sha256 !== null && known !== undefined) facts.set(id, { ...known, sha256, ...(companions === undefined ? {} : { companions }) })
       }), { concurrency: 4, discard: true })
     yield* media.persist
   })

@@ -160,9 +160,21 @@ export const sheetDuration = (sheet: Sheet): number => {
 }
 
 /**
- * A review covers the original media bytes and the region or animation it shows.
+ * A review covers the original media bytes, the region or animation it shows, and the files it
+ * needs beside it (a model's buffers and textures: name → SHA-256).
  */
-export const mediaDigest = (sha256: string, sheet: Sheet | undefined, crop?: ImageCropInput): string => {
-  if (sheet !== undefined) return digest({ sha256, sheet })
-  return crop === undefined ? sha256 : digest({ sha256, crop })
+export const mediaDigest = (sha256: string, sheet: Sheet | undefined, crop?: ImageCropInput, companions?: Readonly<Record<string, string>>): string => {
+  const files = companions !== undefined && Object.keys(companions).length > 0 ? { companions } : {}
+  if (sheet !== undefined) return digest({ sha256, sheet, ...files })
+  return crop === undefined ? (files.companions ? digest({ sha256, ...files }) : sha256) : digest({ sha256, crop, ...files })
+}
+
+/** The name → SHA-256 of companions, or null while one has no known digest. */
+export const companionDigests = (companions: ReadonlyArray<{ readonly name: string; readonly sha256?: string | undefined }> | undefined): Readonly<Record<string, string>> | null => {
+  const out: Record<string, string> = {}
+  for (const companion of companions ?? []) {
+    if (companion.sha256 === undefined) return null
+    out[companion.name] = companion.sha256
+  }
+  return out
 }

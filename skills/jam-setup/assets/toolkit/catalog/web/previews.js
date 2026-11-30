@@ -3,7 +3,7 @@
 // modules) supply them. A preview is `(ctx) => markup` (`PreviewFunction` in
 // catalog-plugin-web.d.ts) and receives:
 //   ctx.html, ctx.MediaViewer and ctx.viewers (the viewer components the registered kinds offer,
-//   by name), ctx.members ([{ unit, part, role, asset: { url, kind, sha256, state, error } }]),
+//   by name), ctx.members ([{ unit, part, role, asset: { url, files, kind, sha256, state, error } }]),
 //   ctx.base (asset or null), ctx.config (the declared object), ctx.label, and ctx.viewerId and
 //   ctx.shows (pass both to the viewer so people and agents share its state and controls).
 // A project module is a declared file that default-exports such a function.

@@ -69,10 +69,18 @@ export const validLeaf = (leaf: unknown): boolean => {
   const crop = leaf["crop"]
   if (sheet !== undefined && !isSheet(sheet)) return false
   if (crop !== undefined && (leaf["kind"] !== "image" || sheet !== undefined || !isImageCrop(crop))) return false
-  return isText(leaf["kind"], 100) && isHex(leaf["sha256"]) && leaf["digest"] === mediaDigest(leaf["sha256"], sheet, crop) && isText(leaf["asset"], 500) &&
+  const companions = leaf["companions"]
+  if (companions !== undefined && !(Array.isArray(companions) && companions.length <= 256 && companions.every(validCompanion))) return false
+  const digests = companions === undefined ? undefined : Object.fromEntries((companions as ReadonlyArray<{ name: string; sha256: string }>).map((companion) => [companion.name, companion.sha256]))
+  return isText(leaf["kind"], 100) && isHex(leaf["sha256"]) && leaf["digest"] === mediaDigest(leaf["sha256"], sheet, crop, digests) && isText(leaf["asset"], 500) &&
     isText(leaf["path"], 1000) && isCount(leaf["size"]) && optionalText(leaf["mime"], 100) && validRef(leaf["ref"], leaf["sha256"]) &&
     optionalText(leaf["renderer"], 100)
 }
+
+/** A file frozen beside a leaf because the leaf needs it to be shown. */
+const validCompanion = (companion: unknown): boolean =>
+  isRecord(companion) && isText(companion["name"], 1000) && isText(companion["path"], 1000) && isCount(companion["size"]) &&
+  isHex(companion["sha256"]) && validRef(companion["ref"], companion["sha256"])
 
 /** A capture: one frozen file, or a before/after pair with its two labels. */
 const validCapture = (part: Record<string, unknown>, evidence: Record<string, unknown>): boolean => {

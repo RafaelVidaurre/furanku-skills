@@ -17,6 +17,7 @@ export const evidenceUrl = (submission: string, item: string, part: string, leaf
 
 export const assetRef = (p: Projection, asset: Asset) => {
   const facts = factsOf(p, asset.id)
+  const url = facts.state === "ok" && facts.token !== undefined ? assetUrl(asset.id, facts.token) : null
   return {
     id: asset.id,
     path: asset.path,
@@ -29,7 +30,12 @@ export const assetRef = (p: Projection, asset: Asset) => {
     version: facts.token ?? null,
     size: facts.size ?? null,
     mime: facts.mime ?? null,
-    url: facts.state === "ok" && facts.token !== undefined ? assetUrl(asset.id, facts.token) : null
+    url,
+    // A file that needs others beside it (a model's textures): where the viewer reads each, and those not found.
+    ...(url !== null && facts.companions !== undefined && facts.companions.length > 0
+      ? { files: Object.fromEntries(facts.companions.map((companion) => [companion.name, `${url}&file=${encodeURIComponent(companion.name)}`])) }
+      : {}),
+    ...(facts.missing !== undefined && facts.missing.length > 0 ? { missing: facts.missing } : {})
   }
 }
 /** An asset as lists and pages refer to it; a thumbnail of an animation also carries its sheet. */

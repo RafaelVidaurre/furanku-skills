@@ -1,13 +1,12 @@
-// <model-thumb src version>: model thumbnails rendered by one shared offscreen WebGL renderer,
+// <model-thumb src version files>: model thumbnails rendered by one shared offscreen WebGL renderer,
 // lazily (near the viewport), one at a time, cancellable, and cached by the file's version token
 // and the renderer version.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './model-load.js';
 
-const RENDER_VERSION = 'thumb-v2-fit-256';
+const RENDER_VERSION = 'thumb-v3-fit-256';
 const MEM_LIMIT = 300;
 const mem = new Map();
-const loader = new GLTFLoader();
 let renderer = null, scene, camera;
 const queue = [];
 let running = false;
@@ -44,10 +43,7 @@ async function render(el) {
   const cached = await idbGet(key);
   if (cached) { remember(key, cached); return cached; }
   if (el.cancelled) return null;
-  const r = await fetch(el.src, { signal: el.ctrl.signal });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const buf = await r.arrayBuffer();
-  const gltf = await new Promise((ok, fail) => loader.parse(buf, '', ok, fail));
+  const gltf = await loadModel({ url: el.src, files: el.files }, el.ctrl.signal);
   if (!renderer) setup();
   const obj = gltf.scene;
   scene.add(obj);
@@ -82,12 +78,13 @@ const io = new IntersectionObserver((entries) => {
 }, { rootMargin: '160px' });
 
 class ModelThumb extends HTMLElement {
-  static get observedAttributes() { return ['src', 'version']; }
+  static get observedAttributes() { return ['src', 'version', 'files']; }
   connectedCallback() { this.start(); }
   attributeChangedCallback() { if (this.isConnected) this.start(); }
   start() {
     this.stop();
     this.src = this.getAttribute('src'); this.version = this.getAttribute('version');
+    try { this.files = JSON.parse(this.getAttribute('files') ?? 'null') ?? undefined; } catch { this.files = undefined; }
     if (!this.src || !this.version) return;
     this.cancelled = false; this.queued = false; this.ctrl = new AbortController();
     const hit = mem.get(`${RENDER_VERSION}:${this.version}`);

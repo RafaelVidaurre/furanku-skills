@@ -264,9 +264,9 @@ export interface App {
   stats(): Promise<CatalogStats>
   /** Run any effect against this catalog's services. */
   effect<A, E>(effect: Effect.Effect<A, E, Catalog | CatalogDiagnostics>): Promise<A>
-  evidenceMedia(submission: string, item: string, part: string, leaf?: string): Promise<{ bytes: Uint8Array; mime: string | undefined; sha256: string }>
+  evidenceMedia(submission: string, item: string, part: string, leaf?: string, file?: string | null): Promise<{ bytes: Uint8Array; mime: string | undefined; sha256: string }>
   beforeMedia(submission: string, item: string, view: string): Promise<{ bytes: Uint8Array; mime: string | undefined; sha256: string }>
-  assetFile(id: string): Promise<{ file: string; mime: string; version: string; size: number }>
+  assetFile(id: string, companion?: string | null): Promise<{ file: string; mime: string; version: string; size: number }>
   browserModule(name: string): Promise<{ file: string; bytes: Uint8Array; sha256: string }>
 }
 
@@ -311,9 +311,9 @@ export const appOf = (root: string, runtime: ManagedRuntime.ManagedRuntime<Catal
     discover: () => use((catalog) => catalog.discover),
     stats: () => effect(Effect.flatMap(CatalogDiagnostics, (diagnostics) => diagnostics.stats)),
     effect,
-    evidenceMedia: (submission, item, part, leaf) => use((catalog) => catalog.evidenceMedia(submission, item, part, leaf)),
+    evidenceMedia: (submission, item, part, leaf, file) => use((catalog) => catalog.evidenceMedia(submission, item, part, leaf, file)),
     beforeMedia: (submission, item, view) => use((catalog) => catalog.beforeMedia(submission, item, view)),
-    assetFile: (id) => use((catalog) => catalog.assetFile(id)),
+    assetFile: (id, companion) => use((catalog) => catalog.assetFile(id, companion)),
     browserModule: (name) => use((catalog) => catalog.browserModule(name))
   }
 }

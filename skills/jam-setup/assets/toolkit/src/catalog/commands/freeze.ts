@@ -8,9 +8,9 @@ import { MediaKinds } from "../MediaKinds.ts"
 import { fail, type ToolError } from "../../kernel/errors.ts"
 import { digest, extensionOf } from "../../kernel/hash.ts"
 import { reviewAttrs, unitParts } from "../model/parts.ts"
-import type { DefinitionEvidence, LeafEvidence, MediaFacts, Unit } from "../model/types.ts"
+import type { CompanionEvidence, DefinitionEvidence, LeafEvidence, MediaFacts, Unit } from "../model/types.ts"
 import { imagePresentation, type ImagePresentation } from "../model/image.ts"
-import { mediaDigest } from "../model/sheet.ts"
+import { companionDigests, mediaDigest } from "../model/sheet.ts"
 import { factsOf, typeOf } from "../Projection.ts"
 
 export interface FreezeEnv extends WriteEnv {
@@ -30,12 +30,30 @@ export const freezeFile = (env: FreezeEnv, asset: string, path: string, kind: st
     if ("code" in located) return yield* Effect.fail(located)
     const ref = yield* (yield* Evidence).freezeFile(path, located.full, sha256, extensionOf(path), env.checkout)
     if (ref === null) return yield* fail("conflict", `${path} changed while it was being captured; submit again`)
-    return { digest: sha256, asset, path, kind: kind ?? facts.kind ?? "", ...(mime === undefined ? {} : { mime }), size: size ?? 0, sha256, ref }
+    const companions = yield* freezeCompanions(env, path, facts)
+    const digests = Object.fromEntries(companions.map((companion) => [companion.name, companion.sha256]))
+    return {
+      digest: mediaDigest(sha256, undefined, undefined, digests), asset, path, kind: kind ?? facts.kind ?? "", ...(mime === undefined ? {} : { mime }), size: size ?? 0, sha256, ref,
+      ...(companions.length > 0 ? { companions } : {})
+    }
   })
+
+/** The files a media file needs beside it, frozen with it: a reviewer sees the textures it had. */
+const freezeCompanions = (env: FreezeEnv, of: string, facts: MediaFacts): Effect.Effect<ReadonlyArray<CompanionEvidence>, ToolError, Evidence | MediaKinds> =>
+  Effect.forEach(facts.companions ?? [], (companion) =>
+    Effect.gen(function*() {
+      const sha256 = companion.sha256 ?? (yield* (yield* MediaKinds).hash(companion.path, env.within))
+      if (sha256 === null) return yield* fail("invalid", `cannot submit ${of}: ${companion.path}, which it needs, could not be read`)
+      const located = yield* Effect.promise(() => env.within.locate(companion.path))
+      if ("code" in located) return yield* Effect.fail(located)
+      const ref = yield* (yield* Evidence).freezeFile(companion.path, located.full, sha256, extensionOf(companion.path), env.checkout)
+      if (ref === null) return yield* fail("conflict", `${companion.path} changed while it was being captured; submit again`)
+      return { name: companion.name, path: companion.path, size: companion.size, sha256, ref }
+    }))
 
 /** Freeze how the asset is presented along with its original bytes. */
 export const withPresentation = (leaf: LeafEvidence, view: ImagePresentation): LeafEvidence =>
-  leaf.sha256 === undefined ? leaf : { ...leaf, ...imagePresentation(view), digest: mediaDigest(leaf.sha256, view.sheet, view.crop) }
+  leaf.sha256 === undefined ? leaf : { ...leaf, ...imagePresentation(view), digest: mediaDigest(leaf.sha256, view.sheet, view.crop, companionDigests(leaf.companions) ?? undefined) }
 
 export const freezeAsset = (env: FreezeEnv, assetId: string): Effect.Effect<LeafEvidence, ToolError, Evidence | MediaKinds> => {
   const asset = env.projection.snapshot.assetsById.get(assetId)

@@ -24,7 +24,7 @@ const soundType = {
 }
 // Was `sniff(bytes)` and `KIND_BY_EXT[ext]`: the kinds are now those the media-core plugin registers.
 const kinds = mediaCore.mediaKinds ?? []
-const sniff = (bytes: Uint8Array) => sniffWith(kinds, bytes)
+const sniff = (bytes: Uint8Array) => sniffWith(kinds, bytes, bytes.length)
 
 test("audio magic bytes distinguish WAV from WEBP and reject incomplete/invalid headers", () => {
   const headers: ReadonlyArray<readonly [Buffer, string]> = [

@@ -173,6 +173,20 @@ export interface MediaFacts {
   readonly mime?: string
   readonly kind?: string
   readonly mtime?: number
+  /** Files it needs to be shown (a model's buffers and textures), found beside it. */
+  readonly companions?: ReadonlyArray<CompanionFacts>
+  /** Names of files it needs that were not found. */
+  readonly missing?: ReadonlyArray<string>
+  /** Every place a companion was looked for: a change there changes these facts. */
+  readonly watch?: ReadonlyArray<string>
+}
+
+export interface CompanionFacts {
+  /** What the viewer asks for. */
+  readonly name: string
+  readonly path: string
+  readonly size: number
+  readonly sha256?: string
 }
 
 export type TargetKind = "unit" | "collection" | "asset" | "submission"
@@ -264,6 +278,17 @@ export interface LeafEvidence extends ImagePresentation {
   readonly ref?: EvidenceRef
   /** Who rendered a capture (for example a game engine); captures only. */
   readonly renderer?: string
+  /** Files frozen with it because it needs them to be shown (a model's buffers and textures). */
+  readonly companions?: ReadonlyArray<CompanionEvidence>
+}
+
+export interface CompanionEvidence {
+  /** What the viewer asks for. */
+  readonly name: string
+  readonly path: string
+  readonly size: number
+  readonly sha256: string
+  readonly ref: EvidenceRef
 }
 
 export interface DefinitionEvidence {

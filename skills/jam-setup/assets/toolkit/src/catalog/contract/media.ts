@@ -6,10 +6,19 @@ export interface MediaKind {
   readonly label: string
   /** Lower-case extensions without the dot; used to name a kind before bytes are read. */
   readonly extensions: ReadonlyArray<string>
-  /** The MIME type when the first bytes (at most 64) are this kind, else null. Extensions are not trusted. */
-  sniff(head: Uint8Array): string | null
+  /**
+   * The MIME type when the first bytes (at most 512) of a file of `size` bytes are this kind, else
+   * null. Extensions are not trusted.
+   */
+  sniff(head: Uint8Array, size: number): string | null
   /** A reason the file cannot be shown although its bytes are this kind, else null. */
   validate?(file: { readonly path: string; readonly absolutePath: string; readonly size: number }): PluginResult<string | null>
+  /**
+   * Other files this one needs to be shown, such as a model's buffers and textures. The catalog
+   * looks for each beside the file, serves it with the file under the name the viewer asks for,
+   * and freezes it with the file in review evidence, so a change to it is a change to the file.
+   */
+  companions?(file: { readonly path: string; readonly absolutePath: string; readonly size: number }): PluginResult<ReadonlyArray<Companion>>
   /**
    * The browser module that registers this kind's viewer, thumbnail and comparison in the page: a
    * project-relative `.js`/`.mjs` path, or a `file:` URL for a module that ships beside the
@@ -18,6 +27,12 @@ export interface MediaKind {
    * (types: `catalog-plugin-web.d.ts`). The server hands out exactly this file, by kind id.
    */
   readonly web?: string
+}
+
+/** A file another file needs: the name its viewer asks for, and where it may be, relative to the file's folder, in order. */
+export interface Companion {
+  readonly name: string
+  readonly paths: ReadonlyArray<string>
 }
 
 export interface ProbeFile {
