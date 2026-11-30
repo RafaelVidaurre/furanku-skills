@@ -4,11 +4,12 @@ const same = (a, b) => a.kind === b.kind && a.id === b.id;
 const targetHref = (t) => (t.kind === 'submission' ? href({ section: 'reviews', kind: 's', id: t.id, member: t.item, ...(t.item && t.view ? { query: new URLSearchParams({ view: t.view }) } : {}) }) : entityHref(t.kind, t.id, t.part && t.kind === 'unit' ? { part: t.part } : {}));
 
 // Notes on a target (and its parts), plus related notes (e.g. on linked assets). No replies.
-export function NotesBlock({ target, notes, parts = [], views = [] }) {
+// `heading`: false inside a disclosure whose own summary already says "Notes".
+export function NotesBlock({ target, notes, parts = [], views = [], heading = true }) {
   const open = notes.filter((n) => !n.resolved);
   const done = notes.filter((n) => n.resolved);
-  return html`<section class="block" aria-label="Notes">
-    <header class="block-h"><h3>Notes</h3>${open.length > 0 && html`<span class="badge">${open.length}</span>`}</header>
+  return html`<section class=${`block${heading ? '' : ' bare'}`} aria-label="Notes">
+    ${heading && html`<header class="block-h"><h3>Notes</h3>${open.length > 0 && html`<span class="badge">${open.length}</span>`}</header>`}
     <${NoteComposer} target=${target} parts=${parts} views=${views} />
     <div class="notes">${open.map((n) => html`<${NoteItem} n=${n} key=${n.id} ctx=${target} />`)}</div>
     ${done.length > 0 && html`<details class="history"><summary>Dealt with · ${done.length}</summary>
