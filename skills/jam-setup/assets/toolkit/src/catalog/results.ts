@@ -3,6 +3,7 @@
 // result is decoded against it with unknown fields refused. A result is what a caller receives:
 // a `url` beside each `route` while a server runs, else one `hint`; `replayed` on a repeated write.
 import * as Schema from "effect/Schema"
+import { LIBRARIES } from "./contract/page.ts"
 import { NoteRecord } from "./records/schemas.ts"
 
 /** A result field that may be absent (or undefined in a result that was not serialised yet). */
@@ -98,7 +99,7 @@ export const ProjectSchema = Schema.Struct({
   version: Str,
   project: Nullable(Str),
   schema: Schema.Struct({ types: Schema.Record(Str, TypeDef), collectionKinds: Schema.Record(Str, CollectionKind) }),
-  scopes: Schema.Array(Schema.Struct({ id: Str, label: Str, description: Str })),
+  scopes: Schema.Array(Schema.Struct({ id: Str, label: Str, description: Str, library: Schema.Literals(LIBRARIES) })),
   mediaKinds: Schema.Record(Str, Schema.Struct({ label: Str, extensions: Strings, web: Nullable(Str), webError: opt(Str) })),
   relations: Schema.Array(Schema.Struct({ name: Str, label: Str, inverseLabel: Str })),
   probes: Schema.Array(Schema.Struct({ name: Str, plugin: Str, version: Str, mediaKinds: Strings, fields: Schema.Array(Schema.Struct({ key: Str, label: Str, unit: opt(Str) })) })),

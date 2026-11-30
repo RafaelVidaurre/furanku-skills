@@ -79,7 +79,7 @@ export const prepareQuery = (query: string): Query => ({ text: norm(query), word
 /** Rank a document against a query; null when some query word matches nothing. */
 export const rankDoc = (query: string, doc: SearchDoc): Rank | null => rankPrepared(prepareQuery(query), prepareDoc(doc))
 
-export const rankPrepared = (query: Query, doc: PreparedDoc): Rank | null => {
+export const rankPrepared = (query: Query, doc: PreparedDoc, includeMember: (id: string) => boolean = () => true): Rank | null => {
   const q = query.text
   if (!q) return { score: 0 }
   const { name, id, aliases, nameWords, aliasWords, factText, members: memberDocs } = doc
@@ -99,14 +99,14 @@ export const rankPrepared = (query: Query, doc: PreparedDoc): Rank | null => {
     else if (aliasWords.has(word) || starts(aliasWords)) s = 450
     else if (name.includes(word) || id.includes(word)) s = 400
     else {
-      const hit = memberDocs.find((m) => m.words.has(word) || starts(m.words) || m.text.includes(word))
+      const hit = memberDocs.find((m) => includeMember(m.id) && (m.words.has(word) || starts(m.words) || m.text.includes(word)))
       if (hit) {
         s = 300
         member ??= { id: hit.id, name: hit.name }
       } else if (factText.includes(word)) s = 200
       else if (near(nameWords) || near(aliasWords)) s = 150
       else {
-        const fuzzy = memberDocs.find((m) => near(m.words))
+        const fuzzy = memberDocs.find((m) => includeMember(m.id) && near(m.words))
         if (fuzzy) {
           s = 120
           member ??= { id: fuzzy.id, name: fuzzy.name }

@@ -86,7 +86,7 @@ A project imports the contract from one stable path, `tools/jam/catalog-plugin.t
 | `probes` | Measured facts of media files, cached per file version |
 | `checks` | Problems `doctor` reports, with optional fixes |
 | `actions` | Project actions in the same registry as built-in ones |
-| `scopes` | The top-level split of units |
+| `scopes` | Groups of units within Content or Assets |
 | `resolvers` | Resolvers selectable by `review.resolver` |
 | `browserModules` | Browser modules of inspectors (in a unit's media strip), panels (sidebar sections) and collection previews |
 
@@ -215,7 +215,8 @@ A plugin action is named `<plugin>.<operation>` (`storybook.outline`). An action
 
 ### Scopes, resolvers and browser modules
 
-- `scopes`: `[{ id, label, description }]`, the top-level split of units, in the order the page shows them. When no plugin registers any, the defaults are `main` ("Content") and `material` ("Source material"). A scope is a separate library, not a kind of thing: kinds of content are types (see [The model](#the-model)). The page shows only scopes that hold units (the first one when none does) and opens on the first of those; with a single scope shown the page has no split. An id is a section of the page and a segment of its addresses (`#/<scope>/u/<unit>`): lower-case letters, digits and hyphens, and none of `collections`, `assets`, `reviews`, `notes`, `organization`, `inbox`. `unit.search` takes `scope` (and `collection.search` too: collections with a member in the scope); `unit.get` reports `unit.scope`.
+- `scopes`: `[{ id, label, description, library? }]`, groups of units in registration order. The defaults are `main` (Content) and `material` (Source material under Assets). A custom scope belongs to `"content"` unless it declares `library: "assets"`; the existing id `material` defaults to Assets. An id is a segment of unit addresses (`#/<scope>/u/<unit>`): lower-case letters, digits and hyphens, excluding `collections`, `assets`, `reviews`, `notes`, `organization`, and `inbox`. The sidebar shows populated scopes within the current library. Empty scope addresses still work.
+- `unit.search` takes `library` and `scope` filters, which can be combined. Omitting both searches all units. `unit.get` reports `unit.scope`. `collection.search` accepts `scope` to limit the collections to those with a member in that scope. Its `memberLibrary` limits which members can match the search text, while collection names and metadata stay searchable. `asset.search` searches the file inventory.
 - `resolvers`: `{ <name>: (decisions, part) => decision }` (type `Resolver`). It receives the time-ordered `Decision`s that address one part and returns the deciding one.
 - `browserModules`: `{ <name>: "<browser module>" }`, one namespace for inspector, panel and collection preview modules. A type's inspector or panel names one with `module` and the function to call with `export` (default: the default export); a collection kind names one as `preview.module`. The `schema` action lists each as `browserModules: { <name>: <url> }` (null when the declared file is missing).
 

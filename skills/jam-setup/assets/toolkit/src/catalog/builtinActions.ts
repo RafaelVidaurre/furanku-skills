@@ -12,6 +12,7 @@ import { noteActions } from "./commands/notes.ts"
 import { organizationActions } from "./commands/organization.ts"
 import { submitAction } from "./commands/submit.ts"
 import { reviseActions } from "./commands/revise.ts"
+import { LIBRARIES } from "./contract/page.ts"
 import { doctor, doctorFix } from "./doctor.ts"
 import { Evidence } from "./Evidence.ts"
 import { Facts } from "./Facts.ts"
@@ -158,9 +159,18 @@ const SearchText = {
   ids: optional(Schema.Boolean).annotate({ description: "false: answer with an empty ids list (counts and pages only)" }),
   ...Page
 }
-export const UnitSearchInput = Schema.Struct({ scope: optional(Schema.String).annotate({ description: "A scope id (see schema)" }), ...SearchText })
+const Library = Schema.Literals(LIBRARIES)
+export const UnitSearchInput = Schema.Struct({
+  scope: optional(Schema.String).annotate({ description: "A scope id (see schema)" }),
+  library: optional(Library).annotate({ description: "Only units in this library" }),
+  ...SearchText
+})
 export const UnitSearchOutput = Schema.Struct({ units: Schema.Array(UnitHit), scope: Schema.NullOr(Schema.String), ...SearchFields })
-export const CollectionSearchInput = Schema.Struct({ scope: optional(Schema.String).annotate({ description: "A scope id (see schema): collections with a member in it" }), ...SearchText })
+export const CollectionSearchInput = Schema.Struct({
+  scope: optional(Schema.String).annotate({ description: "A scope id (see schema): collections with a member in it" }),
+  memberLibrary: optional(Library).annotate({ description: "When matching the query to a member, consider only members in this library" }),
+  ...SearchText
+})
 export const CollectionSearchOutput = Schema.Struct({ collections: Schema.Array(CollectionHit), scope: Schema.NullOr(Schema.String), ...SearchFields })
 export const AssetSearchInput = Schema.Struct(SearchText)
 export const AssetSearchOutput = Schema.Struct({ assets: Schema.Array(AssetHit), ...SearchFields })

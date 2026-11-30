@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { useErrorBoundary } from 'preact/hooks';
-import { html, boot, onSchema, useSession, useRoute, useQuery, href, entityHref, listParams, Icon, Thumb, Toasts, isTyping, useState, useEffect, useRef, enc, Popover, call, otherCheckoutDrafts, shortHash, ErrorLine, scopes, scopeOf, defaultScope, isListSection, sectionLabel } from './core.js';
+import { html, boot, onSchema, useSession, useRoute, useQuery, href, entityHref, listParams, Icon, Thumb, Toasts, isTyping, useState, useEffect, useRef, enc, Popover, call, otherCheckoutDrafts, shortHash, ErrorLine, scopesIn, scopeOf, libraryOf, defaultScope, isListSection, sectionLabel } from './core.js';
 // The built-in media kinds register themselves like a plugin's would.
 import './kinds/image.js';
 import './kinds/video.js';
@@ -77,7 +77,7 @@ function renderDetail(route) {
 function useKeys(route) {
   useEffect(() => {
     const key = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); document.querySelector('[data-global-search]')?.focus(); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); document.querySelector('[data-library-search]')?.focus(); return; }
       if (e.defaultPrevented || isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.scrim') || document.querySelector('.pop')) return;
       if (e.key === '/') { e.preventDefault(); document.querySelector('[data-list-search]')?.focus(); }
       if ((e.key === 'j' || e.key === 'k') && isListSection(route.section) && !route.member) {
@@ -93,34 +93,29 @@ function useKeys(route) {
   }, [route]);
 }
 
-// The scope the person is browsing. Collections and assets belong to no scope, so the last one
-// visited stays the frame around them.
-let lastScope = null;
-function currentScope(section) {
-  if (scopeOf(section)) lastScope = section;
-  return scopeOf(lastScope) ?? scopes()[0] ?? null;
-}
-
 function Top({ s, section, onMenu, navShown }) {
   useMediaKinds();
   const c = s.summary.checkout;
   const me = s.summary.actor;
   const others = otherCheckoutDrafts();
-  const all = scopes();
+  const library = libraryOf(section);
   const attention = useQuery('inbox', { limit: 1 }).data?.counts;
   const waiting = attention ? attention.waiting + attention.notes + attention.changed + attention.problems : 0;
   const problems = s.summary.problems + kindProblems().length;
   return html`<header class="top">
     <button class="icon-btn menu" onClick=${onMenu} aria-label=${navShown ? 'Hide navigation' : 'Show navigation'} title=${navShown ? 'Hide navigation' : 'Show navigation'} aria-expanded=${navShown}><${Icon} name="sidebar" /></button>
     <span class="proj">${s.summary.project}</span>
-    ${all.length > 1 && html`<nav class="primary-nav" aria-label="Library">${all.map((scope) => html`<a href=${`#/${enc(scope.id)}`} title=${scope.description} aria-current=${section === scope.id ? 'page' : undefined}>${scope.label}</a>`)}</nav>`}
+    <nav class="primary-nav" aria-label="Library">
+      <a href=${href({ section: scopesIn('content')[0]?.id ?? 'collections' })} aria-current=${library === 'content' ? 'page' : undefined}>Content</a>
+      <a href=${href({ section: scopesIn('assets')[0]?.id ?? 'assets' })} aria-current=${library === 'assets' ? 'page' : undefined}>Assets</a>
+    </nav>
     <${Popover} label="Workspace details" trigger=${() => html`<button class="icon-btn" aria-label="Workspace details"><${Icon} name="branch" size=${14} /></button>`}>
       <div class="picker workspace-details"><strong>${c.branch ?? 'Local workspace'}</strong><span class="mono">${c.head ?? ''}</span><span class="mono">${c.root}</span><${Uncommitted} />${others.length > 0 && html`<details><summary>Recover unsent text from other workspaces</summary><${OtherDrafts} keys=${others} /></details>`}</div>
     <//>
     ${problems > 0 && html`<${Popover} label="Problems" trigger=${() => html`<button class="btn xs warn"><${Icon} name="warn" size=${12} />${problems}</button>`}><${Problems} /><//>`}
     <a class=${`btn xs attention-link${waiting ? ' has' : ''}`} href="#/inbox" aria-current=${section === 'inbox' ? 'page' : undefined} title="Reviews waiting, open notes, changed verdicts and problems"><${Icon} name="inbox" size=${13} /><span>Needs attention</span>${waiting > 0 && html`<span class="badge">${waiting}</span>`}</a>
 
-    <${GlobalSearch} />
+    <${LibrarySearch} key=${library ?? 'content'} library=${library ?? 'content'} />
     <span class="me" title=${me}>${(me ?? '?').split(/\s+/).map((x) => x[0]).join('').slice(0, 2)}</span>
   </header>`;
 }
@@ -141,37 +136,40 @@ function OtherDrafts({ keys }) {
     <button class="btn xs ghost" onClick=${() => { localStorage.removeItem(k); force((n) => n + 1); }}>Discard</button></div>`; })}</div>`;
 }
 
-function GlobalSearch() {
+function LibrarySearch({ library }) {
   const [q, setQ] = useState('');
   const [hi, setHi] = useState(0);
   const [open, setOpen] = useState(false);
   const [res, setRes] = useState([]);
+  const label = library === 'assets' ? 'Search assets' : 'Search content';
   const box = useRef();
   useEffect(() => {
     const t = q.trim();
     if (!t) { setRes([]); return; }
     let live = true;
     const h = setTimeout(async () => {
-      const [u, c, a] = await Promise.all([
-        call('unit.search', { q: t, pageSize: 5, ids: false }).catch(() => ({ units: [] })),
-        call('collection.search', { q: t, pageSize: 5, ids: false }).catch(() => ({ collections: [] })),
-        call('asset.search', { q: t, pageSize: 5, ids: false }).catch(() => ({ assets: [] })),
+      const input = { q: t, pageSize: 5, ids: false };
+      const [u, extra] = await Promise.all([
+        call('unit.search', { ...input, library }).catch(() => ({ units: [] })),
+        library === 'assets'
+          ? call('asset.search', input).catch(() => ({ assets: [] }))
+          : call('collection.search', { ...input, memberLibrary: library }).catch(() => ({ collections: [] })),
       ]);
       if (!live) return;
       setRes([
         ...u.units.map((x) => ({ k: scopeOf(x.scope)?.label ?? 'Unit', label: x.name, sub: x.typeLabel, href: entityHref('unit', x.id), thumb: x.thumb })),
-        ...c.collections.map((x) => ({ k: 'Collection', label: x.name, sub: x.match?.member ? `Includes ${x.match.member.name}` : x.category ?? '', href: x.match?.member ? href({ section: 'collections', kind: 'c', id: x.id, member: x.match.member.id }) : entityHref('collection', x.id) })),
-        ...a.assets.map((x) => ({ k: 'Asset', label: x.path.split('/').pop(), sub: x.path.split('/').slice(0, -1).join('/'), href: entityHref('asset', x.id), thumb: x })),
+        ...(extra.collections ?? []).map((x) => ({ k: 'Collection', label: x.name, sub: x.match?.member ? `Includes ${x.match.member.name}` : x.category ?? '', href: x.match?.member ? href({ section: 'collections', kind: 'c', id: x.id, member: x.match.member.id }) : entityHref('collection', x.id) })),
+        ...(extra.assets ?? []).map((x) => ({ k: 'File', label: x.path.split('/').pop(), sub: x.path.split('/').slice(0, -1).join('/'), href: entityHref('asset', x.id), thumb: x })),
       ]);
     }, 120);
     return () => { live = false; clearTimeout(h); };
-  }, [q]);
+  }, [q, library]);
   const goTo = (r) => { location.hash = r.href.slice(1); setQ(''); setOpen(false); box.current.querySelector('input').blur(); };
   useEffect(() => { const off = (e) => !box.current.contains(e.target) && setOpen(false); document.addEventListener('pointerdown', off); return () => document.removeEventListener('pointerdown', off); }, []);
   return html`<div class="gsearch" ref=${box}>
     <${Icon} name="search" size=${14} />
-    <input data-global-search value=${q} placeholder="Search" aria-label="Search catalog" role="combobox" aria-expanded=${open && res.length > 0}
-      onFocus=${() => setOpen(true)} onInput=${(e) => { setQ(e.target.value); setHi(0); setOpen(true); }}
+    <input data-library-search value=${q} placeholder=${label} aria-label=${label} role="combobox" aria-expanded=${open && res.length > 0}
+      onFocus=${() => setOpen(true)} onInput=${(e) => { setQ(e.target.value); setRes([]); setHi(0); setOpen(true); }}
       onKeyDown=${(e) => {
         if (e.key === 'ArrowDown') { setHi(Math.min(hi + 1, res.length - 1)); e.preventDefault(); }
         if (e.key === 'ArrowUp') { setHi(Math.max(hi - 1, 0)); e.preventDefault(); }
@@ -189,11 +187,13 @@ const NavItem = ({ to, active, label, n, depth = 0, strong }) => html`<a class=$
 
 function Side({ route }) {
   const s = useSession();
-  const scope = currentScope(route.section);
+  const library = libraryOf(route.section) ?? 'content';
+  const siblings = scopesIn(library);
+  const scope = scopeOf(route.section) ?? siblings[0] ?? null;
   const area = scope?.id;
   const units = useQuery('unit.search', { scope: area, pageSize: 1, ids: false }, !!area).data;
-  const cols = useQuery('collection.search', { pageSize: 1, ids: false }).data;
-  const assets = useQuery('asset.search', { pageSize: 1, ids: false }).data;
+  const cols = useQuery('collection.search', { pageSize: 1, ids: false }, library === 'content').data;
+  const assets = useQuery('asset.search', { pageSize: 1, ids: false }, library === 'assets').data;
   const sel = selectedFacets(route);
   const only = (k, v) => sel[k]?.length === 1 && sel[k][0] === v && Object.keys(sel).length === 1;
   const none = Object.keys(sel).length === 0;
@@ -226,8 +226,9 @@ function Side({ route }) {
     ${hiddenTypes > 0 && html`<button class="nav-i nav-more" style="padding-left:26px" onClick=${() => setAllTypes(true)}>${hiddenTypes} more types</button>`}
     ${types.length <= 1 && categories.map((c) => html`<${NavItem} key=${c.value} to=${link(area, 'cat', c.value)} active=${route.section === area && only('cat', c.value)} label=${c.label} n=${c.count} depth=${1} />`)}
     <div class="nav-sep"></div>`}
-    <${NavItem} to=${link('collections')} active=${route.section === 'collections' && none} label="Collections" n=${cols?.all} />
-    <${NavItem} to=${link('assets')} active=${route.section === 'assets' && none} label="Assets" n=${assets?.all} />
+    ${siblings.filter((other) => other.id !== area).map((other) => html`<${NavItem} key=${other.id} to=${link(other.id)} label=${other.label} />`)}
+    ${library === 'content' && html`<${NavItem} to=${link('collections')} active=${route.section === 'collections' && none} label="Collections" n=${cols?.all} />`}
+    ${library === 'assets' && html`<${NavItem} to=${link('assets')} active=${route.section === 'assets' && none} label="Files" n=${assets?.all} />`}
     <div class="nav-sep"></div>
     <${NavItem} strong to="#/notes" active=${route.section === 'notes'} label="Notes" n=${s.summary.counts.openNotes} />
     <${NavItem} strong to="#/reviews" active=${route.section === 'reviews'} label="Reviews" n=${s.summary.counts.waiting || null} />
