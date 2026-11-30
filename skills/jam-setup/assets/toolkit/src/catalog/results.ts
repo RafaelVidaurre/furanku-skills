@@ -58,7 +58,8 @@ export const AssetRef = Schema.Struct({
   url: Nullable(Str),
   crop: CropOut,
   sheet: opt(Open.annotate({ description: "A thumbnail of an animation cut from this image: the sheet, so its first frame is shown" })),
-  tag: opt(Str.annotate({ description: "The animation an animated source (an Aseprite file) opens on, from its link's meta.tag" }))
+  tag: opt(Str.annotate({ description: "The animation an animated source (an Aseprite file) opens on, from its link's meta.tag" })),
+  excludeLayers: opt(Str.annotate({ description: "Layers of an Aseprite file the project does not draw, from its link's meta.excludeLayers (a regular expression)" }))
 })
 
 // ---- Project schema

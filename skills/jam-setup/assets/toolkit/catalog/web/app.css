@@ -922,13 +922,24 @@ audio-thumb canvas { width: 100%; height: 100%; object-fit: fill; }
 .full-nav { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .full-step { min-width: 56px; min-height: 36px; justify-content: center; }
 
-/* A unit's fields: what designers read first (a compact stat grid, then text at full width), and
-   how the unit is stored under Technical details, small and monospaced. */
-.attrs.stats { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
-.attrs.stats dd { font-size: 16px; font-weight: 600; }
-.content-properties .attrs.stats { gap: 14px 18px; }
-.content-properties .attrs.stats dd { font-size: 16px; font-weight: 600; line-height: 1.3; white-space: normal; }
-.attrs.prose { grid-template-columns: 1fr; margin-top: 12px; }
+/* A unit's fields. Readable at a glance: small sentence-case labels, values one size above body
+   text, related stats in groups under a quiet heading, longer text at full width. How the unit is
+   stored sits under Technical details, small and monospaced. */
+.content-properties { padding: 16px 18px; }
+.content-properties .attr-wrap { display: flex; flex-direction: column; gap: 0; }
+.content-properties .attr-group { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.content-properties .attr-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.content-properties .attrs { background: none; border: 0; border-radius: 0; overflow: visible; }
+.content-properties .attrs.stats { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 20px; }
+.content-properties .attrs > div { padding: 0; background: none; }
+.content-properties .attrs dt { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--muted); display: flex; align-items: center; gap: 2px; }
+.content-properties .attrs.stats dd { margin-top: 1px; font-size: 14px; font-weight: 600; line-height: 1.35; white-space: normal; }
+.content-properties .attrs.prose { grid-template-columns: 1fr; gap: 10px; margin-top: 4px; }
+.content-properties .attrs.prose + .attrs.stats, .content-properties .attrs.stats + .attrs.prose { margin-top: 12px; }
+.content-properties .attrs.prose dd { margin-top: 2px; font-size: 13.5px; font-weight: 400; line-height: 1.55; white-space: pre-wrap; }
+.attrs dd .unit { color: var(--muted); font-weight: 500; }
+.help-text { text-transform: none; letter-spacing: normal; font-weight: 400; }
+.attrs dt .pop { min-width: 0; width: max-content; max-width: 280px; }
 .tech { margin: 0 0 10px; display: grid; gap: 6px; }
 .tech > div { display: grid; grid-template-columns: minmax(90px, 32%) 1fr; gap: 10px; align-items: baseline; min-width: 0; }
 .tech > div:has(> dd:only-child) { grid-template-columns: 1fr; }
@@ -936,3 +947,14 @@ audio-thumb canvas { width: 100%; height: 100%; object-fit: fill; }
 .tech dd { margin: 0; font: 11.5px/1.45 var(--mono); color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
 .tech dd ul.value-list { margin: 0; padding-left: 14px; }
 .attr-wrap.technical .attr-group { margin: 6px 0 6px; }
+.thumb-loading { width: 100%; height: 100%; display: block; background: linear-gradient(90deg, transparent, #ffffff0a, transparent) 0 0 / 200% 100%; animation: thumb-shimmer 1.2s linear infinite; }
+@keyframes thumb-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.strip[hidden] { display: none; }
+/* On a unit's page the viewer leaves room for the unit's details below it, above the fold. */
+.detail:not(.submission) > .d-body > .d-main > .stage .stage-view:not(.compare-view) { height: clamp(300px, 44vh, 520px); }
+/* A field's help waits until the field is pointed at or focused. */
+.content-properties .attrs dt .help { opacity: 0; transition: opacity .12s; }
+.content-properties .attrs > div:hover dt .help, .content-properties .attrs dt .help:focus-visible, .content-properties .attrs dt .pop-wrap:has(.pop) .help { opacity: 1; }
+.nav-more { background: none; border: 0; width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--faint); }
+.nav-more:hover { color: var(--text); }
+.thumb-failed { display: grid; place-items: center; width: 100%; height: 100%; color: var(--bad); }

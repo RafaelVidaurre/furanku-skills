@@ -80,3 +80,36 @@ test("the page decodes an Aseprite file: the card is the idle tag's first frame,
     cleanup(dir)
   }
 })
+
+test("a link's excludeLayers leaves out the project's backdrop layers; a tag covering every frame needs no All frames; mixed frame lengths read in ms", async (t) => {
+  const found = await browserOrSkip()
+  if ("skip" in found) return t.skip(found.skip)
+  const { browser } = found
+  const sprite = aseprite({ frames: [[0, 0, 255, 255], [0, 0, 200, 255]], durations: [100, 250], tags: [{ name: "idle", from: 0, to: 1 }], second: { name: "_bg", visible: true } })
+  const dir = await makeProject({
+    assets: { "art/bat.aseprite": sprite },
+    extra: { types },
+    units: [{ id: "creature/bat", type: "creature", name: "Bat", links: [{ role: "art", asset: "art/bat.aseprite", meta: { excludeLayers: "^_" } }] }]
+  })
+  const s = await startServer(dir)
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } })
+    await page.goto(s.url)
+    const card = page.getByRole("listitem").filter({ hasText: "Bat" }).locator("canvas")
+    await card.waitFor()
+    await page.waitForFunction(() => { const c = document.querySelector("[role=listitem] canvas") as HTMLCanvasElement | null; return !!c && c.width > 0 })
+    const center = await card.evaluate((c) => { const k = c as HTMLCanvasElement; return [...k.getContext("2d")!.getImageData(k.width >> 1, k.height >> 1, 1, 1).data] })
+    assert.deepEqual(center, [0, 0, 255, 255], "the green _bg layer is left out of the card")
+    const opened = await s.viewer("viewer.open", { target: { kind: "unit", id: "creature/bat" } })
+    assert.deepEqual(opened.state.viewer.animation.clips, ["idle"], "idle already plays every frame")
+    await page.goto(`${s.url}#/main/u/creature%2Fbat`)
+    await page.locator(".sprite-bar").waitFor()
+    assert.match(await page.locator(".sprite-bar .tool-readout").innerText(), /^\d \/ 2 · (100|250) ms$/)
+    assert.equal(await page.locator(".strip").isVisible(), false, "one file needs no picker under the viewer")
+    await page.close()
+  } finally {
+    await browser.close()
+    await s.close()
+    cleanup(dir)
+  }
+})

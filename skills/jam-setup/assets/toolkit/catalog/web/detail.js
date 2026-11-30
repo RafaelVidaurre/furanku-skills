@@ -56,12 +56,13 @@ export function UnitDetail({ route, ctx }) {
       <div class="d-meta"><span class="type" title=${d.type.help ?? ''}>${d.type.label}</span><${OrgLine} target=${target} o=${d.organization} tags=${d.tags} /></div>
     </header>
     <div class=${`d-body${media.length || inspectors.length || d.missing.length || badPart ? '' : ' single'}`}>
-      ${(media.length > 0 || inspectors.length > 0 || d.missing.length > 0 || badPart) && html`<div class="d-main"><${Stage} d=${d} media=${media} inspectors=${inspectors} selInspector=${selInspector} sel=${sel} link=${link} setPart=${setPart} badPart=${badPart ? partId : null} route=${route} /></div>`}
-      ${!media.length && !inspectors.length && contentFields.length > 0 && html`<section class="block content-properties" aria-label="Unit details"><${Attributes} d=${d} technical=${false} /></section>`}
+      ${(media.length > 0 || inspectors.length > 0 || d.missing.length > 0 || badPart) && html`<div class="d-main"><${Stage} d=${d} media=${media} inspectors=${inspectors} selInspector=${selInspector} sel=${sel} link=${link} setPart=${setPart} badPart=${badPart ? partId : null} route=${route} />
+        ${contentFields.length > 0 && html`<section class="block content-properties" aria-label="Unit details"><${Attributes} d=${d} technical=${false} /></section>`}</div>`}
+      ${!media.length && !inspectors.length && !d.missing.length && !badPart && contentFields.length > 0 && html`<section class="block content-properties" aria-label="Unit details"><${Attributes} d=${d} technical=${false} /></section>`}
       <div class="d-side">
-        ${(media.length > 0 || inspectors.length > 0) && contentFields.length > 0 && html`<section class="block content-properties" aria-label="Unit details"><${Attributes} d=${d} technical=${false} /></section>`}
-        <${MediaGrid} title="Animations" d=${d} links=${d.links.filter((l) => l.sheet)} current=${sel?.id} setPart=${setPart} />
-        <${MediaGrid} title="Assets" d=${d} links=${d.links.filter((l) => !l.sheet)} current=${sel?.id} setPart=${setPart} />
+        ${/* With one file the strip under the viewer already shows it; the grid earns its place with several. */ ''}
+        ${d.links.length > 1 && html`<${MediaGrid} title="Animations" d=${d} links=${d.links.filter((l) => l.sheet)} current=${sel?.id} setPart=${setPart} />
+        <${MediaGrid} title="Assets" d=${d} links=${d.links.filter((l) => !l.sheet)} current=${sel?.id} setPart=${setPart} />`}
         <${Relations} d=${d} />
         ${(technicalFields.length > 0 || d.unit.sources.length > 0) && html`<details class="disclosure"><summary>Technical details</summary><${Attributes} d=${d} technical /></details>`}
         <section class="block" aria-label="Collections">
@@ -82,7 +83,7 @@ export function UnitDetail({ route, ctx }) {
 // animations cut from one sheet), else by role and asset.
 const linkOfPart = (d, p) => d.links.find((x) => x.part === p.id) ?? d.links.find((x) => x.asset.id === p.asset && x.role === p.role);
 // Presentation belongs to the link. One source image may have several crops or animations.
-const linkMedia = (link) => link && { ...link.asset, sheet: link.sheet, crop: link.crop, tag: typeof link.meta?.tag === 'string' ? link.meta.tag : undefined };
+const linkMedia = (link) => link && { ...link.asset, sheet: link.sheet, crop: link.crop, tag: typeof link.meta?.tag === 'string' ? link.meta.tag : undefined, excludeLayers: typeof link.meta?.excludeLayers === 'string' ? link.meta.excludeLayers : undefined };
 
 // An inspector's own state (its selections) lives in the page address, so a link reopens it as it was.
 const inspectorStateOf = (route) => { try { return JSON.parse(route.query.get('vs') ?? '{}'); } catch { return {}; } };
@@ -100,7 +101,8 @@ function Stage({ d, media, inspectors = [], selInspector, sel, link, setPart, ba
     ${a && html`<div class="stage-view" data-viewer-root data-active="true">
       <${MediaViewer} media=${linkMedia(link)} viewerId="stage" shows=${shows} label=${a.id} keepCamera context=${{ unit: d.unit, type: d.type, link }} />
     </div>`}
-    <div class="strip" role="tablist" aria-label="Media"
+    ${/* One thing to show needs no picker under it. */ ''}
+    <div class="strip" role="tablist" aria-label="Media" hidden=${inspectors.length + media.length + d.missing.length <= 1}
       onKeyDown=${(e) => { if (isTyping(e) && !e.target.closest('.strip')) return; const i = ids.indexOf(current); const n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null; if (n != null && ids[n]) { setPart(ids[n]); e.preventDefault(); requestAnimationFrame(() => document.querySelector('.strip [aria-selected="true"]')?.focus()); } }}>
       ${inspectors.map((v) => html`<button role="tab" aria-selected=${v === selInspector} tabindex=${v === selInspector ? 0 : -1} class=${`tile${v === selInspector ? ' on' : ''}`} onClick=${() => setPart(`inspector:${v.key}`)} title=${v.help ?? v.label}>
         <span class="thumb view-thumb" style="width:52px;height:52px"><${Icon} name="expand" size=${20} /></span><span class="tile-l">${v.label}</span></button>`)}
@@ -156,7 +158,8 @@ function Value({ v, f, refs }) {
   // A list of plain values reads as a list; only structured data falls back to its JSON.
   if (Array.isArray(v) && v.every((x) => x == null || typeof x !== 'object')) return v.length ? html`<ul class="value-list">${v.map((x) => html`<li>${String(x)}</li>`)}</ul>` : html`<span class="muted">None</span>`;
   if (v && typeof v === 'object') return html`<details class="nested"><summary>${Array.isArray(v) ? `${v.length} items` : `${Object.keys(v).length} fields`}</summary><pre>${JSON.stringify(v, null, 2)}</pre></details>`;
-  return html`${String(v)}${f?.unit ? html`<span class="muted"> ${f.unit}</span>` : ''}`;
+  // A symbol (%, ×, °) sits against its number; a word keeps a space.
+  return html`${String(v)}${f?.unit ? html`<span class="unit">${/^[%×x°′″]/.test(f.unit) ? '' : ' '}${f.unit}</span>` : ''}`;
 }
 const isTechnical = (f) => !!(f.technical || f.derived);
 /** Attributes a unit carries that its type does not declare: not curated for people, so technical. */

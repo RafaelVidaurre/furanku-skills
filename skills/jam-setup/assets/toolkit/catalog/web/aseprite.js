@@ -8,7 +8,14 @@
 
 const inflate = async (bytes) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 
-export async function decodeAseprite(buffer) {
+/**
+ * `exclude`: a regular expression; a layer whose name, or the name of a group above it, matches is
+ * not drawn (a project's convention for reference backdrops, guides and the like).
+ * `pick(tags, frameCount)`: the frame indexes to draw (default every frame). Cels are inflated only
+ * for the frames drawn, so a card that needs one frame does not decode a whole animation.
+ */
+export async function decodeAseprite(buffer, { exclude, pick } = {}) {
+  const skip = exclude ? new RegExp(exclude) : null;
   const v = new DataView(buffer);
   const u8 = new Uint8Array(buffer);
   if (buffer.byteLength < 128 || v.getUint16(4, true) !== 0xa5e0) throw new Error('Not an Aseprite file');
@@ -59,7 +66,7 @@ export async function decodeAseprite(buffer) {
         if (ctype === 0 || ctype === 2) {
           const w = v.getUint16(body, true); const h = v.getUint16(body + 2, true);
           const raw = u8.subarray(body + 4, at + csize);
-          cels.push({ layer, x, y, opacity, z, w, h, pixels: ctype === 0 ? raw.slice() : await inflate(raw) });
+          cels.push({ layer, x, y, opacity, z, w, h, raw, compressed: ctype === 2 });
         } else if (ctype === 1) {
           cels.push({ layer, x, y, opacity, z, link: v.getUint16(body, true) });
         } else if (ctype === 3) warnings.add('tilemap layers are not drawn');
@@ -98,9 +105,9 @@ export async function decodeAseprite(buffer) {
 
   // A layer shows when it and every group above it are visible; reference layers never show.
   const visible = layers.map((layer, i) => {
-    if (!(layer.flags & 1) || (layer.flags & 64) || layer.type !== 0) return false;
+    if (!(layer.flags & 1) || (layer.flags & 64) || layer.type !== 0 || skip?.test(layer.name)) return false;
     let level = layer.level;
-    for (let j = i - 1; j >= 0 && level > 0; j--) if (layers[j].level < level) { if (!(layers[j].flags & 1)) return false; level = layers[j].level; }
+    for (let j = i - 1; j >= 0 && level > 0; j--) if (layers[j].level < level) { if (!(layers[j].flags & 1) || skip?.test(layers[j].name)) return false; level = layers[j].level; }
     return true;
   });
   const rgba = (cel, i, background) => {
@@ -110,14 +117,20 @@ export async function decodeAseprite(buffer) {
     if (index === transparentIndex && !background) return [0, 0, 0, 0];
     return palette[index] ?? [0, 0, 0, 0];
   };
-  const out = frames.map((frame, f) => {
+  const wanted = new Set(pick ? pick(tags, frames.length) : frames.map((_, f) => f));
+  const pixelsOf = async (cel) => (cel.pixels ??= cel.compressed ? await inflate(cel.raw) : cel.raw.slice());
+  const out = [];
+  for (const [f, frame] of frames.entries()) {
+    if (!wanted.has(f)) { out.push({ duration: frame.duration, image: null, index: f }); continue; }
     const image = new ImageData(width, height);
     const px = image.data;
-    const cels = frame.cels.map((cel) => (cel.link != null ? { ...frames[cel.link]?.cels.find((c) => c.layer === cel.layer && c.pixels), layer: cel.layer, z: cel.z } : cel))
-      .filter((cel) => cel.pixels && visible[cel.layer])
+    // A linked cel draws its source cel (same layer, an earlier frame); each source inflates once.
+    const cels = frame.cels.map((cel) => ({ src: cel.link != null ? frames[cel.link]?.cels.find((c) => c.layer === cel.layer && c.raw) : cel, layer: cel.layer, z: cel.z }))
+      .filter((cel) => cel.src?.raw && visible[cel.layer])
       .sort((a, b) => (a.layer + a.z) - (b.layer + b.z) || a.z - b.z);
-    for (const cel of cels) {
-      const layer = layers[cel.layer];
+    for (const { src, layer: index } of cels) {
+      const cel = { ...src, pixels: await pixelsOf(src) };
+      const layer = layers[index];
       if (layer.blend !== 0) warnings.add(`layer "${layer.name}" uses a blend mode drawn here as normal`);
       const k = (cel.opacity / 255) * (layer.opacity / 255);
       const background = (layer.flags & 8) !== 0;
@@ -137,8 +150,8 @@ export async function decodeAseprite(buffer) {
         }
       }
     }
-    return { duration: frame.duration, image, index: f };
-  });
+    out.push({ duration: frame.duration, image, index: f });
+  }
   return { width, height, frames: out, tags, warnings: [...warnings] };
 }
 
@@ -179,10 +192,35 @@ export function toClips(decoded) {
   };
   const usable = tags.filter((t) => t.from <= t.to && t.to < frames.length);
   const sheets = Object.fromEntries(usable.map((t) => [t.name, sheetOf(sequence(t))]));
-  sheets[ALL] = sheetOf(frames.map((_, i) => i));
-  return { canvas, sheets, clips: [...usable.map((t) => t.name).filter((n, i, all) => all.indexOf(n) === i), ALL], warnings: decoded.warnings };
+  // "All frames" is offered only when no tag already plays every frame.
+  const whole = usable.some((t) => t.from === 0 && t.to === frames.length - 1);
+  if (!whole || usable.length === 0) sheets[ALL] = sheetOf(frames.map((_, i) => i));
+  const clips = [...usable.map((t) => t.name).filter((n, i, all) => all.indexOf(n) === i), ...(sheets[ALL] ? [ALL] : [])];
+  return { canvas, sheets, clips, warnings: decoded.warnings };
 }
 
 /** The clip shown first: the one asked for, else a tag called "idle", else the first tag. */
 export const firstClip = (clips, wanted) =>
   clips.find((c) => c === wanted) ?? clips.find((c) => c.toLowerCase() === 'idle') ?? clips[0];
+
+/**
+ * Only the frame a card shows: the first frame of the tag asked for, else of one called "idle", else
+ * of the first tag, else frame 0. Decodes that one frame, so a list of cards stays quick.
+ */
+export async function asepritePoster(buffer, { exclude, tag } = {}) {
+  let chosen = 0;
+  const decoded = await decodeAseprite(buffer, {
+    exclude,
+    pick: (tags) => {
+      const name = firstClip(tags.map((t) => t.name), tag);
+      const t = tags.find((x) => x.name === name);
+      chosen = t ? (t.direction === 'reverse' || t.direction === 'pingpong_reverse' ? t.to : t.from) : 0;
+      return [chosen];
+    },
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = decoded.width; canvas.height = decoded.height;
+  const image = decoded.frames[chosen]?.image;
+  if (image) canvas.getContext('2d').putImageData(image, 0, 0);
+  return { canvas, sheet: { fps: 1, loop: true, frames: [{ region: [0, 0, decoded.width, decoded.height] }] } };
+}
