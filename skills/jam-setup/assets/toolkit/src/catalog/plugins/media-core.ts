@@ -1,7 +1,7 @@
-// The built-in media kinds: image, video, model and audio, recognised by their first bytes.
+// The built-in media kinds: image, video, 3D model, audio and Aseprite sprite, recognised by their first bytes.
 // A file's extension is never trusted; it only says which kind a file was meant to be.
-import * as fsp from "node:fs/promises"
 import { definePlugin, type MediaKind } from "../plugin.ts"
+import { MODEL_MIMES, modelFormat, modelProblem, modelReferences } from "./models.ts"
 
 const ascii = (head: Uint8Array, from: number, to: number): string => Buffer.from(head.subarray(from, to)).toString("latin1")
 
@@ -63,41 +63,19 @@ const audio: MediaKind = {
   }
 }
 
-const GLB_JSON_CHUNK = 0x4e4f534a
-const MAX_JSON_CHUNK = 64 << 20
-
-/** URIs of external buffers or images a GLB refers to; a viewer could not show it from one file. */
-const glbExternal = async (path: string): Promise<string | null> => {
-  let handle: fsp.FileHandle | undefined
-  try {
-    handle = await fsp.open(path, "r")
-    const head = Buffer.alloc(20)
-    await handle.read(head, 0, 20, 0)
-    const length = head.readUInt32LE(12)
-    if (head.readUInt32LE(16) !== GLB_JSON_CHUNK || length > MAX_JSON_CHUNK) return "unreadable JSON chunk"
-    const json = Buffer.alloc(length)
-    await handle.read(json, 0, length, 20)
-    const doc = JSON.parse(json.toString("utf8")) as { buffers?: Array<{ uri?: unknown }>; images?: Array<{ uri?: unknown }> }
-    const uris = [...(doc.buffers ?? []), ...(doc.images ?? [])]
-      .map((entry) => entry.uri)
-      .filter((uri): uri is string => typeof uri === "string" && !uri.startsWith("data:"))
-    return uris.length > 0 ? uris.slice(0, 3).join(", ") : null
-  } catch {
-    return "unreadable JSON chunk"
-  } finally {
-    await handle?.close()
-  }
-}
-
+// A 3D model in any format the page's viewer reads: GLB and glTF, FBX, OBJ (with its material
+// libraries), STL and PLY. Files a model refers to are its companions: found beside it, served
+// and frozen with it.
 const model: MediaKind = {
   id: "model",
   label: "3D model",
-  extensions: ["glb"],
-  sniff: (head) => (head.length >= 12 && ascii(head, 0, 4) === "glTF" ? "model/gltf-binary" : null),
-  validate: async (file) => {
-    const external = await glbExternal(file.absolutePath)
-    return external === null ? null : `GLB references external resources (${external}); only self-contained GLB models are supported`
-  }
+  extensions: ["glb", "gltf", "fbx", "obj", "stl", "ply"],
+  sniff: (head, size) => {
+    const format = modelFormat(head, size)
+    return format === null ? null : MODEL_MIMES[format]
+  },
+  validate: (file) => modelProblem(file.absolutePath),
+  companions: (file) => modelReferences(file.absolutePath)
 }
 
 // A sprite in Aseprite's own format: magic 0xA5E0 after the file size, then a frame count, a size

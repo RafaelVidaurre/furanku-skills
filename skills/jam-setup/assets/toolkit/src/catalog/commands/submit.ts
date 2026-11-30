@@ -313,7 +313,8 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
         const base = preview.base ? yield* freezeAsset(env, preview.base) : null
         if (preview.moduleSha === "missing") return yield* fail("invalid", `preview module ${preview.module} is declared but its file is missing`)
         const frozen = [...Object.values(members).flatMap((leaves) => Object.values(leaves)), ...(base ? [base] : [])]
-        const shaOf = (asset: string): string | null => frozen.find((leaf) => leaf.asset === asset)?.sha256 ?? null
+        // A leaf's digest is its bytes and its companions', as the current side computes it.
+        const shaOf = (asset: string): string | null => frozen.find((leaf) => leaf.asset === asset)?.digest ?? null
         parts.push({
           id: "preview",
           label: part.label,

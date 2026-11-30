@@ -2,9 +2,9 @@
 // the submission did not use. Advice is returned with the created submission, never a refusal, so
 // a submitter sees it while the review is still theirs to correct (review.update, or a new
 // submission with supersedes).
-import * as fsp from "node:fs/promises"
 import { join } from "node:path"
 import { isRecord } from "../../kernel/hash.ts"
+import { modelClips } from "../plugins/models.ts"
 
 const BEFORE_AFTER = /\bbefore\b.*\bafter\b|\bafter\b.*\bbefore\b|\bold\b.*\bnew\b|\bvs\.?\b|\bversus\b|\bcompared? (?:with|to)\b/i
 const ANGLE = /\b(?:yaw|pitch|front|back|side|left|right|top|three[- ]quarter|3\/4|turntable|orbit|angle|view from)\b|-?\d+\s*°/i
@@ -17,25 +17,8 @@ const kindOf = (evidence: unknown): string | null =>
   isRecord(evidence) ? (typeof evidence["kind"] === "string" ? evidence["kind"] : isRecord(evidence["pair"]) ? "pair" : null) : null
 const pathOf = (evidence: unknown): string | null => (isRecord(evidence) && typeof evidence["path"] === "string" ? evidence["path"] : null)
 
-/** The animation clip names of a self-contained GLB in the checkout, or null when it cannot be read. */
-const glbClips = async (root: string, path: string): Promise<ReadonlyArray<string> | null> => {
-  let handle: fsp.FileHandle | undefined
-  try {
-    handle = await fsp.open(join(root, path), "r")
-    const head = Buffer.alloc(20)
-    await handle.read(head, 0, 20, 0)
-    const length = head.readUInt32LE(12)
-    if (head.toString("latin1", 0, 4) !== "glTF" || length > 64 << 20) return null
-    const json = Buffer.alloc(length)
-    await handle.read(json, 0, length, 20)
-    const doc = JSON.parse(json.toString("utf8")) as { animations?: ReadonlyArray<{ name?: string }> }
-    return (doc.animations ?? []).map((animation, index) => animation.name ?? `clip ${index + 1}`)
-  } catch {
-    return null
-  } finally {
-    await handle?.close()
-  }
-}
+/** The animation clip names of a model in the checkout, or null when it cannot be read. */
+const clipsOf = (root: string, path: string): Promise<ReadonlyArray<string> | null> => modelClips(join(root, path))
 
 /**
  * Advice for the items of a created submission. `unitLinks(id)` gives a target unit's linked media
@@ -66,12 +49,12 @@ export const submissionAdvice = async (
     }
     // Several renders of one thing from different angles: the viewer shows every angle.
     if (models.length === 0 && images.filter((part) => part.label && ANGLE.test(part.label)).length >= 2) {
-      advice.push(`${name}: several pictures from different angles. When they show one model, give its GLB instead (a content part, or a capture {label, file: "<file>.glb"}) and keep an angle worth pointing out as a view with a camera; renders stay for what the viewer cannot show, such as in-engine lighting.`)
+      advice.push(`${name}: several pictures from different angles. When they show one model, show the model itself in the 3D viewer instead (its content part, or a capture {label, file} of the model file) and keep an angle worth pointing out as a view with a camera; renders stay for what the viewer cannot show, such as in-engine lighting.`)
     }
     // A model with clips whose animations no view shows.
     for (const part of models) {
       const path = pathOf(part.evidence)
-      const clips = path === null ? null : await glbClips(root, path)
+      const clips = path === null ? null : await clipsOf(root, path)
       if (clips === null || clips.length === 0) continue
       const shown = views.some((view) => view.part === part.id && isRecord(view.state) && isRecord(view.state["animation"]))
       if (!shown) advice.push(`${name}: ${part.label ?? part.id} has ${clips.length} animation clip${clips.length === 1 ? "" : "s"} (${clips.slice(0, 5).join(", ")}${clips.length > 5 ? ", …" : ""}) and no view plays one; add a view with state.animation {clip} for each clip the change touches.`)

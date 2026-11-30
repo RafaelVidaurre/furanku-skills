@@ -331,7 +331,7 @@ test("P3 a project preview declaration is frozen with its module, config, base a
   cleanup(dir)
 })
 
-test("GLB models with external resources are rejected explicitly", async () => {
+test("a GLB naming files that are not beside it is shown without them, and names them", async () => {
   const json = Buffer.from(JSON.stringify({ asset: { version: "2.0" }, buffers: [{ uri: "mesh.bin", byteLength: 12 }], images: [{ uri: "albedo.png" }] }))
   const padded = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)])
   const head = Buffer.alloc(20)
@@ -343,8 +343,8 @@ test("GLB models with external resources are rejected explicitly", async () => {
   const dir = await makeProject({ assets: { "art/ext.glb": Buffer.concat([head, padded]) }, units: [{ id: "armor/x", type: "armor", name: "X", attrs: {}, links: [{ role: "model", asset: "art/ext.glb" }] }] })
   const app = await open(dir)
   const a = (await app.run("unit.get", { id: "armor/x" })).links[0].asset
-  assert.equal(a.state, "unsupported")
-  assert.match(a.error, /external resources \(mesh\.bin, albedo\.png\)/)
+  assert.equal(a.state, "ok")
+  assert.deepEqual(a.missing, ["mesh.bin", "albedo.png"])
   cleanup(dir)
 })
 

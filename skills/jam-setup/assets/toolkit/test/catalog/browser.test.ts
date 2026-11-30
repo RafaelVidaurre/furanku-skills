@@ -268,7 +268,13 @@ describe("comparison", () => {
     await p.mouse.up()
     const views: Array<Any> = await p.evaluate(() => window.catalogViewer.viewers().filter((v: Any) => v.id.startsWith("cmp-")))
     assert.equal(views.length, 2)
-    assert.deepEqual(views[0].camera.position.map((x: number) => x.toFixed(2)), views[1].camera.position.map((x: number) => x.toFixed(2)), "cameras synchronized")
+    // Linked cameras look from the same angle, each around its own model.
+    const direction = (camera: Any) => {
+      const d = camera.position.map((x: number, i: number) => x - camera.target[i])
+      const length = Math.hypot(...d)
+      return d.map((x: number) => (x / length).toFixed(2))
+    }
+    assert.deepEqual(direction(views[0].camera), direction(views[1].camera), "cameras synchronized")
     // Side B (current) has "Alert"; side A (reviewed) only has "Idle".
     const bSelect = p.locator(".cmp-side > div").nth(1).locator('select[aria-label="Animation"]')
     await bSelect.selectOption("Alert")

@@ -1,4 +1,4 @@
-// Trackpad and mouse gestures shared by the 2D viewers: a two-finger slide pans, a pinch zooms.
+// Trackpad and mouse gestures shared by the viewers: a two-finger slide pans, a pinch zooms.
 // A trackpad pinch arrives as a wheel event with ctrlKey set (Chrome, Firefox, Edge); Safari sends
 // gesture events instead. A mouse wheel pans too; Ctrl/⌘ with the wheel zooms.
 

@@ -124,7 +124,7 @@ export const makeHandler = (catalog: Catalog["Service"], renderer: Renderer["Ser
       if (!reading(request)) return refused(405, "invalid", "use GET")
 
       if (path.startsWith("/media/asset/")) {
-        const asset = yield* catalog.assetFile(path.slice("/media/asset/".length))
+        const asset = yield* catalog.assetFile(path.slice("/media/asset/".length), request.query.get("file"))
         // The address carries the file's version: that exact answer never changes.
         const pinned = request.query.get("v") === asset.version
         return fileResponse(request, asset.file, asset.size, { "content-type": asset.mime, "cache-control": pinned ? IMMUTABLE : "no-cache", "content-security-policy": MEDIA_CSP })
@@ -132,12 +132,12 @@ export const makeHandler = (catalog: Catalog["Service"], renderer: Renderer["Ser
       const evidence = under("/media/evidence/")
       if (evidence !== null) {
         const ids = yield* three(evidence)
-        return ids === null ? NOT_FOUND : frozen(request, yield* catalog.evidenceMedia(ids[0], ids[1], ids[2], request.query.get("leaf") ?? ""))
+        return ids === null ? NOT_FOUND : frozen(request, yield* catalog.evidenceMedia(ids[0], ids[1], ids[2], request.query.get("leaf") ?? "", request.query.get("file")))
       }
       const before = under("/media/before/")
       if (before !== null) {
         const ids = yield* three(before)
-        return ids === null ? NOT_FOUND : frozen(request, yield* catalog.beforeMedia(ids[0], ids[1], ids[2]))
+        return ids === null ? NOT_FOUND : frozen(request, yield* catalog.beforeMedia(ids[0], ids[1], ids[2], request.query.get("file")))
       }
       // Trusted project code for the page, by declared name only: no path is ever taken from the address.
       const module = under("/project/module/")

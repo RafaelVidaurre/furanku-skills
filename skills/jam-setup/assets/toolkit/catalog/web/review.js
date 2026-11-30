@@ -355,7 +355,7 @@ function EvidenceStage({ sub, item, view, viewError }) {
   if (view.part === 'preview') {
     // The project preview module renders the frozen member and base bytes with the frozen config.
     const pv = item.preview ?? {};
-    const asset = (l) => ({ url: l.url, kind: l.kind, sha256: l.sha256, state: l.status === 'ok' ? 'ok' : l.status, error: l.error });
+    const asset = (l) => ({ url: l.url, files: l.files, kind: l.kind, sha256: l.sha256, state: l.status === 'ok' ? 'ok' : l.status, error: l.error });
     const members = p.leaves.filter((l) => l.key !== 'base').map((l) => ({ unit: l.unit, part: l.part, role: l.part.split(':')[0], asset: asset(l) }));
     const baseLeaf = p.leaves.find((l) => l.key === 'base');
     return html`<${PreviewHost} key=${view.id} module=${pv.module} moduleUrl=${pv.moduleUrl} moduleError=${pv.moduleError} members=${members} base=${baseLeaf ? asset(baseLeaf) : null} config=${pv.config ?? {}} label=${view.caption} viewerId="stage" shows=${src} initialCamera=${view.camera} initialState=${view.state} />`;
@@ -377,7 +377,7 @@ function EvidenceStage({ sub, item, view, viewError }) {
   }
   if (l.status !== 'ok') return html`<${UnavailableViewer} viewerId="stage" shows=${src} asset=${{ kind: l.kind }} message=${`${l.status === 'corrupt' ? 'Saved file has changed: ' : 'Preview unavailable: '}${l.error}`} />`;
   // Each view is its own viewer: its camera and state are those the submitter declared.
-  return html`<${MediaViewer} key=${view.id} media=${{ kind: l.kind, url: l.url, path: l.path, sha256: l.sha256, sheet: l.sheet, crop: l.crop }} viewerId="stage" shows=${src} initialCamera=${view.camera} initialState=${view.state} label=${view.caption} />`;
+  return html`<${MediaViewer} key=${view.id} media=${{ kind: l.kind, url: l.url, files: l.files, path: l.path, sha256: l.sha256, sheet: l.sheet, crop: l.crop }} viewerId="stage" shows=${src} initialCamera=${view.camera} initialState=${view.state} label=${view.caption} />`;
 }
 
 // Horizontal touch swipe on the caption bar changes views; it never starts on a viewer surface.

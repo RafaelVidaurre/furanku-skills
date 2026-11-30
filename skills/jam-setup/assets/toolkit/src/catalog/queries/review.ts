@@ -1,7 +1,7 @@
 // The review projection: for a unit or collection, the current verdict of each part across every
 // submission that targets it, and whether the content changed since that verdict saw it.
 import { digest } from "../../kernel/hash.ts"
-import { mediaDigest } from "../model/sheet.ts"
+import { companionDigests, mediaDigest } from "../model/sheet.ts"
 import { shortRef } from "../../kernel/Ids.ts"
 import { collectionParts, reviewAttrs, unitParts } from "../model/parts.ts"
 import type { Collection, FrozenPart, Part, SubmissionItem, SubmissionRecord, Target, DecisionRecord } from "../model/types.ts"
@@ -94,7 +94,13 @@ export const partAssets = (p: Projection, target: Target, partId: string): Array
  * It reads the digests the projection knows: hash the part's assets first (`ensureHashed`).
  */
 export const currentDigest = (p: Projection, target: Target, partId: string): string | null => {
-  const shaOf = (asset: string): string | null => factsOf(p, asset).sha256 ?? null
+  // A file that needs companions is its bytes and theirs: a changed texture changes the model.
+  const shaOf = (asset: string): string | null => {
+    const facts = factsOf(p, asset)
+    const companions = companionDigests(facts.companions)
+    if (facts.sha256 === undefined || companions === null) return null
+    return Object.keys(companions).length === 0 ? facts.sha256 : mediaDigest(facts.sha256, undefined, undefined, companions)
+  }
   if (target.kind === "unit") {
     const unit = p.snapshot.unitsById.get(target.id)
     if (!unit) return null
@@ -102,8 +108,9 @@ export const currentDigest = (p: Projection, target: Target, partId: string): st
     if (partId === "attributes") return digest(reviewAttrs(unit, type))
     const part = unitParts(unit, type).find((candidate) => candidate.id === partId)
     if (part?.asset === undefined) return null
-    const sha = shaOf(part.asset)
-    return sha === null ? null : mediaDigest(sha, part.sheet, part.crop)
+    const facts = factsOf(p, part.asset)
+    const companions = companionDigests(facts.companions)
+    return facts.sha256 === undefined || companions === null ? null : mediaDigest(facts.sha256, part.sheet, part.crop, companions)
   }
   const collection = p.collectionsById.get(target.id)
   if (!collection) return null

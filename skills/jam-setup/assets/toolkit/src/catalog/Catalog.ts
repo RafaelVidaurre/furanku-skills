@@ -21,7 +21,7 @@ import { CatalogConfig, CatalogSetup, type ResolvedConfig, type Setup } from "./
 import { Evidence } from "./Evidence.ts"
 import { Facts } from "./Facts.ts"
 import { decidedAssets, ensureHashed } from "./hashes.ts"
-import { MediaKinds } from "./MediaKinds.ts"
+import { MediaKinds, readHead, sniffWith } from "./MediaKinds.ts"
 import type { Actor, RequestBinding } from "./model/types.ts"
 import { Plugins, type PluginSet } from "./Plugins.ts"
 import { buildProjection, factsOf, type Projection } from "./Projection.ts"
@@ -88,11 +88,14 @@ export class Catalog extends Context.Service<Catalog, {
   /** The configuration in effect (reloaded when catalog.config.json or a project module changed). */
   readonly config: Effect.Effect<ResolvedConfig, ToolError>
   /** The current file of an asset, for serving. Fails `forbidden` or `unavailable` when it must not or cannot be served. */
-  assetFile(id: string): Effect.Effect<AssetFile, ToolError>
-  /** Bytes of frozen evidence, verified against the recorded digest. `leaf` is empty for a simple part. */
-  evidenceMedia(submission: string, item: string, part: string, leaf?: string): Effect.Effect<Media, ToolError>
-  /** Bytes of the frozen before side of a submission view. */
-  beforeMedia(submission: string, item: string, view: string): Effect.Effect<Media, ToolError>
+  assetFile(id: string, companion?: string | null): Effect.Effect<AssetFile, ToolError>
+  /**
+   * Bytes of frozen evidence, verified against the recorded digest. `leaf` is empty for a simple
+   * part; `file` names a companion frozen with it (a model's texture).
+   */
+  evidenceMedia(submission: string, item: string, part: string, leaf?: string, file?: string | null): Effect.Effect<Media, ToolError>
+  /** Bytes of the frozen before side of a submission view, or of a companion frozen with it. */
+  beforeMedia(submission: string, item: string, view: string, file?: string | null): Effect.Effect<Media, ToolError>
   /** A browser module a plugin declares by name (inspectors, panels, previews): trusted project code for the page. */
   browserModule(name: string): Effect.Effect<BrowserModule, ToolError>
   /** The declared browser module of a media kind: what registers its viewer, thumbnail and comparer. */
@@ -286,7 +289,7 @@ export class Catalog extends Context.Service<Catalog, {
           return yield* use(yield* project(set), set)
         })
 
-      const assetFile = (id: string): Effect.Effect<AssetFile, ToolError> =>
+      const assetFile = (id: string, companion: string | null = null): Effect.Effect<AssetFile, ToolError> =>
         withProjection((projection) =>
           Effect.gen(function*() {
             const asset = projection.snapshot.assetsById.get(id)
@@ -296,7 +299,18 @@ export class Catalog extends Context.Service<Catalog, {
             if (known.state !== "ok" || mime === undefined || token === undefined || size === undefined) {
               return yield* fail(known.state === "forbidden" ? "forbidden" : "unavailable", known.error ?? known.state)
             }
-            const located = yield* Effect.promise(() => assetFiles(files.root, projection.snapshot.assetRoots).locate(asset.path))
+            const within = assetFiles(files.root, projection.snapshot.assetRoots)
+            if (companion !== null) {
+              // A file the asset needs beside it (a model's texture), by the name its viewer asks for.
+              const found = known.companions?.find((candidate) => candidate.name === companion)
+              if (!found) return yield* fail("not_found", `${asset.path} needs no file named ${JSON.stringify(companion)}`)
+              const located = yield* Effect.promise(() => within.locate(found.path))
+              if ("code" in located) return yield* Effect.fail(located)
+              const head = yield* Effect.promise(() => readHead(located.full).catch(() => Buffer.alloc(0)))
+              const sniffed = sniffWith(projection.plugins.mediaKinds, head, located.stat?.size ?? head.length)
+              return { file: located.full, mime: sniffed?.mime ?? "application/octet-stream", version: token, size: located.stat?.size ?? found.size }
+            }
+            const located = yield* Effect.promise(() => within.locate(asset.path))
             if ("code" in located) return yield* Effect.fail(located)
             return { file: located.full, mime, version: token, size }
           }))
@@ -321,8 +335,8 @@ export class Catalog extends Context.Service<Catalog, {
         defaultActor,
         config: Effect.map(configs.current, (state) => state.config),
         assetFile,
-        evidenceMedia: (submission, item, part, leaf = "") => withProjection((projection) => evidenceMedia(projection, evidence, submission, item, part, leaf)),
-        beforeMedia: (submission, item, view) => withProjection((projection) => beforeMedia(projection, evidence, submission, item, view)),
+        evidenceMedia: (submission, item, part, leaf = "", file = null) => withProjection((projection) => evidenceMedia(projection, evidence, submission, item, part, leaf, file)),
+        beforeMedia: (submission, item, view, file = null) => withProjection((projection) => beforeMedia(projection, evidence, submission, item, view, file)),
         browserModule: (name) => Effect.flatMap(current, (set) => browserModule(set, name)),
         kindModule: (kind) => Effect.flatMap(current, (set) => kindModule(set, kind)),
         server: servers.known,

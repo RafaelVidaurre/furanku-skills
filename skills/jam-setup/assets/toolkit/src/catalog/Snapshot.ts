@@ -273,7 +273,9 @@ export class Snapshot extends Context.Service<Snapshot, {
             return `${asset.id}:${fact.state}:${fact.token ?? ""}:${fact.error ?? ""}`
           }).join("\n"))
           const version = `${signature.slice(0, 6)}${mediaSignature.slice(0, 6)}`
-          factsOf = { core, mark: factsMark, concerns: factsOf?.core === core ? factsOf.concerns : concerns(data.assets.map((asset) => asset.path)) }
+          // A model's companions live beside it: a change to one changes the model's facts.
+          const watched = facts.flatMap((fact) => fact.watch ?? [])
+          factsOf = { core, mark: factsMark, concerns: factsOf?.core === core && watched.length === 0 ? factsOf.concerns : concerns([...data.assets.map((asset) => asset.path), ...watched]) }
           if (last !== null && last.version === version && last.units === data.units) return last
           last = { ...data, version, facts: new Map(data.assets.map((asset, index) => [asset.id, facts[index]!])) }
           return last

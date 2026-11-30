@@ -1,32 +1,30 @@
-// The 3D model kind (self-contained GLB): orbit viewer with surface modes, animation clips, mesh
+// The 3D model kind (GLB and glTF, FBX, OBJ, STL, PLY, with the files they need beside them): orbit viewer with surface modes, animation clips, mesh
 // isolation and texture inspection; thumbnails rendered by one shared offscreen renderer; side by
 // side and overlay comparison; and the built-in collection preview that assembles member models.
 import { html, useEffect, useRef, useState, Icon, prefersReducedMotion } from '../core.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './model-load.js';
 import { refusal, useViewer } from '../controller.js';
 import { registerMediaKind } from '../media-kinds.js';
 import { registerPreview } from '../previews.js';
 import { Msg, UnavailableViewer } from '../viewers.js';
 import { sideLabel, SideError } from '../compare.js';
 import './model-thumb.js';
+import { pinchHandlers, wheelPan, wheelZoom } from '../gestures.js';
 
-// ---------- 3D model (GLB) ----------
+// ---------- 3D model ----------
+// Linked viewers share a camera relative to each one's own framing (its model's center and size):
+// the same angle and zoom around two models of different size or placement, never one world position.
 export function createCameraSync() {
   const subs = new Set();
-  return { subs, anim: null, publish(from, msg) { if (msg.anim) this.anim = msg.anim; for (const s of subs) if (s !== from) s(msg); } };
+  return { subs, anim: null, camera: null, publish(from, msg) { if (msg.anim) this.anim = msg.anim; if (msg.camera) this.camera = msg.camera; for (const s of subs) if (s !== from) s(msg); } };
 }
-const loader = new GLTFLoader();
 const CLAY = new THREE.MeshStandardMaterial({ color: '#b8b2a7', roughness: 0.85, metalness: 0 });
 const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap'];
 
-async function loadGltf(url, signal) {
-  const r = await fetch(url, { signal });
-  if (!r.ok) throw new Error(r.status === 404 ? 'file not found' : (await r.json().catch(() => null))?.error?.message ?? `HTTP ${r.status}`);
-  const buf = await r.arrayBuffer();
-  return new Promise((ok, fail) => loader.parse(buf, '', ok, (e) => fail(new Error(`not a readable GLB model (${e.message ?? e})`))));
-}
+/** What a viewer loads for a media object: its URL and the files it needs beside it. */
+export const modelSrc = (media) => (media.files ? { url: media.url, files: media.files } : media.url);
 function disposeScene(obj) {
   obj.traverse((o) => {
     o.geometry?.dispose();
@@ -34,8 +32,8 @@ function disposeScene(obj) {
   });
 }
 
-// srcs and ghost entries are URLs or { url, position, rotation, scale } placements.
-export function ModelViewer({ srcs, ghost = [], sync, label, viewerId, shows, initialCamera, initialState, keepCamera, onStatus, animationNote }) {
+// srcs and ghost entries are URLs or { url, files, position, rotation, scale } placements.
+export function ModelViewer({ srcs, ghost = [], sync, label, viewerId, shows, initialCamera, initialState, keepCamera, onStatus, animationNote, missing = [] }) {
   const box = useRef();
   const api = useRef({});
   const [st, setSt] = useState({ status: 'loading', error: null });
@@ -74,15 +72,51 @@ export function ModelViewer({ srcs, ghost = [], sync, label, viewerId, shows, in
     const tick = () => { raf = 0; if (!playing || document.hidden) return; mixer?.update(mixerClock.getDelta()); render(); raf = requestAnimationFrame(tick); };
     const resize = () => { const r = el.getBoundingClientRect(); renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false); renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'; camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); render(); };
     const ro = new ResizeObserver(resize); ro.observe(el);
+    let home = null, radius = 1, center = new THREE.Vector3(), interacting = false;
+    // The camera relative to this viewer's framing: where it looks from the model's center, and from where, in model sizes.
+    const relative = () => ({ focus: controls.target.clone().sub(center).divideScalar(radius).toArray(), offset: camera.position.clone().sub(controls.target).divideScalar(radius).toArray() });
+    const applyRelative = (rel) => {
+      controls.target.copy(center).addScaledVector(new THREE.Vector3().fromArray(rel.focus), radius);
+      camera.position.copy(controls.target).addScaledVector(new THREE.Vector3().fromArray(rel.offset), radius);
+      applying = true; controls.update(); applying = false; render();
+    };
+    const publish = () => { if (sync && home) sync.publish(onSync, { camera: relative() }); };
     const onSync = (msg) => {
-      if (msg.camera) { applying = true; camera.position.fromArray(msg.camera.position); controls.target.fromArray(msg.camera.target); controls.update(); applying = false; render(); }
+      if (msg.camera && home) applyRelative(msg.camera);
       if (msg.anim) api.current.onSyncAnim?.(msg.anim);
     };
     if (sync) sync.subs.add(onSync);
-    controls.addEventListener('change', () => { render(); if (sync && !applying) sync.publish(onSync, { camera: { position: camera.position.toArray(), target: controls.target.toArray() } }); });
+    // Only the person's own moves are shared: loading, fitting and restoring a view move one viewer.
+    controls.addEventListener('start', () => { interacting = true; });
+    controls.addEventListener('end', () => { interacting = false; });
+    controls.addEventListener('change', () => { render(); if (interacting && !applying) publish(); });
+    // Trackpad: a two-finger slide pans, a pinch zooms (Ctrl/⌘ with a mouse wheel zooms too); dragging orbits.
+    const distance = () => camera.position.distanceTo(controls.target);
+    const dolly = (factor) => {
+      const d = Math.min(radius * 20, Math.max(radius * 0.02, distance() / factor));
+      const toward = camera.position.clone().sub(controls.target).normalize();
+      camera.position.copy(controls.target).addScaledVector(toward, d);
+    };
+    const pan = (dx, dy) => {
+      const perPixel = (2 * distance() * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / Math.max(1, el.clientHeight);
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+      const move = right.multiplyScalar(dx * perPixel).addScaledVector(up, -dy * perPixel);
+      camera.position.add(move); controls.target.add(move);
+    };
+    const moved = () => { applying = true; controls.update(); applying = false; render(); publish(); };
+    const onWheel = (e) => {
+      if (!home) return;
+      e.preventDefault(); e.stopPropagation();
+      if (e.ctrlKey || e.metaKey) dolly(wheelZoom(e)); else pan(...wheelPan(e));
+      moved();
+    };
+    // Captured before the orbit controls, whose own wheel handling would zoom on every slide.
+    el.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    const pinch = pinchHandlers((factor) => { if (home) { dolly(factor); moved(); } });
+    for (const [type, fn] of Object.entries(pinch)) el.addEventListener(type, fn);
     const vis = () => { if (!document.hidden && playing && !raf) { mixerClock.getDelta(); raf = requestAnimationFrame(tick); } };
     document.addEventListener('visibilitychange', vis);
-    let home = null, radius = 1;
     api.current = {
       renderer, scene, camera, controls, root, render,
       fit(keep) {
@@ -97,12 +131,15 @@ export function ModelViewer({ srcs, ghost = [], sync, label, viewerId, shows, in
         camera.near = size / 100; camera.far = size * 40; camera.updateProjectionMatrix();
         if (prev) { camera.position.copy(c).add(prev.clone().multiplyScalar(size)); controls.target.copy(c); }
         else { camera.position.copy(home.pos); controls.target.copy(home.target); }
-        radius = size;
-        controls.update(); grid.position.y = b.min.y; render();
+        radius = size; center = c.clone();
+        applying = true; controls.update(); applying = false; grid.position.y = b.min.y; render();
       },
-      reset() { if (home) { camera.position.copy(home.pos); controls.target.copy(home.target); controls.update(); } },
+      /** Take the linked viewers' current camera, when another has one. */
+      follow() { if (sync?.camera && home) applyRelative(sync.camera); },
+      reset() { if (home) { camera.position.copy(home.pos); controls.target.copy(home.target); moved(); } },
       remember() { api.current.lastOffset = camera.position.clone().sub(controls.target).multiplyScalar(1 / radius); },
-      setCamera(c) { if (c.position) camera.position.fromArray(c.position); if (c.target) controls.target.fromArray(c.target); controls.update(); },
+      setCamera(c) { if (c.position) camera.position.fromArray(c.position); if (c.target) controls.target.fromArray(c.target); applying = true; controls.update(); applying = false; render(); },
+      share: () => publish(),
       setMixer(m) { mixer?.stopAllAction(); mixer = m; action = null; },
       animate(a, fromSync) {
         if (!mixer) return { missing: a.clip ?? null };
@@ -119,7 +156,7 @@ export function ModelViewer({ srcs, ghost = [], sync, label, viewerId, shows, in
       dispose() { cancelAnimationFrame(raf); playing = false; mixer?.stopAllAction(); for (const ch of [...root.children]) { disposeScene(ch); root.remove(ch); } },
     };
     resize();
-    return () => { api.current.dispose(); ro.disconnect(); sync?.subs.delete(onSync); document.removeEventListener('visibilitychange', vis); controls.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); };
+    return () => { el.removeEventListener('wheel', onWheel, { capture: true }); for (const [type, fn] of Object.entries(pinch)) el.removeEventListener(type, fn); api.current.dispose(); ro.disconnect(); sync?.subs.delete(onSync); document.removeEventListener('visibilitychange', vis); controls.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); };
   }, []);
 
   // Content lifetime: obsolete loads are aborted and their results discarded.
@@ -131,7 +168,7 @@ export function ModelViewer({ srcs, ghost = [], sync, label, viewerId, shows, in
     a.dispose();
     setSt({ status: 'loading', error: null }); setIsolate(null); setTexView(null);
     const place = (g, it) => { if (it.position) g.scene.position.fromArray(it.position); if (it.rotation) g.scene.rotation.fromArray(it.rotation); if (it.scale != null) g.scene.scale.setScalar(it.scale); return g; };
-    Promise.all([...ghosts.map((it) => loadGltf(it.url, ctrl.signal).then((g) => ({ g: place(g, it), ghost: true }))), ...items.map((it) => loadGltf(it.url, ctrl.signal).then((g) => ({ g: place(g, it) })))])
+    Promise.all([...ghosts.map((it) => loadModel(it, ctrl.signal).then((g) => ({ g: place(g, it), ghost: true }))), ...items.map((it) => loadModel(it, ctrl.signal).then((g) => ({ g: place(g, it) })))])
       .then((items) => {
         if (ctrl.signal.aborted) { items.forEach(({ g }) => disposeScene(g.scene)); return; }
         const all = []; const tex = new Map(); const allClips = [];
@@ -155,6 +192,7 @@ export function ModelViewer({ srcs, ghost = [], sync, label, viewerId, shows, in
         setTextures(a.textures.map((t) => ({ id: t.id, name: t.name, slot: t.slot, width: t.texture.image.width, height: t.texture.image.height })));
         a.fit(keepCamera);
         if (initialCamera) a.setCamera(initialCamera);
+        else a.follow();
         // Restore a declared view state; anything the loaded model cannot honor is reported, not dropped.
         const issues = [];
         const st0 = initialState ?? {};
@@ -203,7 +241,7 @@ export function ModelViewer({ srcs, ghost = [], sync, label, viewerId, shows, in
   }, (c) => {
     if (st.status !== 'ready') return false;
     let did = false;
-    if (c.camera) { api.current.setCamera(c.camera); did = true; }
+    if (c.camera) { api.current.setCamera(c.camera); api.current.share(); did = true; }
     if (c.mode) { if (!['textured', 'clay', 'wireframe'].includes(c.mode)) throw refusal('invalid', `unknown mode ${c.mode}`); setModeAndApply(c.mode); did = true; }
     if (c.animation) { if (c.animation.clip && !clips.some((x) => x.name === c.animation.clip)) throw refusal('unsupported', `this model has no animation clip "${c.animation.clip}"`); doAnimate({ clip: c.animation.clip ?? null, time: c.animation.time ?? 0, playing: !!c.animation.playing }); did = true; }
     if (c.isolate !== undefined) { if (c.isolate !== null && !meshes.some((m) => m.i === c.isolate || m.name === c.isolate)) throw refusal('invalid', 'no such mesh'); doIsolate(c.isolate === null ? null : meshes.find((m) => m.i === c.isolate || m.name === c.isolate).i); did = true; }
@@ -223,7 +261,7 @@ export function ModelViewer({ srcs, ghost = [], sync, label, viewerId, shows, in
       ${meshes.length > 1 && html`<select class="tool" aria-label="Isolate mesh" value=${isolate ?? ''} onChange=${(e) => doIsolate(e.target.value === '' ? null : +e.target.value)}><option value="">All meshes</option>${meshes.map((m) => html`<option value=${m.i}>${m.name}</option>`)}</select>`}
       ${textures.length > 0 && html`<select class="tool" aria-label="Inspect texture" value=${texView ?? ''} onChange=${(e) => setTexView(e.target.value || null)}><option value="">Textures</option>${textures.map((t) => html`<option value=${t.id}>${t.name} · ${t.width}×${t.height}</option>`)}</select>`}
     </div>`}
-    ${(missingClip || animationNote || restoreIssues.length > 0) && st.status === 'ready' && html`<div class="viewer-note">${[missingClip && `No "${missingClip}" clip · rest pose`, animationNote, ...restoreIssues.filter((x) => !x.startsWith('animation'))].filter(Boolean).join(' · ')}</div>`}
+    ${(missingClip || animationNote || restoreIssues.length > 0 || missing.length > 0) && st.status === 'ready' && html`<div class="viewer-note">${[missingClip && `No "${missingClip}" clip · rest pose`, animationNote, ...restoreIssues.filter((x) => !x.startsWith('animation')), missing.length > 0 && `Not found beside the model: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more` : ''}`].filter(Boolean).join(' · ')}</div>`}
     ${texImage && html`<${TexturePanel} t=${texImage} onClose=${() => setTexView(null)} />`}
   </div>`;
 }
@@ -249,10 +287,10 @@ export function ModelCompare({ a, b, labels, mark, control, camera, state }) {
       <span class="seg" role="radiogroup" aria-label="Comparison mode">${[['side', 'Side by side'], ['overlay', 'Overlay']].map(([k, l]) => html`<button role="radio" aria-checked=${m === k} class=${`seg-b${m === k ? ' on' : ''}`} disabled=${k === 'overlay' && !both} onClick=${() => setMode(k)}>${l}</button>`)}</span>
       ${m === 'side' && both && html`<span class="muted small">Cameras and animation linked</span>`}
     </div>
-    ${m === 'overlay' && both ? html`<div class="cmp-one">${sideLabel(b, `${labels[1]} over ${labels[0]} (grey)`)}<${ModelViewer} srcs=${[b.url]} ghost=${[a.url]} initialCamera=${camera} initialState=${state} onStatus=${(s) => { mark('a')(s); mark('b')(s); }} /></div>`
+    ${m === 'overlay' && both ? html`<div class="cmp-one">${sideLabel(b, `${labels[1]} over ${labels[0]} (grey)`)}<${ModelViewer} srcs=${[modelSrc(b)]} ghost=${[modelSrc(a)]} initialCamera=${camera} initialState=${state} onStatus=${(s) => { mark('a')(s); mark('b')(s); }} /></div>`
       : html`<div class="cmp-side">
-        <div>${sideLabel(a, labels[0])}${a.status === 'ok' ? html`<${ModelViewer} srcs=${[a.url]} sync=${sync} initialCamera=${camera} initialState=${state} onStatus=${mark('a')} viewerId=${`cmp-a-${a.sha256}`} shows=${{ side: 'a', sha256: a.sha256 }} />` : html`<${SideError} side=${a} />`}</div>
-        <div>${sideLabel(b, labels[1])}${b.status === 'ok' ? html`<${ModelViewer} srcs=${[b.url]} sync=${sync} initialCamera=${camera} initialState=${state} onStatus=${mark('b')} viewerId=${`cmp-b-${b.sha256}`} shows=${{ side: 'b', sha256: b.sha256 }} />` : html`<${SideError} side=${b} />`}</div>
+        <div>${sideLabel(a, labels[0])}${a.status === 'ok' ? html`<${ModelViewer} srcs=${[modelSrc(a)]} sync=${sync} initialCamera=${camera} initialState=${state} onStatus=${mark('a')} viewerId=${`cmp-a-${a.sha256}`} shows=${{ side: 'a', sha256: a.sha256 }} />` : html`<${SideError} side=${a} />`}</div>
+        <div>${sideLabel(b, labels[1])}${b.status === 'ok' ? html`<${ModelViewer} srcs=${[modelSrc(b)]} sync=${sync} initialCamera=${camera} initialState=${state} onStatus=${mark('b')} viewerId=${`cmp-b-${b.sha256}`} shows=${{ side: 'b', sha256: b.sha256 }} />` : html`<${SideError} side=${b} />`}</div>
       </div>`}
   </div>`;
 }
@@ -262,7 +300,7 @@ export function ModelCompare({ a, b, labels, mark, control, camera, state }) {
 registerPreview('assembled-mesh', (ctx) => {
   const models = ctx.members.filter((m) => m.asset.kind === 'model');
   if (!models.length) return html`<${UnavailableViewer} viewerId=${ctx.viewerId} shows=${ctx.shows} message="No member models" />`;
-  return html`<${ModelViewer} srcs=${models.map((m) => m.asset.url)} ghost=${ctx.base ? [ctx.base.url] : []} viewerId=${ctx.viewerId} shows=${ctx.shows} label=${ctx.label}
+  return html`<${ModelViewer} srcs=${models.map((m) => modelSrc(m.asset))} ghost=${ctx.base ? [modelSrc(ctx.base)] : []} viewerId=${ctx.viewerId} shows=${ctx.shows} label=${ctx.label}
     initialCamera=${ctx.initialCamera} initialState=${ctx.initialState} />`;
 });
 
@@ -273,8 +311,8 @@ registerMediaKind('model', {
   reuse: true,
   // Its viewer has a camera a submitter can frame a view with.
   framing: true,
-  viewer: ({ media, label, ...rest }) => html`<${ModelViewer} srcs=${[media.url]} label=${label ?? media.id} ...${rest} />`,
-  thumbnail: ({ asset }) => html`<model-thumb src=${asset.url} version=${asset.version ?? asset.sha256}></model-thumb>`,
+  viewer: ({ media, label, ...rest }) => html`<${ModelViewer} srcs=${[modelSrc(media)]} missing=${media.missing ?? []} label=${label ?? media.id} ...${rest} />`,
+  thumbnail: ({ asset }) => html`<model-thumb src=${asset.url} files=${asset.files ? JSON.stringify(asset.files) : null} version=${asset.version ?? asset.sha256}></model-thumb>`,
   compare: ModelCompare,
   capture: { renderer: `catalog WebGL viewer (three.js r${THREE.REVISION})` },
   components: { ModelViewer },

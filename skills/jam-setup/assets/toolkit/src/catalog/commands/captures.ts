@@ -10,10 +10,12 @@ import { optional, Text } from "../action.ts"
 import { fail, type ToolError } from "../../kernel/errors.ts"
 import { digest, extensionOf, isNonEmpty, portableProblem, sha256 } from "../../kernel/hash.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
-import { Evidence } from "../Evidence.ts"
+import { type Committed, Evidence } from "../Evidence.ts"
 import { sniffWith } from "../MediaKinds.ts"
-import type { EvidenceRef, FrozenPart, LeafEvidence } from "../model/types.ts"
-import type { MediaKind } from "../plugin.ts"
+import * as nodePath from "node:path"
+import { mediaDigest } from "../model/sheet.ts"
+import type { CompanionEvidence, EvidenceRef, FrozenPart, LeafEvidence } from "../model/types.ts"
+import type { Companion, MediaKind } from "../plugin.ts"
 import { ensureLocal } from "../records/files.ts"
 import { LOCAL_DIR } from "../records/layout.ts"
 import { fromPlugin } from "../support.ts"
@@ -53,6 +55,17 @@ interface CaptureSource {
   /** A file of the checkout (frozen like any media file), or a committed one (referenced as its blob). */
   readonly checkout?: { readonly path: string; readonly full: string }
   readonly committed?: Extract<EvidenceRef, { git: unknown }>
+  /** Files it needs beside it (a model's buffers and textures), read from the same place. */
+  readonly companions: ReadonlyArray<CaptureCompanion>
+}
+
+interface CaptureCompanion {
+  readonly name: string
+  readonly path: string
+  readonly bytes: Uint8Array
+  readonly sha256: string
+  readonly checkout?: { readonly full: string }
+  readonly committed?: Extract<EvidenceRef, { git: unknown }>
 }
 
 export interface PlannedCapture {
@@ -75,13 +88,40 @@ const METADATA = /(^|\/)\.git(\/|$)/
 const kindOf = (env: FreezeEnv, bytes: Uint8Array, name: string, validateAt: (kind: MediaKind) => Effect.Effect<string | null, ToolError>, what: string) =>
   Effect.gen(function*() {
     const kinds = env.projection.plugins.mediaKinds
-    const sniffed = sniffWith(kinds, bytes.subarray(0, 64))
+    const sniffed = sniffWith(kinds, bytes, bytes.length)
     if (sniffed === null) return yield* fail("invalid", `${what}: ${name} is not ${kinds.map((kind) => kind.label.toLowerCase()).join(", ")} media (checked from its bytes)`)
     if (bytes.length > MAX_BYTES) return yield* fail("invalid", `${what}: ${name} is larger than ${MAX_BYTES >> 20} MiB`)
     const kind = kinds.find((candidate) => candidate.id === sniffed.kind)!
     const refused = kind.validate ? yield* validateAt(kind) : null
     if (refused !== null) return yield* fail("unsupported", `${what}: ${name} cannot be shown: ${refused}`)
-    return sniffed
+    return { ...sniffed, mediaKind: kind }
+  })
+
+/** What a kind says a file needs beside it; a kind that cannot say needs nothing. */
+const companionsOf = (kind: MediaKind, path: string, full: string, size: number): Effect.Effect<ReadonlyArray<Companion>> =>
+  kind.companions
+    ? fromPlugin(`companions of ${path}`, () => kind.companions!({ path, absolutePath: full, size })).pipe(
+      Effect.map((found) => (Array.isArray(found) ? found.filter((entry) => typeof entry?.name === "string" && Array.isArray(entry.paths)) : [])),
+      Effect.catch(() => Effect.succeed([])))
+    : Effect.succeed([])
+
+/** The first place of each companion that holds a file; one that is nowhere is left out and the file is shown without it. */
+const findCompanions = <A>(path: string, wanted: ReadonlyArray<Companion>, read: (path: string) => Effect.Effect<A | null, ToolError>) =>
+  Effect.gen(function*() {
+    const folder = nodePath.posix.dirname(path)
+    const found: Array<{ readonly name: string; readonly path: string; readonly value: A }> = []
+    for (const companion of wanted) {
+      for (const place of companion.paths) {
+        const candidate = nodePath.posix.normalize(nodePath.posix.join(folder, place.replace(/\\/g, "/")))
+        if (candidate.startsWith("../") || nodePath.posix.isAbsolute(candidate) || portableProblem(candidate) !== null || METADATA.test(candidate)) continue
+        const value = yield* read(candidate)
+        if (value !== null) {
+          found.push({ name: companion.name, path: candidate, value })
+          break
+        }
+      }
+    }
+    return found
   })
 
 const validateFile = (kind: MediaKind, path: string, full: string, size: number): Effect.Effect<string | null, ToolError> =>
@@ -92,18 +132,26 @@ const readSource = (env: FreezeEnv, spec: FileSpec, what: string): Effect.Effect
   Effect.gen(function*() {
     const files = yield* ProjectFiles
     if (typeof spec !== "string") {
-      const committed = yield* (yield* Evidence).committed(spec.revision, spec.path)
+      const evidence = yield* Evidence
+      const committed = yield* evidence.committed(spec.revision, spec.path)
       const name = `${spec.path} at ${committed.ref.git.commit.slice(0, 12)}`
-      // A kind's check reads a file, so a committed one is checked from a machine-local copy.
-      const sniffed = yield* kindOf(env, committed.bytes, name, (kind) =>
+      // A kind reads a file, so a committed one is checked and asked for its companions from a machine-local copy.
+      const local = <A>(use: (copy: string, full: string) => Effect.Effect<A, ToolError>): Effect.Effect<A, ToolError> =>
         Effect.gen(function*() {
           yield* ensureLocal(files)
           const copy = `${LOCAL_DIR}/tmp/capture-${committed.sha256.slice(0, 16)}.${extensionOf(spec.path) || "bin"}`
           yield* files.writeBytes(copy, committed.bytes, { noFollow: true })
           const full = yield* files.resolve(copy, { noFollow: true })
-          return yield* validateFile(kind, copy, full, committed.bytes.length).pipe(Effect.ensuring(files.remove(copy, { noFollow: true }).pipe(Effect.catch(() => Effect.void))))
-        }), what)
-      return { name: spec.path.split("/").pop()!, bytes: committed.bytes, sha256: committed.sha256, kind: sniffed.kind, mime: sniffed.mime, committed: committed.ref }
+          return yield* use(copy, full).pipe(Effect.ensuring(files.remove(copy, { noFollow: true }).pipe(Effect.catch(() => Effect.void))))
+        })
+      const sniffed = yield* kindOf(env, committed.bytes, name, (kind) => local((copy, full) => validateFile(kind, copy, full, committed.bytes.length)), what)
+      const wanted = yield* local((copy, full) => companionsOf(sniffed.mediaKind, copy, full, committed.bytes.length))
+      const companions = yield* findCompanions<Committed>(spec.path, wanted, (path) =>
+        evidence.committed(committed.ref.git.commit, path).pipe(Effect.map((found): Committed | null => found), Effect.catch(() => Effect.succeed(null))))
+      return {
+        name: spec.path.split("/").pop()!, bytes: committed.bytes, sha256: committed.sha256, kind: sniffed.kind, mime: sniffed.mime, committed: committed.ref,
+        companions: companions.map(({ name: companion, path, value }) => ({ name: companion, path, bytes: value.bytes, sha256: value.sha256, committed: value.ref }))
+      }
     }
     const path = spec
     const problem = portableProblem(path)
@@ -116,7 +164,17 @@ const readSource = (env: FreezeEnv, spec: FileSpec, what: string): Effect.Effect
     const bytes = yield* files.readBytes(path, access)
     const full = yield* files.resolve(path, access)
     const sniffed = yield* kindOf(env, bytes, path, (kind) => validateFile(kind, path, full, bytes.length), what)
-    return { name: path.split("/").pop()!, bytes, sha256: sha256(bytes), kind: sniffed.kind, mime: sniffed.mime, checkout: { path, full } }
+    const wanted = yield* companionsOf(sniffed.mediaKind, path, full, bytes.length)
+    const companions = yield* findCompanions(path, wanted, (candidate) =>
+      Effect.gen(function*() {
+        const found = yield* files.stat(candidate, access)
+        if (found === null || found.kind !== "file") return null
+        return { bytes: yield* files.readBytes(candidate, access), full: yield* files.resolve(candidate, access) }
+      }).pipe(Effect.catch(() => Effect.succeed(null))))
+    return {
+      name: path.split("/").pop()!, bytes, sha256: sha256(bytes), kind: sniffed.kind, mime: sniffed.mime, checkout: { path, full },
+      companions: companions.map(({ name: companion, path: at, value }) => ({ name: companion, path: at, bytes: value.bytes, sha256: sha256(value.bytes), checkout: { full: value.full } }))
+    }
   })
 
 /** Check every capture of an item request completely; nothing is written. */
@@ -169,10 +227,20 @@ export const freezeCapture = (env: FreezeEnv, capture: PlannedCapture, shows: st
           ref = yield* evidence.freezeFile(path, full, source.sha256, extensionOf(path), env.checkout)
           if (ref === null) return yield* fail("conflict", `${path} changed while it was being captured; submit again`)
         }
-        return { kind: source.kind, digest: source.sha256, sha256: source.sha256, size: source.bytes.length, mime: source.mime, asset, path: source.committed?.git.path ?? source.checkout!.path, ref, ...renderer }
+        const companions: Array<CompanionEvidence> = []
+        for (const companion of source.companions) {
+          const frozen = companion.committed ?? (yield* evidence.freezeFile(companion.path, companion.checkout!.full, companion.sha256, extensionOf(companion.path), env.checkout))
+          if (frozen === null) return yield* fail("conflict", `${companion.path} changed while it was being captured; submit again`)
+          companions.push({ name: companion.name, path: companion.path, size: companion.bytes.length, sha256: companion.sha256, ref: frozen })
+        }
+        const digests = Object.fromEntries(companions.map((companion) => [companion.name, companion.sha256]))
+        return {
+          kind: source.kind, digest: mediaDigest(source.sha256, undefined, undefined, digests), sha256: source.sha256, size: source.bytes.length, mime: source.mime, asset,
+          path: source.committed?.git.path ?? source.checkout!.path, ref, ...renderer, ...(companions.length > 0 ? { companions } : {})
+        }
       })
     if (capture.file) return { id: capture.id, label: capture.label, shows, ...renderer, evidence: yield* leaf(capture.file, capture.id) }
     const { after, before, labels } = capture.pair!
     const pair = { before: yield* leaf(before, `${capture.id}/before`), after: yield* leaf(after, `${capture.id}/after`) }
-    return { id: capture.id, label: capture.label, shows, ...renderer, evidence: { digest: digest({ before: before.sha256, after: after.sha256 }), pair, labels, ...renderer } }
+    return { id: capture.id, label: capture.label, shows, ...renderer, evidence: { digest: digest({ before: pair.before.digest, after: pair.after.digest }), pair, labels, ...renderer } }
   })

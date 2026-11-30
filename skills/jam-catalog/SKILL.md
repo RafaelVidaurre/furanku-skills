@@ -67,13 +67,13 @@ Look before you submit: capture each part the person will judge and open the ima
 
 | What the person judges | Show it as | Never |
 | --- | --- | --- |
-| A model | Its GLB: the unit's model part, or a capture `{ "label", "file": "<file>.glb" }`. The person orbits it, zooms, switches to clay or wireframe | Renders of it from several angles; an angle worth pointing out is a view of the GLB with a `camera` (check the framing with `jam catalog capture`) |
-| Old against new | A capture pair `{ "label", "before", "after" }` (`{ "revision", "path" }` for a file only in Git), or a view's `before`. The page shows them side by side, with a divider, a toggle, or linked 3D cameras | One picture with both sides drawn into it |
-| A model's animation | A view of the GLB with `state.animation { "clip" }` for each clip the change touches | A screen recording of the clip |
-| A sprite animation | The sheet image with its link's `sheet`, or the `.aseprite` file; old against new is a view whose `before` is earlier evidence or `{ "path", "sheet" }`, played in step | A strip of frames in one image |
+| A model | The 3D viewer: the unit's model part, or a capture `{ "label", "file" }` of the model file, with the files it uses found beside it. The person orbits it, zooms, switches to clay or wireframe | Renders of it from several angles; an angle worth pointing out is a view of the model with a `camera` (check the framing with `jam catalog capture`) |
+| Old against new | The comparison viewer: a capture pair `{ "label", "before", "after" }` (`{ "revision", "path" }` for a file only in Git), or a view's `before`. The page shows them side by side, with a divider, a toggle, or linked 3D cameras | One picture with both sides drawn into it |
+| A model's animation | The 3D viewer playing it: a view of the model with `state.animation { "clip" }` for each clip the change touches | A screen recording of the clip |
+| A sprite animation | The sprite player: the sheet image with its link's `sheet`, or the Aseprite file itself; old against new is a view whose `before` is earlier evidence or `{ "path", "sheet" }`, played in step | A strip of frames in one image |
 | What only the engine shows (lighting, the game camera, post-processing) | An engine capture with `"renderer"`, placed after the model | Standing in for the model |
 
-`review.submit` returns `advice` when a submission misses one of these. Submit again with `supersedes` (a view's caption, camera or state can be changed in place with `review.update`) before giving the person the link.
+Which file formats each viewer reads is in `tools/jam/src/catalog/README.md` ("Media kinds and probes"); `jam catalog doctor` lists a file the page cannot show under `unreadable-media`. `review.submit` returns `advice` when a submission misses one of these. Submit again with `supersedes` (a view's caption, camera or state can be changed in place with `review.update`) before giving the person the link.
 
 An item separates what is decided from how it is shown:
 
