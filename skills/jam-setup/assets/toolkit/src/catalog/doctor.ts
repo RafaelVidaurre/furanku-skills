@@ -11,6 +11,7 @@ import { DEFAULT_SCOPES, type Owned } from "./Plugins.ts"
 import type { Check, CheckProblem, RunAction } from "./plugin.ts"
 import { problemsOf } from "./queries/inbox.ts"
 import { submissionView } from "./queries/reviews.ts"
+import { cardLink } from "./queries/summaries.ts"
 import { fromPlugin, toPromise } from "./support.ts"
 
 type Checking = Effect.Effect<ReadonlyArray<CheckProblem>, never, ActionServices>
@@ -127,9 +128,7 @@ const displayCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
     byType.set(unit.type, entry)
     entry.units++
     // The link the card draws, chosen as the card chooses it.
-    const link = type?.thumb
-      ? unit.links.find((candidate) => candidate.role === type.thumb)
-      : unit.links.find((candidate) => p.snapshot.assetsById.get(candidate.asset)?.kind === "image") ?? unit.links[0]
+    const link = type ? cardLink(type.cards, unit) : undefined
     if (!link) { entry.blank++; continue }
     const kind = p.snapshot.assetsById.get(link.asset)?.kind
     if (kind) entry.kinds.add(kind)
@@ -139,6 +138,8 @@ const displayCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
   for (const [key, entry] of byType) {
     const label = p.snapshot.schema.types[key]?.label ?? key
     const shown = entry.units - entry.blank
+    const roles = p.snapshot.schema.types[key]?.roles.length ?? 0
+    if (entry.units > 0 && shown === 0 && roles > 0) problems.push({ subject: `type:${key}`, severity: "info", message: `${label}: none of its ${entry.units} units has a card picture (${p.snapshot.schema.types[key]!.cards.join(", then ")}); make that media or name a role the units have as \`thumb\`` })
     if (entry.blank > 0 && shown > 0) problems.push({ subject: `type:${key}`, severity: "info", message: `${label}: ${entry.blank} of ${entry.units} units have no picture on their card` })
     if (entry.animated > 0 && entry.animated < shown) problems.push({ subject: `type:${key}`, severity: "info", message: `${label}: ${entry.animated} of ${shown} cards play an animation and the rest show a still; cards of one type show the same kind of picture` })
     if (entry.kinds.size > 1) problems.push({ subject: `type:${key}`, severity: "info", message: `${label}: cards show different kinds of media (${[...entry.kinds].sort().join(", ")})` })

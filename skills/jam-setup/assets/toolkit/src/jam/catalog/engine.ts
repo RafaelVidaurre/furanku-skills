@@ -278,7 +278,8 @@ export const contentOf = (inventory: EngineInventory, options: Options, previews
           { key: "source", label: "Imported from", mediaKinds: ["model", "image", "audio", "video"], many: true, help: "The file the engine imported this asset from" },
           { key: ANIMATION, label: "Animation", mediaKinds: ["image"], many: true, help: "An animation the asset holds, played from its frames" }
         ],
-        thumb: PREVIEW,
+        // The engine's own preview, else the file the asset was imported from.
+        thumb: [PREVIEW, "source", ANIMATION],
         reviewAttributes: false
       }
       tagKeys.set(type, new Set())

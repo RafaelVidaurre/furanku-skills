@@ -105,7 +105,7 @@ const FIELDS: ReadonlyArray<FieldInput> = [
   { key: "state", label: "Run state", filter: true, help: "Where the subject's current run stands." },
   { key: "next", label: "Next" },
   { key: "people", label: "A person accepts", help: "Steps whose gate needs a person's acceptance in this run." },
-  { key: "budget", label: "Budget", filter: true },
+  { key: "budget", label: "Budget" },
   { key: "triangles", label: "Triangles", kind: "number", group: "Measured" },
   { key: "materials", label: "Materials", kind: "number", group: "Measured" },
   { key: "textureMiB", label: "Texture memory", kind: "number", unit: "MiB", group: "Measured", help: "Decoded RGBA8 with full mip chains; a conservative estimate, not engine memory." },
@@ -130,7 +130,8 @@ const typeOf = (recipe: ResolvedRecipe): TypeInput => {
     scope: recipe.catalog.scope ?? "material",
     ...(help === undefined ? {} : { help }),
     roles,
-    thumb: (roles.find((role) => role.key !== EVIDENCE_ROLE && role.mediaKinds.includes("image")) ?? roles[0])?.key ?? null,
+    // A run's card is its first image output, else any output, else what its reviewers looked at.
+    thumb: [...roles.filter((role) => role.key !== EVIDENCE_ROLE && role.mediaKinds.includes("image")), ...roles.filter((role) => role.key !== EVIDENCE_ROLE), ...roles].map((role) => role.key),
     // Every field is a fact of the workflow, so none is reviewed: a gate that opens or a job that
     // settles must not mark an approved model as changed.
     fields: [

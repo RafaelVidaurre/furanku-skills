@@ -27,6 +27,12 @@ export interface Normalized {
   readonly problems: ReadonlyArray<Problem>
 }
 
+/** The roles a type's cards may show, in order: the ones named that the type has, else all its roles. */
+const cardsOf = (thumb: unknown, roles: ReadonlyArray<RoleDef>): ReadonlyArray<string> => {
+  const named = (Array.isArray(thumb) ? thumb : typeof thumb === "string" ? [thumb] : []).filter((key): key is string => typeof key === "string" && roles.some((role) => role.key === key))
+  return named.length > 0 ? [...new Set(named)] : roles.map((role) => role.key)
+}
+
 export interface NormalizeRules {
   /** Registered scope ids; the first is the default. */
   readonly scopes: ReadonlyArray<string>
@@ -108,7 +114,8 @@ const normalizeSchema = (sources: MergedSources, rules: NormalizeRules, problems
       plural: isNonEmpty(type.plural) ? type.plural : isNonEmpty(type.label) ? type.label : key,
       roles,
       fields,
-      thumb: type.thumb ?? roles[0]?.key ?? null,
+      thumb: cardsOf(type.thumb, roles)[0] ?? null,
+      cards: cardsOf(type.thumb, roles),
       help: type.help ?? null,
       audioTranscript: type.audioTranscript ?? null,
       reviewAttributes: type.reviewAttributes !== false,
