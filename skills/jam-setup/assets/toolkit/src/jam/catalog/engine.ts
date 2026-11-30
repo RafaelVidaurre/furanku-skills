@@ -276,6 +276,7 @@ export const contentOf = (inventory: EngineInventory, options: Options, previews
         roles: [
           { key: PREVIEW, label: "Engine preview", mediaKinds: ["image", "model", "audio", "video"], help: "What the engine shows of this asset, made by jam engine previews" },
           { key: "source", label: "Imported from", mediaKinds: ["model", "image", "audio", "video"], many: true, help: "The file the engine imported this asset from" },
+          { key: IMPORTED_WITH, label: "Imported with", mediaKinds: ["model", "image", "audio", "video"], many: true, help: "A file this asset came out of together with the asset that uses it (a texture or material inside an imported model)" },
           { key: ANIMATION, label: "Animation", mediaKinds: ["image"], many: true, help: "An animation the asset holds, played from its frames" }
         ],
         // The engine's own preview, else the file the asset was imported from.
@@ -390,6 +391,9 @@ const md5Index = async (context: PluginContext, roots: ReadonlyArray<string>): P
   return byMd5
 }
 
+/** The role of a file an asset came out of as a part of another asset; never a card. */
+const IMPORTED_WITH = "importedWith"
+
 const linkSources = async (merged: MergedSources, context: PluginContext): Promise<EnrichPatch | void> => {
   const roots = merged.assetRoots.map((root) => root.replace(/\/+$/, ""))
   const shown = (path: string): boolean => roots.length === 0 || roots.some((root) => root === "" || root === "." || path === root || path.startsWith(`${root}/`))
@@ -397,13 +401,38 @@ const linkSources = async (merged: MergedSources, context: PluginContext): Promi
   const sourcesOf = (unit: UnitInput) => (Array.isArray(unit.attrs?.[SOURCE_FILES]) ? unit.attrs[SOURCE_FILES] as ReadonlyArray<{ path?: string; md5?: string }> : [])
   const unresolved = engineUnits.some((unit) => sourcesOf(unit).some((source) => source.path === undefined && source.md5 !== undefined))
   const byMd5 = optionsOf(context.options).matchByMd5 && unresolved ? await md5Index(context, roots) : new Map<string, string>()
+  const pathOf = (source: { path?: string; md5?: string }) => source.path ?? (source.md5 === undefined ? undefined : byMd5.get(source.md5))
+  // One file can be the source of several engine assets (a model whose import made a mesh, its
+  // materials and their textures). It stands for the asset that uses the others; for the parts that
+  // asset uses, it is the file they came with, not a picture of them.
+  const unitsOf = new Map<string, Set<string>>()
+  for (const unit of engineUnits) for (const source of sourcesOf(unit)) {
+    const path = pathOf(source)
+    if (path !== undefined) unitsOf.set(path, (unitsOf.get(path) ?? new Set<string>()).add(unit.id))
+  }
+  const usesOf = new Map(engineUnits.map((unit) => [unit.id, new Set(Array.isArray(unit.attrs?.[USES]) ? unit.attrs[USES] as ReadonlyArray<string> : [])]))
+  const reaches = (from: string, to: string, group: ReadonlySet<string>): boolean => {
+    const seen = new Set<string>([from])
+    const queue = [from]
+    while (queue.length > 0) {
+      for (const next of usesOf.get(queue.shift()!) ?? []) {
+        if (next === to) return true
+        if (group.has(next) && !seen.has(next)) { seen.add(next); queue.push(next) }
+      }
+    }
+    return false
+  }
+  const isPart = (unit: string, path: string): boolean => {
+    const group = unitsOf.get(path) ?? new Set<string>()
+    return group.size > 1 && [...group].some((other) => other !== unit && reaches(other, unit, group))
+  }
   const units: Record<string, Partial<UnitInput>> = {}
   for (const unit of engineUnits) {
     const links: Array<LinkInput> = []
     for (const source of sourcesOf(unit)) {
-      const path = source.path ?? (source.md5 === undefined ? undefined : byMd5.get(source.md5))
+      const path = pathOf(source)
       if (path === undefined || !shown(path) || !ROLE_OF.some(([pattern]) => pattern.test(path))) continue
-      if (!links.some((link) => link.asset === path)) links.push({ role: "source", asset: path })
+      if (!links.some((link) => link.asset === path)) links.push({ role: isPart(unit.id, path) ? IMPORTED_WITH : "source", asset: path })
     }
     if (links.length > 0) units[unit.id] = { links: [...(unit.links ?? []), ...links] }
   }
