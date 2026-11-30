@@ -59,6 +59,9 @@ test("pending tab and filter queries never display another result count or cards
       release()
       await page.getByRole("listitem").filter({ hasText: "Player" }).waitFor()
       assert.equal(await page.locator(".chips [aria-live]").innerText(), "2")
+      // Categories list under their type in the sidebar.
+      await page.locator(".side").getByRole("link", { name: /^Lore/ }).click()
+      await page.locator(".side").getByRole("link", { name: "Props 1", exact: true }).waitFor()
       gate = new Promise<void>((resolve) => { release = resolve })
       const filteredRequest = page.waitForRequest((req) => req.url().endsWith("/unit.search") && req.postDataJSON().input.filters?.cat?.[0] === "Props")
       await page.locator(".side").getByRole("link", { name: "Props 1", exact: true }).click()

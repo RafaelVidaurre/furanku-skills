@@ -13,7 +13,7 @@ export function InboxView() {
   const c = data?.counts;
   const nothing = c && c.waiting + c.notes + c.changed + c.problems === 0;
   return html`<div class="page">
-    <header class="browse-head"><div><span class="eyebrow">Waiting on someone</span><h1>Needs attention</h1></div></header>
+    <header class="browse-head"><h1>Needs attention</h1></header>
     <${ErrorLine} error=${error} onRetry=${reload} />
     ${nothing && html`<p class="attention-empty muted" role="status">Nothing is waiting: no undecided reviews, open notes, changed verdicts or problems.</p>`}
     ${data && html`<div class="attention-list">

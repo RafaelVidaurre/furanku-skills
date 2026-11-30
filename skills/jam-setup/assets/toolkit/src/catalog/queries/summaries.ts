@@ -58,7 +58,8 @@ export const thumbOf = (p: Projection, unit: Unit): AssetRef | null => {
   const ref = assetRefById(p, link.asset)
   // An animated source's card opens on the animation its link names.
   const tag = typeof link.meta?.["tag"] === "string" ? { tag: link.meta["tag"] } : {}
-  return ref ? { ...ref, ...imagePresentation(link), ...tag } : ref
+  const exclude = typeof link.meta?.["excludeLayers"] === "string" ? { excludeLayers: link.meta["excludeLayers"] } : {}
+  return ref ? { ...ref, ...imagePresentation(link), ...tag, ...exclude } : ref
 }
 
 export const openNotes = (p: Projection, kind: string, id: string): number =>

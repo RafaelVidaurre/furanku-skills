@@ -157,7 +157,7 @@ export function ReviewsView({ route }) {
   const { data, error, reload } = useQuery('review.list', { state: st, q, pageSize: 100 });
   const set = (x) => replace(withQuery(route, x));
   return html`<div class="page">
-    <header class="browse-head"><div><span class="eyebrow">Decisions & feedback</span><h1>Reviews</h1></div><button class="btn primary" onClick=${() => setCreating(true)}>New review</button></header>
+    <header class="browse-head"><h1>Reviews</h1><button class="btn primary" onClick=${() => setCreating(true)}>New review</button></header>
     ${creating && html`<${NewReview} onClose=${() => setCreating(false)} />`}
     <div class="list-bar">
       <span class="seg" role="radiogroup" aria-label="Review state">${[['waiting', 'Waiting'], ['changes', 'Changes'], ['rejected', 'Rejected'], ['approved', 'Approved'], ['all', 'All']].map(([v, l]) => html`<button role="radio" aria-checked=${st === v} class=${`seg-b${st === v ? ' on' : ''}`} onClick=${() => set({ state: v === 'waiting' ? null : v })}>${l}<span class="count">${data?.counts[v] ?? ''}</span></button>`)}</span>

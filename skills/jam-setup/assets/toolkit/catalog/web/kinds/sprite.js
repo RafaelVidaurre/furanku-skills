@@ -250,7 +250,14 @@ function useFit(ref, size, reserve = 64) {
 }
 
 // ---------- Controls shared by the player and the comparison ----------
-function Bar({ t, frames, index, onStep, show, setShow, onion, setOnion, whole, setWhole, fps }) {
+/** How fast a sheet plays, as a person reads it: frames per second when every frame lasts as long, else this frame's length. */
+const pace = (resolved, index) => {
+  const lengths = resolved.frames.map((f) => f.duration);
+  if (lengths.every((d) => Math.abs(d - lengths[0]) < 1e-9)) return `${+(1 / lengths[0]).toFixed(2)} fps`;
+  return `${Math.round((resolved.frames[index]?.duration ?? 0) * 1000)} ms`;
+};
+
+function Bar({ t, frames, index, onStep, show, setShow, onion, setOnion, whole, setWhole, rate }) {
   const toggle = (on, label, d, onClick) => html`<button class=${`tool icon${on ? ' on' : ''}`} aria-pressed=${on} aria-label=${label} title=${label} onClick=${onClick}><${Glyph} d=${d} /></button>`;
   return html`<div class="sprite-bar viewer-tools-bottom" onPointerDown=${(e) => e.stopPropagation()}>
     <button class="tool icon" aria-label="Previous frame" title="Previous frame (←)" onClick=${() => onStep(-1)}><${Glyph} d=${P.prev} /></button>
@@ -258,7 +265,7 @@ function Bar({ t, frames, index, onStep, show, setShow, onion, setOnion, whole, 
     <button class="tool icon" aria-label="Next frame" title="Next frame (→)" onClick=${() => onStep(1)}><${Glyph} d=${P.next} /></button>
     <input class="sprite-scrub" type="range" min="0" max=${Math.max(frames - 1, 0)} step="1" value=${index} aria-label="Frame"
       onInput=${(e) => onStep(0, Number(e.target.value))} />
-    <span class="tool-readout">${index + 1} / ${frames}${fps ? ` · ${+fps.toFixed(2)} fps` : ''}</span>
+    <span class="tool-readout">${index + 1} / ${frames}${rate ? ` · ${rate}` : ''}</span>
     <select class="tool" aria-label="Speed" value=${t.speed} onChange=${(e) => t.setSpeed(Number(e.target.value))}>${SPEEDS.map((s) => html`<option value=${s}>${s}×</option>`)}</select>
     ${toggle(t.loop, 'Loop', P.loop, () => t.setLoop(!t.loop))}
     ${setOnion && toggle(onion, 'Onion skin: show the previous frame faintly', P.onion, () => setOnion(!onion))}
@@ -374,7 +381,7 @@ export function SpriteViewer({ src, sheet, label, viewerId, shows, onStatus, ini
       <span class="tool-readout">${Math.round(scale * 100)}%</span>
     </div>
     ${resolved.note && html`<div class="viewer-note">${resolved.note}</div>`}
-    <${Bar} t=${t} frames=${resolved.frames.length} index=${index} onStep=${step} show=${show} setShow=${setShow} onion=${onion} setOnion=${setOnion} whole=${whole} setWhole=${show === 'sheet' ? null : setWhole} fps=${sheet.fps} />`}
+    ${/* One frame is a still: nothing to play. */ resolved.frames.length > 1 && html`<${Bar} t=${t} frames=${resolved.frames.length} index=${index} onStep=${step} show=${show} setShow=${setShow} onion=${onion} setOnion=${setOnion} whole=${whole} setWhole=${show === 'sheet' ? null : setWhole} rate=${pace(resolved, index)} />`}`}
   </div>`;
 }
 

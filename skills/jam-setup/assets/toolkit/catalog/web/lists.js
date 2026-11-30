@@ -18,6 +18,8 @@ export function ListPane({ route, compact }) {
   const section = searchSection(route.section);
   const scope = scopeOf(route.section)?.id;
   const sel = selectedFacets(route);
+  // A list narrowed to one type reads as that type: its plural as the title, categories on its cards.
+  const oneType = sel.type?.length === 1 ? sel.type[0] : null;
   const q = route.query.get('q') ?? '';
   const page = +(route.query.get('page') ?? 1);
   const [mode, setMode] = useState(() => localStorage.getItem(`listMode:${route.section}`) ?? 'grid');
@@ -47,7 +49,7 @@ export function ListPane({ route, compact }) {
   const pick = (id, e) => { e.preventDefault(); e.stopPropagation(); const n = new Set(picked); n.has(id) ? n.delete(id) : n.add(id); setPicked(n); };
   const go = (p) => location.hash = href(withQuery(route, { page: p > 1 ? p : null })).slice(1);
   return html`<div class=${`list-pane${compact ? ' compact' : ''}`} ref=${scroller} onScroll=${rememberScroll} onClickCapture=${rememberScroll}>
-    <header class="browse-head"><div><span class="eyebrow">${session.summary?.project ?? 'Catalog'}</span><h1>${sectionLabel(route.section)}</h1></div><span class="muted">${describe(route.section)}</span></header>
+    <header class="browse-head"><h1 title=${describe(route.section)}>${oneType ? (session.schema?.schema?.types?.[oneType]?.plural ?? sectionLabel(route.section)) : sectionLabel(route.section)}</h1></header>
     <div class="list-bar">
       <input class="search" type="search" placeholder="Filter" aria-label="Filter list" value=${q} onInput=${(e) => setQ({ q: e.target.value })} data-list-search
         onKeyDown=${(e) => { if (e.key === 'Escape' && e.target.value) { e.stopPropagation(); e.preventDefault(); setQ({ q: null }); } }} />
@@ -68,7 +70,7 @@ export function ListPane({ route, compact }) {
     ${picked.size > 0 && html`<${BulkBar} ids=${[...picked]} kind=${kind} onClear=${() => setPicked(new Set())} />`}
     <div class=${rows ? 'rows' : `grid ${route.section}`} role="list" aria-busy=${loading}>
       ${data?.[section].map((e) => {
-        const props = { e, h: linkOf(e.id), selected: e.id === route.id, picked: picked.has(e.id), onPick: route.section !== 'assets' ? (ev) => pick(e.id, ev) : null, rows };
+        const props = { e, oneType: !!oneType, h: linkOf(e.id), selected: e.id === route.id, picked: picked.has(e.id), onPick: route.section !== 'assets' ? (ev) => pick(e.id, ev) : null, rows };
         return kind === 'unit' ? html`<${UnitItem} key=${e.id} ...${props} />` : kind === 'collection' ? html`<${CollectionItem} key=${e.id} ...${props} />` : html`<${AssetItem} key=${e.id} ...${props} />`;
       })}
     </div>
@@ -100,17 +102,19 @@ function Pick({ picked, onPick }) {
 }
 const Match = ({ m }) => (m?.member ? html`<span class="match" title="Matching member">Includes ${m.member.name}</span>` : null);
 
-function UnitItem({ e, h, selected, rows, picked, onPick }) {
+// A card names what it is: its type in a mixed list, its category (or nothing more) in one type's list.
+const unitSub = (e, oneType) => (oneType ? e.category?.split('/').join(' / ') ?? '' : e.typeLabel);
+function UnitItem({ e, oneType, h, selected, rows, picked, onPick }) {
   if (rows) return html`<a class=${`row${selected ? ' sel' : ''}`} href=${h} role="listitem" aria-current=${selected ? 'true' : undefined}>
     <${Pick} picked=${picked} onPick=${onPick} /><${Thumb} asset=${e.thumb} size=${34} label=${e.typeLabel[0]} pixel=${pixelArt(e.type)} />
-    <span class="row-main"><span class="row-name">${e.name}</span><span class="row-sub">${e.category?.split('/').slice(1).join(' / ') || e.typeLabel}</span></span>
+    <span class="row-main"><span class="row-name">${e.name}</span><span class="row-sub">${unitSub(e, oneType)}</span></span>
     <${NoteCount} n=${e.notes} />
   </a>`;
   return html`<a class=${`card${selected ? ' sel' : ''}${picked ? ' picked' : ''}`} href=${h} role="listitem">
     <${Pick} picked=${picked} onPick=${onPick} />
     <span class="card-media">${e.thumb ? html`<${Thumb} asset=${e.thumb} fill pixel=${pixelArt(e.type)} />` : html`<span class="card-placeholder" aria-label="No preview available"><${Icon} name="picture" size=${28} /><span>No preview</span></span>`}</span>
     <span class="card-name">${e.name}</span>
-    <span class="card-sub"><span>${e.category?.split('/').slice(1).join(' / ') || e.typeLabel}</span><span class="push"></span><${NoteCount} n=${e.notes} /></span>
+    <span class="card-sub"><span>${unitSub(e, oneType)}</span><span class="push"></span><${NoteCount} n=${e.notes} /></span>
   </a>`;
 }
 function Mosaic({ c }) {

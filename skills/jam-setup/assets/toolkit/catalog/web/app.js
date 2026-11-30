@@ -204,14 +204,27 @@ function Side({ route }) {
   // In the order the project declares its types (heroes before warriors before summons), not alphabetical.
   const declared = Object.keys(s.schema?.schema?.types ?? {});
   const types = [...(mine?.facets.type?.values ?? [])].sort((a, b) => declared.indexOf(a.value) - declared.indexOf(b.value));
-  const categories = mine?.facets.cat?.values.filter(c => !c.value.includes('/')) ?? [];
+  // A long list of types (an engine's many classes) shows its largest first and keeps the rest one click away.
+  const [allTypes, setAllTypes] = useState(false);
+  useEffect(() => setAllTypes(false), [area]);
+  const TYPES_SHOWN = 10;
+  const keep = new Set([...types].sort((a, b) => b.count - a.count).slice(0, TYPES_SHOWN).map((t) => t.value));
+  const shownTypes = allTypes || types.length <= TYPES_SHOWN + 2 ? types : types.filter((t) => keep.has(t.value) || sel.type?.includes(t.value));
+  const hiddenTypes = types.length - shownTypes.length;
+  // Categories belong to the type being looked at: they list under it, never mixed across types.
+  const activeType = sel.type?.length === 1 ? sel.type[0] : types.length === 1 ? types[0]?.value : null;
+  const typed = useQuery('unit.search', { scope: area, filters: activeType ? { type: [activeType] } : {}, pageSize: 1, ids: false }, !!area && !!activeType).data;
+  const categories = activeType && typed?.scope === area ? typed.facets.cat?.values.filter((c) => !c.value.includes('/')) ?? [] : [];
+  const typeLink = (t, cat) => href({ section: area, query: new URLSearchParams({ 'f.type': enc(t), ...(cat ? { 'f.cat': enc(cat) } : {}) }) });
+  const onlyCat = (c) => sel.cat?.length === 1 && sel.cat[0] === c && Object.keys(sel).every((k) => k === 'cat' || k === 'type');
   const typePlural = (t) => s.schema?.schema?.types?.[t.value]?.plural ?? t.label;
   return html`<nav class="side" aria-label="Catalog">
     ${scope && html`<div class="nav-caption" title=${scope.description}>${scope.label}</div>
     <${NavItem} strong to=${link(area)} active=${route.section === area && none} label=${`All ${scope.label.toLowerCase()}`} n=${mine?.all} />
-    ${types.length > 1 && types.map(t => html`<${NavItem} key=${t.value} to=${link(area, 'type', t.value)} active=${route.section === area && only('type', t.value)} label=${typePlural(t)} n=${t.count} depth=${1} />`)}
-    ${categories.length > 0 && html`<div class="nav-caption nav-subcaption" title="How people filed this section's units: categories set in the catalog or by the project">Categories</div>
-    ${categories.map(c => html`<${NavItem} key=${c.value} to=${link(area, 'cat', c.value)} active=${route.section === area && only('cat', c.value)} label=${c.label} n=${c.count} depth=${1} />`)}`}
+    ${types.length > 1 && shownTypes.map(t => html`<${NavItem} key=${t.value} to=${link(area, 'type', t.value)} active=${route.section === area && only('type', t.value)} label=${typePlural(t)} n=${t.count} depth=${1} />
+      ${t.value === activeType && categories.map((c) => html`<${NavItem} key=${`${t.value}:${c.value}`} to=${typeLink(t.value, c.value)} active=${route.section === area && onlyCat(c.value)} label=${c.label} n=${c.count} depth=${2} />`)}`)}
+    ${hiddenTypes > 0 && html`<button class="nav-i nav-more" style="padding-left:26px" onClick=${() => setAllTypes(true)}>${hiddenTypes} more types</button>`}
+    ${types.length <= 1 && categories.map((c) => html`<${NavItem} key=${c.value} to=${link(area, 'cat', c.value)} active=${route.section === area && only('cat', c.value)} label=${c.label} n=${c.count} depth=${1} />`)}
     <div class="nav-sep"></div>`}
     <${NavItem} to=${link('collections')} active=${route.section === 'collections' && none} label="Collections" n=${cols?.all} />
     <${NavItem} to=${link('assets')} active=${route.section === 'assets' && none} label="Assets" n=${assets?.all} />

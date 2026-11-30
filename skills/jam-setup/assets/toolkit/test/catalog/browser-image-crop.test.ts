@@ -64,9 +64,7 @@ test("cropped stills keep their exact region in cards, the media sidebar, viewer
     await stage()
     const natural = () => page.evaluate(() => window.catalogViewer.state().viewer.natural)
     assert.deepEqual(await natural(), { width: 24, height: 10 })
-    const tile = page.locator('section[aria-label="Assets"] .media-tile canvas.thumb-canvas')
-    await tile.waitFor()
-    assert.deepEqual(await tile.evaluate((el: HTMLCanvasElement) => [...el.getContext("2d")!.getImageData(0, 0, 1, 1).data]), green)
+    assert.equal(await page.locator('section[aria-label="Assets"]').count(), 0, "one file: the viewer shows it, with no grid repeating it")
     assert.deepEqual((await pixels(page, page.locator(".viewer-2d"), [[0.5, 0.5]]))[0], green)
     assert.equal(await page.getByRole("button", { name: "Play", exact: true }).count(), 0)
 

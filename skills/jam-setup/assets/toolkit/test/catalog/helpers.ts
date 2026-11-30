@@ -96,7 +96,10 @@ export const png = (
  * `x`, `y`), each shown for `duration` ms, an invisible layer above that must never be drawn, and
  * `tags` as `{ name, from, to, direction? }` (direction 0 forward, 1 reverse, 2 ping-pong).
  */
-export const aseprite = ({ width = 8, height = 8, frames = [[255, 0, 0, 255]], duration = 100, cel = { x: 2, y: 2, w: 4, h: 4 }, tags = [] }: {
+export const aseprite = ({ width = 8, height = 8, frames = [[255, 0, 0, 255]], duration = 100, durations, cel = { x: 2, y: 2, w: 4, h: 4 }, tags = [], second = { name: "hidden", visible: false } }: {
+  durations?: ReadonlyArray<number>
+  /** The layer above the art: invisible by default; a visible one named "_bg" stands for a backdrop. */
+  second?: { name: string; visible: boolean }
   width?: number
   height?: number
   frames?: ReadonlyArray<ReadonlyArray<number>>
@@ -117,9 +120,9 @@ export const aseprite = ({ width = 8, height = 8, frames = [[255, 0, 0, 255]], d
   }
   const tagChunk = chunk(0x2018, Buffer.concat([word(tags.length), Buffer.alloc(8), ...tags.map((tag) => Buffer.concat([word(tag.from), word(tag.to), Buffer.from([tag.direction ?? 0]), word(0), Buffer.alloc(6), Buffer.from([0, 0, 0, 0]), text(tag.name)]))]))
   const body = frames.map((rgba, index) => {
-    const chunks = [...(index === 0 ? [layer("base", true), layer("hidden", false), tagChunk] : []), celChunk(0, rgba), celChunk(1, [0, 255, 0, 255])]
+    const chunks = [...(index === 0 ? [layer("base", true), layer(second.name, second.visible), tagChunk] : []), celChunk(0, rgba), celChunk(1, [0, 255, 0, 255])]
     const content = Buffer.concat(chunks)
-    return Buffer.concat([dword(content.length + 16), word(0xf1fa), word(chunks.length), word(duration), Buffer.alloc(2), dword(chunks.length), content])
+    return Buffer.concat([dword(content.length + 16), word(0xf1fa), word(chunks.length), word(durations?.[index] ?? duration), Buffer.alloc(2), dword(chunks.length), content])
   })
   const header = Buffer.alloc(128)
   const total = 128 + body.reduce((sum, frame) => sum + frame.length, 0)
