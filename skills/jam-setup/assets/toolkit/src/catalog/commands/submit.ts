@@ -19,6 +19,7 @@ import { submissionView } from "../queries/reviews.ts"
 import { Records } from "../Records.ts"
 import { SUBMISSION_TEXT } from "../records/schemas.ts"
 import { Linked, SubmissionView, Written } from "../results.ts"
+import { submissionAdvice } from "./advice.ts"
 import { type BeforePlan, freezeBefores, planBefore } from "./before.ts"
 import { CaptureInput, captureKind, captureLeaves, freezeCapture, type PlannedCapture, planCaptures } from "./captures.ts"
 import { freezeAsset, freezeDefinition, type FreezeEnv, freezeUnitParts } from "./freeze.ts"
@@ -391,7 +392,10 @@ export const submit = (input: typeof SubmitInput.Type, env: WriteEnv, requestId:
   })
 
 /** The submission as created, with its route. */
-export const SubmitOutput = Linked({ ...Written({ submission: SubmissionView }).fields })
+export const SubmitOutput = Linked({
+  ...Written({ submission: SubmissionView }).fields,
+  advice: Schema.optional(Schema.Array(Schema.String)).annotate({ description: "Ways of showing this work that the review page offers and the submission did not use: a before/after drawn as one picture, a unit's model left out, renders of one model from several angles, animation clips no view plays. Correct the submission with review.update, or submit again with supersedes" })
+})
 
 export const submitAction = write(
   "review.submit",
@@ -403,6 +407,18 @@ export const submitAction = write(
     Effect.gen(function*() {
       const prior = yield* priorRequest(env.projection, "submission", env.requestId, env.requestBinding)
       if (prior) return { submission: submissionView(env.projection, prior), replayed: true }
-      return { submission: submissionView(env.projection, yield* submit(input, env)) }
+      const created = yield* submit(input, env)
+      const root = (yield* ProjectFiles).root
+      const projection = env.projection
+      // A target unit's models, by role label, for noticing one the submission left out.
+      const unitModels = (id: string): ReadonlyArray<string> => {
+        const unit = projection.snapshot.unitsById.get(id)
+        if (!unit) return []
+        const type = typeOf(projection, unit)
+        return unit.links.filter((link) => projection.snapshot.assetsById.get(link.asset)?.kind === "model")
+          .map((link) => type.roles.find((role) => role.key === link.role)?.label ?? link.role)
+      }
+      const advice = yield* Effect.promise(() => submissionAdvice(root, created.items as never, unitModels))
+      return { submission: submissionView(env.projection, created), ...(advice.length > 0 ? { advice: [...advice] } : {}) }
     })
 )

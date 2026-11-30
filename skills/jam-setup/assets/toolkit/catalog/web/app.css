@@ -964,3 +964,6 @@ audio-thumb canvas { width: 100%; height: 100%; object-fit: fill; }
 .note-new-f select { flex: 1 1 140px; min-width: 0; max-width: 100%; }
 .note-new-f .btn { flex: none; }
 .disclosure > .block.bare { border: 0; background: none; padding: 12px 14px 14px; }
+.sprite-pan { display: flex; align-items: center; justify-content: center; will-change: transform; }
+.viewer-sprite { cursor: grab; }
+.viewer-sprite:active { cursor: grabbing; }

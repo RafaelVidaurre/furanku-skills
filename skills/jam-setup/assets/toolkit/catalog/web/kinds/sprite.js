@@ -11,6 +11,7 @@ import { Msg } from '../viewers.js';
 import { sideLabel, SideError } from '../compare.js';
 import { drawnPart, drawPart } from './trim.js';
 import { cropFits, CroppedImage } from './crop.js';
+import { wheelZoom, wheelPan, pinchHandlers } from '../gestures.js';
 
 const SPEEDS = [0.25, 0.5, 1, 2];
 const P = {
@@ -326,7 +327,10 @@ export function SpriteViewer({ src, sheet, label, viewerId, shows, onStatus, ini
   const [show, setShow] = useState('animation');
   const [onion, setOnion] = useState(false);
   const [whole, setWhole] = useState(false);
-  const [zoom, setZoom] = useState(null);
+  const [zoom, setZoomRaw] = useState(null);
+  // Where the picture sits, from the stage's centre; a fit or 1:1 brings it back to the centre.
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const setZoom = (next) => { setZoomRaw(next); if (next === null || next === 1) setPan({ x: 0, y: 0 }); };
   const content = useContent(image.img, resolved);
   const crop = whole ? null : content;
   const status = sourceError || image.error || resolved?.error ? 'error' : resolved ? 'ready' : 'loading';
@@ -336,12 +340,28 @@ export function SpriteViewer({ src, sheet, label, viewerId, shows, onStatus, ini
   const fitSize = show === 'sheet' && image.img ? [image.img.naturalWidth, image.img.naturalHeight] : crop ? [crop[2], crop[3]] : resolved?.box ?? [0, 0];
   const fit = useFit(box, fitSize);
   const scale = zoom ?? fit;
+  const zoomAround = (factor, e) => {
+    const next = Math.min(32, Math.max(0.05, scale * factor));
+    const r = box.current.getBoundingClientRect();
+    const cx = e.clientX - (r.left + r.width / 2); const cy = e.clientY - (r.top + (r.height - 52) / 2);
+    const k = next / scale;
+    setZoomRaw(next);
+    setPan((p) => ({ x: cx - (cx - p.x) * k, y: cy - (cy - p.y) * k }));
+  };
+  // Safari's pinch.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const pinch = pinchHandlers((f, e) => zoomAround(f, e));
+    for (const [name, handler] of Object.entries(pinch)) el.addEventListener(name, handler);
+    return () => { for (const [name, handler] of Object.entries(pinch)) el.removeEventListener(name, handler); };
+  });
   useViewer(viewerId, () => ({
     kind, status, error, shows,
     natural: image.img ? { width: image.img.naturalWidth, height: image.img.naturalHeight } : null,
     sheet: resolved && !resolved.error ? { frames: resolved.frames.length, frameSize: resolved.box, fps: sheet.fps, duration: +resolved.total.toFixed(4), note: resolved.note } : null,
     animation: { frame: index, time: +t.time.toFixed(4), playing: t.playing, speed: t.speed, loop: t.loop, ...(clips ? { clip: clips.current, clips: clips.names } : {}) },
-    sprite: { show, onion, crop: crop && { x: crop[0], y: crop[1], width: crop[2], height: crop[3] } },
+    sprite: { show, onion, crop: crop && { x: crop[0], y: crop[1], width: crop[2], height: crop[3] }, pan: { x: Math.round(pan.x), y: Math.round(pan.y) } },
     zoom: { scale: +scale.toFixed(4), fit: zoom === null },
     controls: ['animation', 'sprite', 'zoom'],
   }), (c) => {
@@ -366,14 +386,28 @@ export function SpriteViewer({ src, sheet, label, viewerId, shows, onStatus, ini
   const step = resolved && !resolved.error ? stepper(t, resolved, index) : () => {};
   return html`<div class="viewer viewer-2d viewer-sprite" ref=${box} tabindex="0" data-viewer-input aria-label=${label ?? 'Animation'}
     onKeyDown=${resolved && !resolved.error ? onKeys(t, step, resolved.frames.length - 1) : undefined}
-    onWheel=${(e) => { e.preventDefault(); setZoom(Math.min(32, Math.max(0.05, scale * Math.exp(-e.deltaY * 0.0015)))); }}
+    onWheel=${(e) => {
+      if (e.target.closest('.sprite-bar, .viewer-tools')) return;
+      e.preventDefault();
+      // Two-finger slide pans; a pinch or Ctrl/⌘ with the wheel zooms around the pointer.
+      if (e.ctrlKey || e.metaKey) zoomAround(wheelZoom(e), e);
+      else { const [dx, dy] = wheelPan(e); setPan((p) => ({ x: p.x - dx, y: p.y - dy })); }
+    }}
+    onPointerDown=${(e) => {
+      if (e.button !== 0 || e.target.closest('.sprite-bar, .viewer-tools, .sprite-map')) return;
+      const el = e.currentTarget; const start = { x: e.clientX, y: e.clientY, pan };
+      el.setPointerCapture(e.pointerId);
+      const move = (m) => setPan({ x: start.pan.x + m.clientX - start.x, y: start.pan.y + m.clientY - start.y });
+      const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    }}
     onDblClick=${(e) => { if (!e.target.closest('.sprite-bar')) setZoom(zoom === null ? 1 : null); }}>
     <${Msg} status=${status} error=${error} onRetry=${image.error ? image.retry : null} />
-    ${status === 'ready' && html`<div class="sprite-stage">
+    ${status === 'ready' && html`<div class="sprite-stage"><div class="sprite-pan" style=${`transform: translate(${pan.x}px, ${pan.y}px)`}>
       ${show === 'sheet'
         ? html`<${SheetMap} img=${image.img} resolved=${resolved} index=${index} scale=${scale} onPick=${(i) => step(0, i)} />`
         : html`<${FrameCanvas} img=${image.img} resolved=${resolved} index=${index} onion=${onion} scale=${scale} crop=${crop} />`}
-    </div>
+    </div></div>
     <div class="viewer-tools">
       ${clips && clips.names.length > 1 && html`<select class="tool" aria-label="Animation" value=${clips.current} onChange=${(e) => clips.pick(e.target.value, { playing: t.playing })}>${clips.names.map((n) => html`<option value=${n}>${n}</option>`)}</select>`}
       <button class="tool" onClick=${() => setZoom(null)} title="Fit">Fit</button>
