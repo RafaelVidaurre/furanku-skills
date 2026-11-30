@@ -7,6 +7,7 @@ import { registerMediaKind } from '../media-kinds.js';
 import { Msg, StageFullscreen } from '../viewers.js';
 import { sideLabel, SideError } from '../compare.js';
 import { SpriteCompare, SpriteThumb, SpriteViewer } from './sprite.js';
+import { wheelZoom, wheelPan, pinchHandlers } from '../gestures.js';
 import { TrimmedImage } from './trim.js';
 import { cropFits, CroppedImage } from './crop.js';
 
@@ -51,9 +52,18 @@ export function ImageViewer({ src, crop, label, view: extView, onView, viewerId,
   const oneToOne = () => { const [cx, cy] = center(); setView({ scale: 1, x: cx - natural.w / 2, y: cy - natural.h / 2 }); };
   useEffect(() => {
     const el = box.current;
-    const wheel = (e) => { e.preventDefault(); const r = el.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); };
+    // A trackpad's two-finger slide pans; a pinch (which arrives as a wheel event with ctrlKey) or
+    // Ctrl/⌘ with a mouse wheel zooms around the pointer.
+    const wheel = (e) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) zoomAt(wheelZoom(e), e.clientX - r.left, e.clientY - r.top);
+      else if (v) { const [dx, dy] = wheelPan(e); setView({ ...v, x: v.x - dx, y: v.y - dy }); }
+    };
+    const pinch = pinchHandlers((factor, e) => { const r = el.getBoundingClientRect(); zoomAt(factor, e.clientX - r.left, e.clientY - r.top); });
     el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
+    for (const [name, handler] of Object.entries(pinch)) el.addEventListener(name, handler);
+    return () => { el.removeEventListener('wheel', wheel); for (const [name, handler] of Object.entries(pinch)) el.removeEventListener(name, handler); };
   });
   const onDown = (e) => {
     if (!v || e.button !== 0 || e.target.closest('.viewer-tools')) return;

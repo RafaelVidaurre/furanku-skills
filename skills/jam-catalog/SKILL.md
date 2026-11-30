@@ -63,6 +63,18 @@ A step of a run is put in front of a person with `jam run request-review` (the `
 
 Look before you submit: capture each part the person will judge and open the images. Something visibly wrong (missing geometry, a blank texture, the wrong file) is fixed or reported, not sent for approval.
 
+**Show each thing in the catalog's own viewer, as the page is built to show it:**
+
+| What the person judges | Show it as | Never |
+| --- | --- | --- |
+| A model | Its GLB: the unit's model part, or a capture `{ "label", "file": "<file>.glb" }`. The person orbits it, zooms, switches to clay or wireframe | Renders of it from several angles; an angle worth pointing out is a view of the GLB with a `camera` (check the framing with `jam catalog capture`) |
+| Old against new | A capture pair `{ "label", "before", "after" }` (`{ "revision", "path" }` for a file only in Git), or a view's `before`. The page shows them side by side, with a divider, a toggle, or linked 3D cameras | One picture with both sides drawn into it |
+| A model's animation | A view of the GLB with `state.animation { "clip" }` for each clip the change touches | A screen recording of the clip |
+| A sprite animation | The sheet image with its link's `sheet`, or the `.aseprite` file; old against new is a view whose `before` is earlier evidence or `{ "path", "sheet" }`, played in step | A strip of frames in one image |
+| What only the engine shows (lighting, the game camera, post-processing) | An engine capture with `"renderer"`, placed after the model | Standing in for the model |
+
+`review.submit` returns `advice` when a submission misses one of these. Submit again with `supersedes` (a view's caption, camera or state can be changed in place with `review.update`) before giving the person the link.
+
 An item separates what is decided from how it is shown:
 
 - **Parts** are what the person gives a verdict on: a unit's content parts (`parts`), or for anything else the entries of `decide` (`[{ "id": "design", "label": "Design" }]`). An item with none of either is decided as one part, `item`.
@@ -72,7 +84,6 @@ Several angles of one thing are views of one part, never several parts.
 
 Alternatives to pick from (concepts, variants) are one item with `"choose": "one"`, one option per `decide` entry (or content part), each shown by its own views. The person picks one, takes it as it is or with changes, or answers that none of them works and says what would. Never submit alternatives as separate items to approve and reject.
 
-Show media in the catalog's own viewer whenever it can be. A model is shown as its GLB, where the person can orbit, zoom, play its clips and switch to clay or wireframe: a unit's model part, or a capture of the file. Old against new is a capture pair of the two GLBs (`{ "revision", "path" }` for the old one when it is only in Git), shown side by side with linked cameras or as an overlay. An angle worth pointing out is a view of that same capture with a `camera` (`{ "position": [x, y, z], "target": [x, y, z] }`; check the framing with `jam catalog capture`), not a rendered still. A sprite animation is its sheet image with the link's `sheet`, and plays in the viewer; old against new is a view whose `before` is earlier evidence or `{ "path", "sheet" }`, played in step with it. Renders and screenshots are views only for what the viewer cannot show (in-engine lighting, the game camera with its post-processing), placed after the model.
 
 Each thing the person reads goes in its own field, written for them:
 
