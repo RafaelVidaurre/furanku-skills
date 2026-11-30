@@ -121,12 +121,13 @@ const structureCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
 
 /** Within one type, cards drawn differently: some animated and some still, of different media kinds, or some blank. */
 const displayCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
-  const byType = new Map<string, { units: number; blank: number; animated: number; kinds: Set<string> }>()
+  const byType = new Map<string, { units: number; blank: number; animated: number; withMedia: number; kinds: Set<string> }>()
   for (const unit of p.snapshot.units) {
     const type = p.snapshot.schema.types[unit.type]
-    const entry = byType.get(unit.type) ?? { units: 0, blank: 0, animated: 0, kinds: new Set<string>() }
+    const entry = byType.get(unit.type) ?? { units: 0, blank: 0, animated: 0, withMedia: 0, kinds: new Set<string>() }
     byType.set(unit.type, entry)
     entry.units++
+    if (unit.links.length > 0) entry.withMedia++
     // The link the card draws, chosen as the card chooses it.
     const link = type ? cardLink(type.cards, unit) : undefined
     if (!link) { entry.blank++; continue }
@@ -139,7 +140,9 @@ const displayCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
     const label = p.snapshot.schema.types[key]?.label ?? key
     const shown = entry.units - entry.blank
     const roles = p.snapshot.schema.types[key]?.roles.length ?? 0
-    if (entry.units > 0 && shown === 0 && roles > 0) problems.push({ subject: `type:${key}`, severity: "info", message: `${label}: none of its ${entry.units} units has a card picture (${p.snapshot.schema.types[key]!.cards.join(", then ")}); make that media or name a role the units have as \`thumb\`` })
+    // Only when the units have media that their card rule misses: a type with no media at all
+    // (scripts, shaders) simply has no pictures.
+    if (entry.units > 0 && shown === 0 && roles > 0 && entry.withMedia > 0) problems.push({ subject: `type:${key}`, severity: "info", message: `${label}: none of its ${entry.units} units has a card picture (${p.snapshot.schema.types[key]!.cards.join(", then ")}); make that media or name a role the units have as \`thumb\`` })
     if (entry.blank > 0 && shown > 0) problems.push({ subject: `type:${key}`, severity: "info", message: `${label}: ${entry.blank} of ${entry.units} units have no picture on their card` })
     if (entry.animated > 0 && entry.animated < shown) problems.push({ subject: `type:${key}`, severity: "info", message: `${label}: ${entry.animated} of ${shown} cards play an animation and the rest show a still; cards of one type show the same kind of picture` })
     if (entry.kinds.size > 1) problems.push({ subject: `type:${key}`, severity: "info", message: `${label}: cards show different kinds of media (${[...entry.kinds].sort().join(", ")})` })

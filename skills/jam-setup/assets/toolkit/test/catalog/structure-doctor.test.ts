@@ -161,6 +161,7 @@ test("a card shows the first of its type's card roles the unit has; doctor names
     assert.deepEqual((await app.run("schema", {})).schema.types.asset.cards, ["preview", "source"])
     const display = (await app.run("doctor", {})).checks.find((c: Any) => c.name === "display").problems.map((p: Any) => p.message)
     assert.ok(display.includes("Icon: none of its 1 units has a card picture (icon); make that media or name a role the units have as `thumb`"), display.join("\n"))
+    assert.equal(display.some((m: string) => m.startsWith("Asset:")), false, "the asset type's cards have pictures")
   } finally {
     cleanup(dir)
   }

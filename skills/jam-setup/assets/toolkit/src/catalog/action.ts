@@ -196,7 +196,7 @@ export const priorRequest = <K extends "note" | "collection" | "submission" | "d
         return yield* fail("conflict", "request id was already used for a different action, input, actor or checkout", { fix: "use a new request id for a new request" })
       }
     }
-    return matches[0] as RecordsByKind[K] | undefined
+    return matches[0] as unknown as RecordsByKind[K] | undefined
   })
 
 /** Uncommitted changes outside .catalog, recorded with a submission. Runs `git status`. */

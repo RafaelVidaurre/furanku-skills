@@ -279,6 +279,27 @@ describe("engine content in the catalog", () => {
     assert.deepEqual(mesh.unit.attrs.sourceFiles, [{ stored: "../../art/crate.glb", path: "art/crate.glb", md5: "abc" }])
   })
 
+  it("a file several assets were imported from stands for the asset that uses the others; its parts list it as imported with", async () => {
+    const glb = (id: string, cls: string, uses: ReadonlyArray<string>) => ({
+      id, size: 1, mtimeMs: 1, main: `${id}.${id.split("/").pop()}`,
+      assets: [{ id: `${id}.${id.split("/").pop()}`, class: cls, tags: { AssetImportData: JSON.stringify([{ RelativeFilename: "../../art/crate.glb" }]) } }],
+      references: uses.map((to) => ({ to, kind: "hard" }))
+    })
+    const files = {
+      "Content/Kit/SM_Box.uasset": glb("/Game/Kit/SM_Box", "/Script/Engine.StaticMesh", ["/Game/Kit/MI_Box"]),
+      "Content/Kit/MI_Box.uasset": glb("/Game/Kit/MI_Box", "/Script/Engine.MaterialInstanceConstant", ["/Game/Kit/T_Box"]),
+      "Content/Kit/T_Box.uasset": glb("/Game/Kit/T_Box", "/Script/Engine.Texture2D", [])
+    }
+    const catalog = openCatalog(project({}, { "engine-files.json": JSON.stringify(files) }))
+    const roles = async (id: string) => (await catalog.run("unit.get", { id })).links.map((link: Any) => [link.role, link.asset.path])
+    assert.deepEqual(await roles("engine:/Game/Kit/SM_Box"), [["source", "art/crate.glb"]])
+    assert.deepEqual(await roles("engine:/Game/Kit/MI_Box"), [["importedWith", "art/crate.glb"]])
+    assert.deepEqual(await roles("engine:/Game/Kit/T_Box"), [["importedWith", "art/crate.glb"]])
+    const cards = (await catalog.run("unit.search", { pageSize: 50 })).units
+    const card = (id: string) => cards.find((unit: Any) => unit.id === id)?.thumb?.path ?? null
+    assert.deepEqual([card("engine:/Game/Kit/SM_Box"), card("engine:/Game/Kit/T_Box")], ["art/crate.glb", null], "a texture's card is never the whole model")
+  })
+
   it("with matchSourcesByMd5, a source the engine recorded elsewhere is found among the catalog's media by its MD5", async () => {
     const bytes = png(6, 3)
     const md5 = createHash("md5").update(bytes).digest("hex")
