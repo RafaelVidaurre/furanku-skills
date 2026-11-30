@@ -115,7 +115,7 @@ function Top({ s, section, onMenu, navShown }) {
     ${problems > 0 && html`<${Popover} label="Problems" trigger=${() => html`<button class="btn xs warn"><${Icon} name="warn" size=${12} />${problems}</button>`}><${Problems} /><//>`}
     <a class=${`btn xs attention-link${waiting ? ' has' : ''}`} href="#/inbox" aria-current=${section === 'inbox' ? 'page' : undefined} title="Reviews waiting, open notes, changed verdicts and problems"><${Icon} name="inbox" size=${13} /><span>Needs attention</span>${waiting > 0 && html`<span class="badge">${waiting}</span>`}</a>
 
-    <${LibrarySearch} key=${library ?? 'content'} library=${library ?? 'content'} />
+    <${LibrarySearch} key=${library ?? 'content'} library=${library ?? 'content'} revision=${s.rev} />
     <span class="me" title=${me}>${(me ?? '?').split(/\s+/).map((x) => x[0]).join('').slice(0, 2)}</span>
   </header>`;
 }
@@ -136,19 +136,21 @@ function OtherDrafts({ keys }) {
     <button class="btn xs ghost" onClick=${() => { localStorage.removeItem(k); force((n) => n + 1); }}>Discard</button></div>`; })}</div>`;
 }
 
-function LibrarySearch({ library }) {
+function LibrarySearch({ library, revision }) {
   const [q, setQ] = useState('');
   const [hi, setHi] = useState(0);
   const [open, setOpen] = useState(false);
-  const [res, setRes] = useState([]);
+  const [results, setResults] = useState(null);
+  const text = q.trim();
+  const key = JSON.stringify([library, text, revision]);
+  const res = results?.key === key ? results.hits : [];
   const label = library === 'assets' ? 'Search assets' : 'Search content';
   const box = useRef();
   useEffect(() => {
-    const t = q.trim();
-    if (!t) { setRes([]); return; }
+    if (!text) return;
     let live = true;
     const h = setTimeout(async () => {
-      const input = { q: t, pageSize: 5, ids: false };
+      const input = { q: text, pageSize: 5, ids: false };
       const [u, extra] = await Promise.all([
         call('unit.search', { ...input, library }).catch(() => ({ units: [] })),
         library === 'assets'
@@ -156,22 +158,23 @@ function LibrarySearch({ library }) {
           : call('collection.search', { ...input, memberLibrary: library }).catch(() => ({ collections: [] })),
       ]);
       if (!live) return;
-      setRes([
+      setHi(0);
+      setResults({ key, hits: [
         ...u.units.map((x) => ({ k: scopeOf(x.scope)?.label ?? 'Unit', label: x.name, sub: x.typeLabel, href: entityHref('unit', x.id), thumb: x.thumb })),
         ...(extra.collections ?? []).map((x) => ({ k: 'Collection', label: x.name, sub: x.match?.member ? `Includes ${x.match.member.name}` : x.category ?? '', href: x.match?.member ? href({ section: 'collections', kind: 'c', id: x.id, member: x.match.member.id }) : entityHref('collection', x.id) })),
         ...(extra.assets ?? []).map((x) => ({ k: 'File', label: x.path.split('/').pop(), sub: x.path.split('/').slice(0, -1).join('/'), href: entityHref('asset', x.id), thumb: x })),
-      ]);
+      ] });
     }, 120);
     return () => { live = false; clearTimeout(h); };
-  }, [q, library]);
+  }, [key]);
   const goTo = (r) => { location.hash = r.href.slice(1); setQ(''); setOpen(false); box.current.querySelector('input').blur(); };
-  useEffect(() => { const off = (e) => !box.current.contains(e.target) && setOpen(false); document.addEventListener('pointerdown', off); return () => document.removeEventListener('pointerdown', off); }, []);
+  useEffect(() => { const off = (e) => !box.current?.contains(e.target) && setOpen(false); document.addEventListener('pointerdown', off); return () => document.removeEventListener('pointerdown', off); }, []);
   return html`<div class="gsearch" ref=${box}>
     <${Icon} name="search" size=${14} />
     <input data-library-search value=${q} placeholder=${label} aria-label=${label} role="combobox" aria-expanded=${open && res.length > 0}
-      onFocus=${() => setOpen(true)} onInput=${(e) => { setQ(e.target.value); setRes([]); setHi(0); setOpen(true); }}
+      onFocus=${() => setOpen(true)} onInput=${(e) => { setQ(e.target.value); setHi(0); setOpen(true); }}
       onKeyDown=${(e) => {
-        if (e.key === 'ArrowDown') { setHi(Math.min(hi + 1, res.length - 1)); e.preventDefault(); }
+        if (e.key === 'ArrowDown' && res.length > 0) { setHi(Math.min(hi + 1, res.length - 1)); e.preventDefault(); }
         if (e.key === 'ArrowUp') { setHi(Math.max(hi - 1, 0)); e.preventDefault(); }
         if (e.key === 'Enter' && res[hi]) goTo(res[hi]);
         if (e.key === 'Escape') { e.preventDefault(); setOpen(false); e.target.blur(); }

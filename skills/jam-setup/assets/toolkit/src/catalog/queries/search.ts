@@ -121,7 +121,12 @@ const searchDoc = (p: Projection, section: Section, entry: Entry): SearchDoc => 
     }
   }
   const asset = entry as Asset
-  return { name: asset.id.split("/").pop() ?? asset.id, id: asset.id, aliases: asset.label ? [asset.label] : [], facts: [...allTags(p, "asset", asset.id), category, asset.kind ?? ""] }
+  return {
+    name: asset.path.split("/").pop() ?? asset.path,
+    id: asset.id,
+    aliases: asset.label ? [asset.path, asset.label] : [asset.path],
+    facts: [...allTags(p, "asset", asset.id), category, asset.kind ?? ""]
+  }
 }
 
 // What a search computes about each entry does not depend on the query: kept with the projection
