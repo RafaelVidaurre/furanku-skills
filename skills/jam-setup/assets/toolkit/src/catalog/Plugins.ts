@@ -14,16 +14,17 @@ import { CatalogConfig, CatalogSetup, CONFIG_FILE, type PluginRef, type Resolved
 import type { Problem } from "./model/types.ts"
 import { RESOLVERS, type Resolver } from "./model/verdicts.ts"
 import { RESERVED_SECTIONS } from "./routes.ts"
-import type { Check, MediaKind, Plugin, PluginAction, PluginContext, Probe, Relation, ScopeInput, Source } from "./plugin.ts"
+import type { Check, MediaKind, Plugin, PluginAction, PluginContext, Probe, Relation, Source } from "./plugin.ts"
+import { LIBRARIES, type Scope } from "./contract/page.ts"
 import { importsOf, pluginUrl } from "./pluginImports.ts"
 import { manifest } from "./plugins/manifest.ts"
 import { mediaCore } from "./plugins/media-core.ts"
 import { message, pluginContext } from "./support.ts"
 
 /** The split used when no plugin registers its own. */
-export const DEFAULT_SCOPES: ReadonlyArray<ScopeInput> = [
-  { id: "main", label: "Content", description: "What the project is made of, by type" },
-  { id: "material", label: "Source material", description: "The files content is made from: engine assets, imports, references" }
+const DEFAULT_SCOPES: ReadonlyArray<Scope> = [
+  { id: "main", label: "Content", description: "What the project is made of, by type", library: "content" },
+  { id: "material", label: "Source material", description: "Engine assets, imports and references", library: "assets" }
 ]
 
 export interface Owned<A> {
@@ -44,7 +45,7 @@ export interface PluginSet {
   readonly probes: ReadonlyArray<Owned<Probe>>
   readonly checks: ReadonlyArray<Owned<Check>>
   readonly actions: ReadonlyArray<Owned<PluginAction>>
-  readonly scopes: ReadonlyArray<ScopeInput>
+  readonly scopes: ReadonlyArray<Scope>
   readonly resolvers: Readonly<Record<string, Resolver>>
   /** Browser module name to its declaration: inspector, panel and preview modules (see browserModules.ts). */
   readonly browserModules: Readonly<Record<string, string>>
@@ -96,13 +97,21 @@ const collect = (config: ResolvedConfig, loaded: ReadonlyArray<{ plugin: Plugin;
   }
   const each = <A>(pick: (plugin: Plugin) => ReadonlyArray<A> | undefined) =>
     loaded.flatMap((entry) => (pick(entry.plugin) ?? []).map((value) => ({ entry, value })))
-  // A scope is a section of the page and a segment of its addresses.
+  // A scope is a browse page and a segment of its addresses.
   const usable = each((p) => p.scopes).filter(({ entry, value }) => {
+    if (value.library !== undefined && !LIBRARIES.includes(value.library)) {
+      problems.push({ subject: CONFIG_FILE, error: `plugin ${entry.plugin.name}: invalid library for scope ${JSON.stringify(value.id)}`, recovery: "set library to content or assets" })
+      return false
+    }
     const refused = RESERVED_SECTIONS.includes(value.id) ? "is a section of the catalog page" : /^[a-z0-9][a-z0-9-]*$/.test(value.id) ? null : "must be lower-case letters, digits and hyphens"
     if (refused !== null) problems.push({ subject: CONFIG_FILE, error: `plugin ${entry.plugin.name}: scope id ${JSON.stringify(value.id)} ${refused}`, recovery: "rename the scope" })
     return refused === null
   })
-  const scopes = firstByName("scope", usable.map(({ entry, value }) => ({ owner: entry.plugin.name, name: value.id, value })))
+  const scopes = firstByName("scope", usable.map(({ entry, value }) => ({
+    owner: entry.plugin.name,
+    name: value.id,
+    value: { ...value, library: value.library ?? DEFAULT_SCOPES.find((scope) => scope.id === value.id)?.library ?? "content" }
+  })))
   const mediaKinds = firstByName("media kind", each((p) => p.mediaKinds).map(({ entry, value }) => ({ owner: entry.plugin.name, name: value.id, value })))
   return {
     config,

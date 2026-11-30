@@ -64,7 +64,7 @@ test("doctor: Git LFS pointers, unreadable media, unlinked files and waiting rev
   await W(app)("review.submit", { title: "Lore pass", items: [{ target: unit("lore/origin") }] })
   const report = await app.run("doctor", {})
   const problems = (name: string): Array<Any> => report.checks.find((check: Any) => check.name === name).problems
-  assert.deepEqual(report.checks.map((check: Any) => check.name), ["catalog-problems", "lfs-pointers", "unreadable-media", "unlinked-files", "structure", "display", "filters", "fields", "waiting-reviews"])
+  assert.deepEqual(report.checks.map((check: Any) => check.name), ["catalog-problems", "lfs-pointers", "unreadable-media", "unlinked-files", "display", "filters", "fields", "waiting-reviews"])
   assert.deepEqual(problems("lfs-pointers").map((p: Any) => [p.subject, p.fixable]), [["art/boots.glb", true]])
   assert.match(problems("lfs-pointers")[0].message, /Git LFS pointer/)
   // The pointer is reported once, as a pointer, not again as unreadable media.

@@ -7,7 +7,7 @@ import { Git } from "../kernel/Git.ts"
 import { ProjectFiles } from "../kernel/ProjectFiles.ts"
 import { lfsPointer } from "./Evidence.ts"
 import { factsOf, type Projection } from "./Projection.ts"
-import { DEFAULT_SCOPES, type Owned } from "./Plugins.ts"
+import type { Owned } from "./Plugins.ts"
 import type { Check, CheckProblem, RunAction } from "./plugin.ts"
 import { problemsOf } from "./queries/inbox.ts"
 import { submissionView } from "./queries/reviews.ts"
@@ -89,35 +89,6 @@ const waitingCheck = (p: Projection): ReadonlyArray<CheckProblem> =>
     severity: "info" as const,
     message: `review ${submission.ref} "${submission.title}" has ${submission.counts.waiting} of ${submission.counts.items} items waiting for a verdict`
   }))
-
-/** The top bar holds a few broad sections; a section's types and categories are its sidebar. */
-const MAX_SCOPES = 3
-/** A label folded so singular and plural compare equal: "Enemies" and "Enemy", "Power-ups" and "Power-up". */
-const stem = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+/g, "").replace(/ies$/, "y").replace(/(ch|sh|x|ss)es$/, "$1").replace(/([^s])s$/, "$1")
-
-/** Sections used as a list of types: too many of them, or one named after the only type it holds. */
-const structureCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
-  const scopes = p.plugins.scopes
-  const typesIn = new Map<string, Set<string>>()
-  for (const unit of p.snapshot.units) typesIn.set(unit.scope, (typesIn.get(unit.scope) ?? new Set()).add(unit.type))
-  const fix = { label: "keep the default sections (Content, Source material) and give each kind of content a type; see tools/jam/docs/catalog-integration.md, \"The page's layout\"" }
-  const problems: Array<CheckProblem> = []
-  if (scopes.length > MAX_SCOPES) {
-    problems.push({ subject: "scopes", message: `${scopes.length} sections fill the top bar (${scopes.map((scope) => scope.label).join(", ")}); a section is a broad split of the whole catalog, at most ${MAX_SCOPES}, and the sidebar lists each section's types`, fix })
-  }
-  if (scopes.length > 1) {
-    for (const scope of scopes) {
-      // The default sections are the recommended split, whatever they happen to hold.
-      if (DEFAULT_SCOPES.some((known) => known.id === scope.id)) continue
-      const types = [...(typesIn.get(scope.id) ?? [])]
-      const only = types.length === 1 ? p.snapshot.schema.types[types[0]!] : undefined
-      if (only && [only.label, only.plural, types[0]!].some((name) => name !== "" && (stem(name) === stem(scope.label) || stem(name) === stem(scope.id)))) {
-        problems.push({ subject: `scope:${scope.id}`, message: `section "${scope.label}" holds only the type "${only.label}"; the sidebar already lists each type, so this section duplicates it`, fix })
-      }
-    }
-  }
-  return problems
-}
 
 /** Within one type, cards drawn differently: some animated and some still, of different media kinds, or some blank. */
 const displayCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
@@ -205,7 +176,6 @@ const runChecks = (env: ReadEnv): Effect.Effect<Array<CheckRun>, never, ActionSe
       { name: "lfs-pointers", label: "Git LFS files left as pointers", plugin: "catalog", problems: lfs },
       { name: "unreadable-media", label: "Media that cannot be shown", plugin: "catalog", problems: unreadableCheck(p, new Set(lfs.flatMap((problem) => (problem.subject === undefined ? [] : [problem.subject])))) },
       { name: "unlinked-files", label: "Media no unit links", plugin: "catalog", problems: yield* unlinkedCheck(p) },
-      { name: "structure", label: "Top bar and sidebar", plugin: "catalog", problems: structureCheck(p) },
       { name: "display", label: "Cards of one type drawn alike", plugin: "catalog", problems: displayCheck(p) },
       { name: "filters", label: "Filters that narrow nothing", plugin: "catalog", problems: filterCheck(p) },
       { name: "fields", label: "Technical values among gameplay fields", plugin: "catalog", problems: storageFieldCheck(p) },

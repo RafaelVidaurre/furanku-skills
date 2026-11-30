@@ -2,6 +2,7 @@
 // every other filter, and bounded pages.
 import { fail } from "../../kernel/errors.ts"
 import * as Effect from "effect/Effect"
+import type { Library } from "../contract/page.ts"
 import type { Asset, Collection, Unit } from "../model/types.ts"
 import { type PreparedDoc, prepareDoc, prepareQuery, type Rank, rankPrepared, type SearchDoc } from "../model/search.ts"
 import { type ReviewState, STATE_LABEL } from "../model/verdicts.ts"
@@ -120,7 +121,12 @@ const searchDoc = (p: Projection, section: Section, entry: Entry): SearchDoc => 
     }
   }
   const asset = entry as Asset
-  return { name: asset.id.split("/").pop() ?? asset.id, id: asset.id, aliases: asset.label ? [asset.label] : [], facts: [...allTags(p, "asset", asset.id), category, asset.kind ?? ""] }
+  return {
+    name: asset.path.split("/").pop() ?? asset.path,
+    id: asset.id,
+    aliases: asset.label ? [asset.path, asset.label] : [asset.path],
+    facts: [...allTags(p, "asset", asset.id), category, asset.kind ?? ""]
+  }
 }
 
 // What a search computes about each entry does not depend on the query: kept with the projection
@@ -157,7 +163,10 @@ export interface SearchInput {
   readonly ids?: boolean | null | undefined
 }
 
-const searchIn = (p: Projection, section: Section, input: SearchInput) =>
+type UnitSearchInput = SearchInput & { readonly library?: Library | null | undefined }
+type CollectionSearchInput = SearchInput & { readonly memberLibrary?: Library | null | undefined }
+
+const searchIn = (p: Projection, section: Section, input: UnitSearchInput & CollectionSearchInput) =>
   Effect.gen(function*() {
     const scope = input.scope ?? null
     const q = input.q ?? ""
@@ -166,10 +175,16 @@ const searchIn = (p: Projection, section: Section, input: SearchInput) =>
       return yield* fail("invalid", `scope must be one of ${p.plugins.scopes.map((known) => known.id).join(", ")}`)
     }
     const { assets, units, unitsById } = p.snapshot
+    const library = input.library ?? input.memberLibrary
+    const libraryScopes = library == null ? null : new Set(p.plugins.scopes.filter((known) => known.library === library).map((known) => known.id))
     const inScope = (entry: Entry): boolean =>
       scope === null || (section === "units" ? (entry as Unit).scope === scope : section === "collections" ? (entry as Collection).members.some((member) => unitsById.get(member.unit)?.scope === scope) : true)
     const entries = (section === "units" ? units : section === "collections" ? p.collections : assets) as ReadonlyArray<Entry>
-    const all = entries.filter(inScope)
+    const all = entries.filter((entry) => inScope(entry) && (section !== "units" || !libraryScopes || libraryScopes.has((entry as Unit).scope)))
+    const includeMember = input.memberLibrary == null || !libraryScopes ? undefined : (id: string) => {
+      const unit = unitsById.get(id)
+      return unit !== undefined && libraryScopes.has(unit.scope)
+    }
     const memo = prepare(p, section, entries)
     const facets = memo.facets
     for (const key of Object.keys(filters)) if (!facets[key]) return yield* fail("invalid", `unknown filter ${key}`)
@@ -179,7 +194,7 @@ const searchIn = (p: Projection, section: Section, input: SearchInput) =>
     for (const entry of all) {
       let doc = memo.docs.get(entry)
       if (!doc) memo.docs.set(entry, doc = prepareDoc(searchDoc(p, section, entry)))
-      const rank = rankPrepared(query, doc)
+      const rank = rankPrepared(query, doc, includeMember)
       if (rank) ranked.set(entry, rank)
     }
     const cache = memo.values
@@ -244,11 +259,11 @@ const searchIn = (p: Projection, section: Section, input: SearchInput) =>
   })
 
 /** `unit.search`: units, optionally of one scope. */
-export const unitSearch = (p: Projection, input: SearchInput) =>
+export const unitSearch = (p: Projection, input: UnitSearchInput) =>
   Effect.map(searchIn(p, "units", input), ({ hits, ...found }) => ({ units: hits.map(({ entry, match }) => ({ ...unitSummary(p, entry as Unit), match })), ...found }))
 
 /** `collection.search`: collections, optionally those with a member in one scope. */
-export const collectionSearch = (p: Projection, input: SearchInput) =>
+export const collectionSearch = (p: Projection, input: CollectionSearchInput) =>
   Effect.map(searchIn(p, "collections", input), ({ hits, ...found }) => ({ collections: hits.map(({ entry, match }) => ({ ...collectionSummary(p, entry as Collection), match })), ...found }))
 
 /** `asset.search`: assets; scopes split units, so an asset search has none. */

@@ -25,7 +25,7 @@ export function ListPane({ route, compact }) {
   const [mode, setMode] = useState(() => localStorage.getItem(`listMode:${route.section}`) ?? 'grid');
   const [picked, setPicked] = useState(new Set());
   const scroller = useRef();
-  const query = useQuery(SEARCH[section], { ...(scope ? { scope } : {}), q, filters: sel, page, pageSize: compact ? 100 : 60 });
+  const query = useQuery(SEARCH[section], { ...(scope ? { scope } : {}), ...(section === 'collections' ? { memberLibrary: 'content' } : {}), q, filters: sel, page, pageSize: compact ? 100 : 60 });
   const { error, loading, reload } = query;
   // Query identity includes the library, filters, search and page.
   const data = query.data?.[section] && (!scope || query.data.scope === scope) ? query.data : null;

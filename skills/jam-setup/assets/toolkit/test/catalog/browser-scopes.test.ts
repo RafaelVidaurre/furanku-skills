@@ -1,6 +1,4 @@
-// The top-level split of the page comes from the project: the scopes its plugins register, with
-// their labels, descriptions and order. One scope means no split at all. The page carries no
-// names of its own for them, and no wording about any particular kind of project.
+// Scopes keep their project-defined labels, order and links within the two catalog libraries.
 import assert from "node:assert/strict"
 import { mkdirSync, readdirSync, readFileSync } from "node:fs"
 import { test } from "node:test"
@@ -27,7 +25,7 @@ const types = (scopes: Readonly<Record<string, string | undefined>>) => ({
   cue: { label: "Cue", ...(scopes["cue"] ? { scope: scopes["cue"] } : {}), fields: [{ key: "tempo", label: "Tempo", kind: "number" }], roles: [] }
 })
 
-test("one scope: no split, its label names the library, and every unit address is under it", async (t) => {
+test("one custom content scope supplies its own label and unit addresses", async (t) => {
   const found = await browserOrSkip()
   if ("skip" in found) return t.skip(found.skip)
   const { browser } = found
@@ -47,10 +45,13 @@ test("one scope: no split, its label names the library, and every unit address i
     assert.equal(await page.locator(".browse-head h1").innerText(), "Story")
     assert.equal(await page.locator(".browse-head h1").getAttribute("title"), "Everything that is on the page of the script", "the description is a tooltip, not a line of text")
     assert.equal(await page.getByRole("listitem").count(), 4, "every unit is in the one scope")
-    assert.equal(await page.locator(".primary-nav").count(), 0, "with one scope there is nothing to switch between")
+    assert.deepEqual(await page.locator(".primary-nav a").allInnerTexts(), ["Content", "Assets"])
     assert.equal(await page.locator(".nav-caption").first().innerText(), "STORY")
     await page.locator(".side").getByRole("link", { name: "All story 4", exact: true }).waitFor()
-    assert.deepEqual(await page.locator(".side .nav-i").allInnerTexts().then((texts) => texts.map((text) => text.replace(/\s+/g, " "))), ["All story 4", "Scenes 2", "Prop 1", "Cue 1", "Collections 0", "Assets 1", "Notes 0", "Reviews", "Categories & tags"])
+    assert.deepEqual(await page.locator(".side .nav-i").allInnerTexts().then((texts) => texts.map((text) => text.replace(/\s+/g, " "))), ["All story 4", "Scenes 2", "Prop 1", "Cue 1", "Collections 0", "Notes 0", "Reviews", "Categories & tags"])
+    await page.locator(".primary-nav").getByRole("link", { name: "Assets", exact: true }).click()
+    await page.getByRole("listitem").filter({ hasText: "opening.png" }).waitFor()
+    await page.locator(".primary-nav").getByRole("link", { name: "Content", exact: true }).click()
     await page.screenshot({ path: `${OUT}/one-scope.png` })
     // A unit opens under the scope; an address under any other name is corrected or refused.
     await page.getByRole("listitem").filter({ hasText: "Opening" }).click()
@@ -64,7 +65,7 @@ test("one scope: no split, its label names the library, and every unit address i
     await page.getByRole("listitem").filter({ hasText: "Chase" }).waitFor()
     assert.match(page.url(), /#\/story$/)
     // Search and the review composer name the scope by its label.
-    await page.getByRole("combobox", { name: "Search catalog" }).fill("Lantern")
+    await page.getByRole("combobox", { name: "Search content" }).fill("Lantern")
     const result = page.locator(".gres").filter({ hasText: "Lantern" })
     await result.waitFor()
     assert.match(await result.innerText(), /Story$/)
@@ -88,7 +89,7 @@ test("one scope: no split, its label names the library, and every unit address i
   }
 })
 
-test("no plugin registers scopes: Content and Source material split the units, and assets and organization are sections of their own", async (t) => {
+test("default asset scopes and files keep their routes and use the Assets library", async (t) => {
   const found = await browserOrSkip()
   if ("skip" in found) return t.skip(found.skip)
   const { browser } = found
@@ -102,7 +103,7 @@ test("no plugin registers scopes: Content and Source material split the units, a
     page.on("pageerror", (error) => errors.push(String(error)))
     await page.goto(s.url)
     await page.getByRole("listitem").filter({ hasText: "Opening" }).waitFor()
-    assert.deepEqual(await page.locator(".primary-nav a").evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute("href")])), [["Content", "#/main"], ["Source material", "#/material"]])
+    assert.deepEqual(await page.locator(".primary-nav a").evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute("href")])), [["Content", "#/main"], ["Assets", "#/material"]])
     assert.match(page.url(), /#\/main$|\/$/)
     // A section lists its units by type (named in the plural when the type gives one), then the categories people filed them in.
     assert.deepEqual(await page.locator(".side .nav-i, .side .nav-caption").evaluateAll((items) => items.slice(0, 4).map((item) => (item as HTMLElement).innerText.replace(/\s+/g, " ").trim())), ["CONTENT", "All content 3", "Scenes 2", "Cue 1"])
@@ -111,12 +112,11 @@ test("no plugin registers scopes: Content and Source material split the units, a
     await page.locator(".side").getByRole("link", { name: "Act one 1", exact: true }).waitFor()
     await page.locator(".side").getByRole("link", { name: "Scenes 2", exact: true }).click()
     assert.match(page.url(), /f\.type=scene/)
-    await page.locator(".primary-nav").getByRole("link", { name: "Source material", exact: true }).click()
+    await page.locator(".primary-nav").getByRole("link", { name: "Assets", exact: true }).click()
     await page.getByRole("listitem").filter({ hasText: "Lantern" }).click()
     await page.locator("h1").filter({ hasText: "Lantern" }).waitFor()
     assert.match(page.url(), /#\/material\/u\/prop%2Flantern$/)
-    // Assets are a section of their own, labelled Assets, at #/assets.
-    await page.locator(".side").getByRole("link", { name: "Assets 1", exact: true }).click()
+    await page.locator(".side").getByRole("link", { name: "Files 1", exact: true }).click()
     assert.match(page.url(), /#\/assets$/)
     assert.equal(await page.locator(".browse-head h1").innerText(), "Assets")
     await page.getByRole("listitem").filter({ hasText: "opening.png" }).click()
@@ -150,7 +150,7 @@ test("no plugin registers scopes: Content and Source material split the units, a
   }
 })
 
-test("several scopes: the split, its order, labels and descriptions are the project's", async (t) => {
+test("custom scopes can belong to either library without changing unit addresses", async (t) => {
   const found = await browserOrSkip()
   if ("skip" in found) return t.skip(found.skip)
   const { browser } = found
@@ -160,7 +160,7 @@ test("several scopes: the split, its order, labels and descriptions are the proj
     name: "departments",
     scopes: [
       { id: "script", label: "Script", description: "Scenes as written" },
-      { id: "workshop", label: "Workshop", description: "Things that are built" },
+      { id: "workshop", label: "Workshop", description: "Things that are built", library: "assets" },
       { id: "score", label: "Score", description: "Music and sound" }
     ]
   })
@@ -173,16 +173,15 @@ test("several scopes: the split, its order, labels and descriptions are the proj
     page.on("pageerror", (error) => errors.push(String(error)))
     await page.goto(s.url)
     await page.getByRole("listitem").filter({ hasText: "Opening" }).waitFor()
-    const nav = page.locator(".primary-nav a")
-    assert.deepEqual(await nav.allInnerTexts(), ["Script", "Workshop", "Score"])
-    assert.deepEqual(await nav.evaluateAll((links) => links.map((link) => [link.getAttribute("href"), link.getAttribute("title"), link.getAttribute("aria-current")])), [
-      ["#/script", "Scenes as written", "page"],
-      ["#/workshop", "Things that are built", null],
-      ["#/score", "Music and sound", null]
-    ])
+    assert.equal(await page.getByRole("link", { name: "Score", exact: true }).getAttribute("href"), "#/score")
+    await page.getByRole("combobox", { name: "Search content" }).fill("Main theme")
+    await page.getByRole("option").filter({ hasText: "Main theme" }).waitFor()
+    assert.deepEqual((await s.app.run("unit.search", { library: "content" })).ids.slice().sort(), ["music/theme", "scene/chase", "scene/opening"])
     assert.equal(await page.getByRole("listitem").count(), 2, "types without a scope belong to the first one")
     await page.screenshot({ path: `${OUT}/three-scopes.png` })
-    await page.locator(".primary-nav").getByRole("link", { name: "Workshop", exact: true }).click()
+    await page.locator(".primary-nav").getByRole("link", { name: "Assets", exact: true }).click()
+    assert.equal(await page.getByRole("combobox", { name: "Search assets" }).inputValue(), "")
+    assert.equal(await page.getByRole("option").count(), 0)
     await page.getByRole("listitem").filter({ hasText: "Lantern" }).waitFor()
     assert.equal(await page.getByRole("listitem").count(), 1)
     assert.equal(await page.locator(".browse-head h1").innerText(), "Workshop")
@@ -194,7 +193,7 @@ test("several scopes: the split, its order, labels and descriptions are the proj
     await page.goto(`${s.url}#/script/u/music%2Ftheme`)
     await page.locator("h1").filter({ hasText: "Main theme" }).waitFor()
     await page.waitForFunction(() => location.hash.startsWith("#/score/u/"))
-    assert.equal(await page.locator(".primary-nav a[aria-current=page]").innerText(), "Score")
+    assert.equal(await page.locator(".primary-nav a[aria-current=page]").innerText(), "Content")
     // A submission's items say which scope each belongs to.
     await page.goto(`${s.url}#/reviews/s/${submitted.submission.id}`)
     await page.locator(".rows .row").first().waitFor()

@@ -80,9 +80,8 @@ export async function boot() {
   document.addEventListener('visibilitychange', poll);
 }
 
-// ---------- Scopes: the top-level split of units, as the project's schema declares it ----------
-// A scope without units is not shown (two empty default sections ahead of a plugin's own would
-// open the catalog on an empty page); when no scope has units, the first one is.
+// ---------- Libraries and their project-defined unit scopes ----------
+// Keep empty scopes out of navigation, while keeping their addresses valid.
 const allScopes = () => session.schema?.scopes ?? [];
 export const scopes = () => {
   const used = new Set(Object.values(session.schema?.unitScopes ?? {}));
@@ -91,6 +90,8 @@ export const scopes = () => {
 };
 export const scopeOf = (section) => allScopes().find((s) => s.id === section) ?? null;
 export const defaultScope = () => scopes()[0]?.id ?? 'main';
+export const libraryOf = (section) => section === 'assets' ? 'assets' : section === 'collections' ? 'content' : scopeOf(section)?.library;
+export const scopesIn = (library) => scopes().filter((scope) => scope.library === library);
 /** The sections that list things: every scope, plus collections and assets. */
 export const isListSection = (section) => !!scopeOf(section) || section === 'collections' || section === 'assets';
 export const sectionLabel = (section) => scopeOf(section)?.label ?? { collections: 'Collections', assets: 'Assets', reviews: 'Reviews', notes: 'Notes', inbox: 'Needs attention' }[section] ?? section;

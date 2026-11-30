@@ -179,25 +179,27 @@ export default { name: "order",
   cleanup(dir)
 })
 
-test("a scope is a page section: an id that is one already, or is not a plain slug, is refused and reported", async () => {
+test("scopes reject invalid routes and library values while keeping valid declarations", async () => {
   const dir = project({ version: 3, plugins: ["sections"] })
   const sections = definePlugin({
     name: "sections",
     scopes: [
       { id: "organization", label: "Organization", description: "Clashes with the organization page" },
       { id: "Story Beats", label: "Story beats", description: "Not a slug" },
+      { id: "build", label: "Build", description: "A JavaScript declaration with a typo", library: "asset" as Any },
       { id: "story", label: "Story", description: "Scenes, in order" }
     ],
     sources: [{ name: "scenes", inputs: () => [], load: () => scenes(["opening"]) }]
   })
   const app = await open(dir, { plugins: { sections } })
   const schema = await app.run("schema", {})
-  assert.deepEqual(schema.scopes, [{ id: "story", label: "Story", description: "Scenes, in order" }])
+  assert.deepEqual(schema.scopes, [{ id: "story", label: "Story", description: "Scenes, in order", library: "content" }])
   assert.deepEqual(schema.unitScopes, { opening: "story" })
   const errors: Array<string> = (await app.run("problems", {})).problems.map((p: Any) => p.error)
-  assert.equal(errors.length, 2)
+  assert.equal(errors.length, 3)
   assert.match(errors[0]!, /scope id "organization" is a section of the catalog page/)
   assert.match(errors[1]!, /scope id "Story Beats" must be lower-case letters, digits and hyphens/)
+  assert.match(errors[2]!, /invalid library for scope "build"/)
   // The unit's page is under its scope.
   assert.equal((await app.run("unit.get", { id: "opening" })).route, "#/story/u/opening")
   cleanup(dir)

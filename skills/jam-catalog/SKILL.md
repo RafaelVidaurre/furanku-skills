@@ -111,7 +111,9 @@ Done when `review.get` shows the submission or decision, and the person has its 
 
 ## Extending the catalog
 
-When the person wants the catalog to show the project's own content (the game engine's assets, archetypes such as weapons or creatures, data from the server, animations cut from sprite sheets), or its layout is wrong (a section per kind of content, units of the wrong kind in a type, cards drawn differently within a type), follow `tools/jam/docs/catalog-integration.md`; its "The page's layout" says what goes in the top bar, the sidebar and each card. `jam catalog doctor` reports layout faults under `structure` and `display`.
+Use **Content** for authored units and collections, and **Assets** for files and asset units. The header search follows the active library. For the same split from the CLI pass `library: "content"` or `library: "assets"` to `unit.search`, and use `asset.search` for files.
+
+When the person wants the catalog to show the project's own content or assets, or types and cards are laid out incorrectly, follow "The page's layout" in `tools/jam/docs/catalog-integration.md`. `jam catalog doctor` reports inconsistent cards under `display`.
 
 A project adds its own sources, relations, media kinds, checks, actions, scopes, inspectors and panels (its own browser modules on a unit's page) with a plugin: a module listed under `plugins` in `catalog.config.json`, kept under `jam/catalog/`, that imports `tools/jam/catalog-plugin.ts`. The contract, with a complete small plugin, is `tools/jam/src/catalog/README.md` (section "Plugins"); `tools/jam/examples/plugins/storybook.ts` uses every extension point. `jam catalog example <new folder>` creates a sample project to try things in.
 
