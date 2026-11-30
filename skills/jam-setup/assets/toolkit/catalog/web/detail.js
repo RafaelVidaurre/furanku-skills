@@ -73,7 +73,7 @@ export function UnitDetail({ route, ctx }) {
             <span>${c.name}</span><span class="muted small">${c.category ?? ''}</span><span class="push"></span></a>`)}</div>
         </section>
         ${(d.panels ?? []).map((p) => html`<${PanelHost} key=${`${d.unit.id}:${p.key}`} unit=${d.unit} panel=${p} />`)}
-        <details class="disclosure"><summary>Notes${d.notes.length ? ` (${d.notes.length})` : ''}</summary><${NotesBlock} target=${target} notes=${d.notes} parts=${d.review.parts} /></details>
+        <details class="disclosure"><summary>Notes${d.notes.length ? ` (${d.notes.length})` : ''}</summary><${NotesBlock} heading=${false} target=${target} notes=${d.notes} parts=${d.review.parts} /></details>
       </div>
     </div>
   </div>`;
@@ -293,7 +293,7 @@ export function CollectionDetail({ route }) {
         </section>
       </div>
       <div class="d-side">
-        <details class="disclosure"><summary>Notes${d.notes.length ? ` (${d.notes.length})` : ''}</summary><${NotesBlock} target=${target} notes=${d.notes} parts=${d.review.parts} /></details>
+        <details class="disclosure"><summary>Notes${d.notes.length ? ` (${d.notes.length})` : ''}</summary><${NotesBlock} heading=${false} target=${target} notes=${d.notes} parts=${d.review.parts} /></details>
       </div>
     </div>
   </div>`;
@@ -354,7 +354,7 @@ export function AssetDetail({ route }) {
           <header class="block-h"><h3>Used by</h3><span class="badge">${new Set(d.usage.map((x) => x.unit)).size}</span></header>
           <div class="usage">${d.usage.map((x) => html`<a class="mship" href=${entityHref('unit', x.unit, { part: x.part })}><${Thumb} asset=${x.thumb} size=${28} /><span>${x.name}</span><span class="chip">${x.roleLabel}</span><span class="push"></span><span class="muted small">${x.typeLabel}</span></a>`)}</div>
         </section>
-        <details class="disclosure"><summary>Notes${d.notes.length ? ` (${d.notes.length})` : ''}</summary><${NotesBlock} target=${target} notes=${d.notes} /></details>
+        <details class="disclosure"><summary>Notes${d.notes.length ? ` (${d.notes.length})` : ''}</summary><${NotesBlock} heading=${false} target=${target} notes=${d.notes} /></details>
       </div>
     </div>
   </div>`;

@@ -958,3 +958,9 @@ audio-thumb canvas { width: 100%; height: 100%; object-fit: fill; }
 .nav-more { background: none; border: 0; width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--faint); }
 .nav-more:hover { color: var(--text); }
 .thumb-failed { display: grid; place-items: center; width: 100%; height: 100%; color: var(--bad); }
+/* The note composer fits a narrow column: the part picker takes its own row when it must, and
+   the buttons stay inside the panel. */
+.note-new-f { flex-wrap: wrap; }
+.note-new-f select { flex: 1 1 140px; min-width: 0; max-width: 100%; }
+.note-new-f .btn { flex: none; }
+.disclosure > .block.bare { border: 0; background: none; padding: 12px 14px 14px; }
