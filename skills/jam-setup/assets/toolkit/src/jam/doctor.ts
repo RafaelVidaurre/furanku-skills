@@ -71,8 +71,13 @@ export const diagnose: Effect.Effect<ReadonlyArray<DoctorLine>, never, Toolkit |
   add(yield* section("packages", Effect.gen(function*() {
     const manifest = yield* toolkit.readJson("package.json")
     const wanted = Object.entries(isRecord(manifest) && isRecord(manifest["dependencies"]) ? manifest["dependencies"] : {})
+    const lock = yield* toolkit.readJson("package-lock.json").pipe(Effect.catch(() => Effect.succeed(null)))
+    const packages = isRecord(lock) && isRecord(lock.packages) ? lock.packages : {}
     const absent: Array<string> = []
-    for (const [name, version] of wanted) {
+    for (const [name, requested] of wanted) {
+      // A pinned archive URL is a package spec. The lockfile records its actual version.
+      const entry = packages[`node_modules/${name}`]
+      const version = isRecord(entry) ? entry.version : requested
       const installed = yield* toolkit.readJson(`node_modules/${name}/package.json`).pipe(Effect.catch(() => Effect.succeed(null)))
       if (!isRecord(installed) || installed["version"] !== version) absent.push(`${name}@${String(version)}`)
     }
