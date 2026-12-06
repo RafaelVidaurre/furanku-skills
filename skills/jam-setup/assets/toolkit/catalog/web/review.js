@@ -172,6 +172,33 @@ export function ReviewsView({ route }) {
 }
 
 // ---------- Submission: items, evidence views, part verdicts, observations ----------
+function WorkflowProgress({ submission, revision }) {
+  const [flows, setFlows] = useState([]);
+  useEffect(() => {
+    const control = new AbortController();
+    let timer;
+    async function refresh() {
+      let retry = true;
+      try {
+        const response = await fetch('/api/workflow-progress/' + encodeURIComponent(submission), { signal: control.signal, cache: 'no-store' });
+        if (!response.ok) return;
+        const { workflows } = await response.json();
+        if (control.signal.aborted) return;
+        setFlows(workflows);
+        retry = workflows.some(flow => flow.state !== 'advanced' && flow.state !== 'stopped');
+      } catch {
+        // A restart while a verdict is being delivered is recoverable.
+      } finally {
+        if (retry && !control.signal.aborted) timer = setTimeout(refresh, 3000);
+      }
+    }
+    setFlows([]);
+    refresh();
+    return () => { control.abort(); clearTimeout(timer); };
+  }, [submission, revision]);
+  return flows.length > 0 && html`<div class="workflow-progress" role="status">${flows.map(flow => html`<div>${flow.message} ${flow.url && html`<a href=${flow.url}>Open workflow</a>`}</div>`)}</div>`;
+}
+
 export function SubmissionView({ route }) {
   const subId = route.id;
   const { data: sub, error, reload } = useQuery('review.get', { submission: subId });
@@ -214,6 +241,7 @@ export function SubmissionView({ route }) {
         <div class="row-sub"><${CopyId} id=${sub.id} label=${sub.ref} /> · <${Person} by=${sub.by} /> · ${ago(sub.at)}</div>
         <div class="row-sub">${sub.checkout.branch ?? 'detached'} @ <span class="mono">${shortHash(sub.checkout.head)}</span>${sub.checkout.dirty ? ` · ${sub.checkout.dirty} uncommitted` : ''}</div>
         <div class="sub-counts">${sub.counts.waiting ? html`<span class="cnt wait">${sub.counts.waiting} waiting</span>` : ''}<span class="cnt">${sub.counts.approved}/${sub.counts.items} approved</span></div>
+        <${WorkflowProgress} submission=${sub.id} revision=${sub.items.map(item => item.state).join(',')} />
         <div class="review-actions">
           ${(sub.supersedes || sub.supersededBy.length > 0) && html`<nav class="review-lineage" aria-label="Related reviews">
             ${sub.supersedes && html`<div class="review-relation"><span>Replaces</span><${ReviewRef} id=${sub.supersedes} /></div>`}

@@ -44,5 +44,9 @@ export const observe = Command.make("observe", {}, () => Effect.gen(function*() 
     ? { action: "review", step: step.step, gate: step.gate.required }
     : { action: "work", step: step.step, why: step.reason ?? step.state }
   const details = yield* describeNext(context, { ...status, next: action }, input.run)
-  return yield* report("work", { ...details, record: step.record, reason: step.reason })
+  const commands = action.action === "review" && step.gate.required === "human" ? [
+    { when: "to let the person review and automatically route their decision", command: "jam pipeline review <root-run> <visit> --claim <claim>" },
+    { when: "after sharing the clickable link, to wait for the next assignment", command: "jam pipeline review-watch <root-run> <visit> --json" }
+  ] : details.commands
+  return yield* report("work", { ...details, commands, record: step.record, reason: step.reason })
 })).pipe(Command.withDescription("Read JSON workflow inputs from stdin and report the Jam record, gate or pending jobs for this visit."))

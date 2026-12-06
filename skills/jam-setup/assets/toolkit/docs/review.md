@@ -52,3 +52,9 @@ Wording patterns are in [interaction.md](interaction.md#review-request). Work th
 ## Guarding a decision
 
 `--record <record id>` on `jam run review` refuses the decision when the step has been recorded again since the candidate was reviewed. Use it when time passed between showing the work and recording the answer.
+
+### Workflow reviews
+
+From a claimed Jam human-review visit, run `jam pipeline review ROOT VISIT --claim CLAIM`. The catalog serves that exact submission. After a decision it updates the workflow and shows what happened. An agent uses `jam pipeline review-watch ROOT VISIT --json` to receive the next assignment. The command can be repeated after a timeout. Restarting the catalog retries interrupted deliveries. Run both tools on the machine that owns the workflow.
+
+For reviews on another device, start the catalog with its reachable `--allow-origin`. Set `OVERMAIND_VIEWER_ORIGIN` to the reachable workflow viewer origin when starting the catalog to show an **Open workflow** return link.

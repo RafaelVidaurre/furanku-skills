@@ -14,6 +14,8 @@ import { listJobs, openJob, updateJobState } from "./jobs.ts"
 import { describeNext, outputText, waitingText } from "./next.ts"
 import { recordSteps } from "./record.ts"
 import { requestReview, reviewedStatus, reviewStep, skipStep } from "./review.ts"
+import { stageRecord } from "./publication.ts"
+import { bindReview, watchReview } from "./bindReview.ts"
 import { observe } from "./observe.ts"
 import { Runs } from "./Runs.ts"
 import { runKey } from "./schema.ts"
@@ -22,6 +24,16 @@ import type { RunStatus, StepStatus } from "./status.ts"
 
 const runId = Argument.String("id").pipe(Argument.withDescription("The run's subject id (the newest attempt); <id>:<n> names an earlier attempt"))
 const stepArg = Argument.String("step").pipe(Argument.withDescription("A step of the run's recipe"))
+
+const publish = Command.make("publish", {
+  run: Argument.String("attempt"), step: stepArg,
+  record: Flag.String("record").pipe(Flag.withDescription("Exact record ID returned by jam run record"))
+}, ({ run, step, record }) => Effect.gen(function*() {
+  if (!/^[a-z0-9-]+:[1-9][0-9]*$/.test(run)) return yield* fail("invalid", "Supply the exact Jam attempt as subject:attempt")
+  const context = yield* (yield* Runs).open(run)
+  const result = yield* stageRecord(context, step, record)
+  yield* (yield* Output).emit(result, result.receipt ?? "No visual outputs on this record.")
+})).pipe(described("Stage this record's visual outputs for a workflow visit.", "jam run publish lantern:1 concept --record r1 --json"))
 
 const gateText = (status: RunStatus["steps"][number]): string => {
   const who = status.gate.required === "human" && status.reviewer !== undefined ? ` by ${status.reviewer}` : ""
@@ -265,7 +277,7 @@ const unlock = Command.make("unlock", { id: runId }, ({ id }) =>
 
 export const run = Command.make("run").pipe(
   Command.withDescription("Runs: start, see what is next, record steps, review, deliver"),
-  Command.withSubcommands([start, next, status, observe, where, record, skip, review, request, deliver, set, unlock])
+  Command.withSubcommands([start, next, status, observe, bindReview, watchReview, publish, where, record, skip, review, request, deliver, set, unlock])
 )
 
 const jobArg = Argument.String("job").pipe(Argument.withDescription("The job's id in the run, e.g. j1"))

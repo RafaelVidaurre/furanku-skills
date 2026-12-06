@@ -1,0 +1,14 @@
+{
+  "id": "jam",
+  "version": 1,
+  "capabilities": {
+    "visit-results/v1": {
+      "types": {
+        "concept": { "label": "Concept image", "presentations": ["image", "file"] },
+        "image": { "label": "Image", "presentations": ["image", "file"] },
+        "turnaround": { "label": "Turnaround", "presentations": ["image", "file"] },
+        "model": { "label": "3D model", "presentations": ["model", "image", "file"] }
+      }
+    }
+  }
+}

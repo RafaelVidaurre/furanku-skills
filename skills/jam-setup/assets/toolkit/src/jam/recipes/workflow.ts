@@ -35,11 +35,11 @@ const OBSERVED = {
 }
 
 const RESOLVE = (toolkit: string) =>
-  `A paid submission in this run has no known result or charge. Settle it before anything is submitted again, so nothing is paid for twice. The \`evidence\` input names the job. Look it up with the provider and record what happened: \`node ${toolkit}/jam.mjs job done <run> <job> --actual <charge> --evidence <reference>\` when it ran, or \`jam job cancelled\` or \`jam job lost\` as the provider's records show. A replacement may be submitted only after the existing job is resolved.\n\nIf the outcome cannot be found yet, put this visit on wait with a reason that names the job, the provider and what a person must confirm, for example "job j3 on meshy: confirm in the provider dashboard whether it ran and what it charged".`
+  `A paid submission in this run has no known result or charge. Settle it before anything is submitted again, so nothing is paid for twice. The \`evidence\` input names the job. Look it up with the provider and record what happened: \`node ${toolkit}/jam.mjs job done <run> <job> --actual <charge> --evidence <reference>\` when it ran, or \`jam job cancelled\` or \`jam job lost\` as the provider's records show. A replacement may be submitted only after the existing job is resolved.\n\nIf the outcome cannot be found yet, put this visit on wait with a reason that names the job, the provider and what a person must confirm, including whether the job ran and what it charged.`
 
 /** One recipe step, settled: shared by every recipe graph. */
 export function stepWorkflowMarkdown(toolkit: string) {
-  const perform = posix.relative(DIR, `${toolkit}/workflows/perform.md`)
+  const perform = posix.relative(DIR, `${toolkit}/workflows/perform-and-publish.md`)
   return [
     "# Jam step",
     "Bring one step of a Jam run to a settled record: do its operation, take it through its review gate, and recover a provider job left without a known result. It returns once Jam has accepted or skipped the step, or when a step it builds on is no longer accepted.",
@@ -175,7 +175,7 @@ export function firstWorkflowMarkdown(first: ResolvedStep, toolkit: string) {
     [
       `Record \`image\` as this run's ${lower(title)}, so later steps build on it exactly as they would on a generated one. Nothing is generated.`,
       `Write a short origin note in the run folder first: what the image is, the \`source\` you were given, and who supplied it. Then run \`node ${toolkit}/jam.mjs run record <run> ${first.id} --file ${role}=<image> --source "<source>" --source-evidence <origin note> --note "Supplied at the start of the workflow"\`.`,
-      "If Jam refuses the file, report why and put this visit on wait for a corrected image. Report the record as the result.",
+      "If Jam refuses the file, report why and put this visit on wait for a corrected image. Run jam run publish for this exact attempt, step and record ID. Include its receipt in pipeline done with --publication and --relation supplied, alongside the record result.",
     ].join("\n\n"),
     `## Review the supplied ${lower(title)}`,
     flow({ id: "review", call: "./step.md", with: bind }),

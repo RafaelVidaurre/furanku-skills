@@ -164,7 +164,7 @@ export const syncVerdicts = (context: RunContext): Effect.Effect<Synced, ToolErr
     }
     if (decided.length === 0) return { context, waiting }
     const apply = (run: Run): Run =>
-      decided.reduce((next, entry) => updateLatest(next, entry.step, (record) => (record.id === entry.record ? { ...record, reviews: [...record.reviews, entry.review] } : record)), run)
+      decided.reduce((next, entry) => updateLatest(next, entry.step, (record) => (record.id === entry.record && !record.reviews.some(review => review.submission === entry.review.submission) ? { ...record, reviews: [...record.reviews, entry.review] } : record)), run)
     // A run that another command holds is judged with the verdicts all the same; they are written next time.
     const written = yield* runs.mutate(context.ref.path, (run) => Effect.succeed([apply(run), apply(run)] as const)).pipe(
       Effect.catch(() => Effect.succeed(apply(context.ref.run)))

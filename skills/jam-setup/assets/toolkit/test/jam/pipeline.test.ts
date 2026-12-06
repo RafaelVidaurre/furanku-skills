@@ -10,7 +10,7 @@ function project() {
   const root = jamProject({ git: true })
   const executable = join(TOOLKIT, "jam.mjs")
   write(root, "tools/jam/jam.mjs", `await import(${JSON.stringify(pathToFileURL(executable).href)})\n`)
-  write(root, "tools/jam/workflows/perform.md", readFileSync(join(TOOLKIT, "workflows/perform.md")))
+  write(root, "tools/jam/workflows/perform-and-publish.md", readFileSync(join(TOOLKIT, "workflows/perform-and-publish.md")))
   function invoke(...args: string[]) {
     const reply = spawnSync(process.execPath, [executable, ...args, "--json"], { cwd: root, encoding: "utf8",
       env: { ...process.env, JAM_ROOT: root, JAM_NO_INSTALL: "1", OVERMAIND_STATE_DIR: join(root, "state") } })

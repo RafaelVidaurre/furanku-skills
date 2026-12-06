@@ -47,6 +47,49 @@ const request = (submission: Linked, hint: string | undefined, reviewer: string 
   ...(reviewer === null ? {} : { reviewer })
 })
 
+export const humanVerdict = (review: Decided): Verdict | null => {
+  const parts = review.items.flatMap((item) => item.parts).filter((part) => part.reviewable)
+  // Only a person's verdict counts, for approval and for sending work back alike: given in the
+  // catalog, or relayed by an agent with the person's own words (and recorded as a relay).
+  const personOf = (decision: DecidingDecision): string | null =>
+    decision.by.kind === "human" ? decision.by.name : decision.relay?.by ?? null
+  const human = parts.flatMap((part) => (part.decision !== null && personOf(part.decision) !== null && part.verdict !== null ? [{ ...part, verdict: part.verdict, decision: part.decision }] : []))
+  const relayOf = (decisions: ReadonlyArray<(typeof human)[number]["decision"]>): { relay?: Relayed } => {
+    const relays = decisions.flatMap((decision) => (decision.relay === undefined ? [] : [decision.relay]))
+    return relays.length === 0 ? {} : { relay: { channel: unique(relays.map((r) => r.channel)).join("; "), words: unique(relays.map((r) => r.words)).join(" ") } }
+  }
+  const back = human.filter((part) => part.verdict === "changes" || part.verdict === "rejected")
+  if (back.length > 0) {
+    const decisions = unique(back.map((part) => part.decision.id)).map((id) => back.find((part) => part.decision.id === id)!.decision)
+    // Open notes on the items travel back too: a note on a view names the view it is about.
+    const items = new Set(review.items.map((item) => item.id))
+    const noted = review.observations.filter((note) => !note.resolved && note.target.item != null && items.has(note.target.item))
+    const said = [
+      ...unique(decisions.map((decision) => decision.comment.trim()).filter((comment) => comment !== "")),
+      ...back.flatMap((part) => {
+        const comment = part.decision.partComments[part.id]?.trim() ?? ""
+        return comment === "" ? [] : [`${part.label}: ${comment}`]
+      }),
+      ...noted.map((note) => `${note.viewLabel ?? note.partLabel ?? "Note"}: ${note.body.trim()}`)
+    ]
+    return {
+      state: "returned",
+      by: names(unique(decisions.map((decision) => personOf(decision)!))),
+      ...relayOf(decisions),
+      reason: said.length > 0 ? said.join(" ") : `${back.some((part) => part.verdict === "rejected") ? "rejected" : "changes requested"}: ${back.map((part) => part.label).join(", ")}`,
+      rejected: back.every((part) => part.verdict === "rejected")
+    }
+  }
+  if (parts.length === 0 || human.length < parts.length || human.some((part) => part.verdict !== "approved")) return null
+  const comments = unique(human.map((part) => part.decision.comment.trim()).filter((comment) => comment !== ""))
+  return {
+    state: "accepted",
+    by: names(unique(human.map((part) => personOf(part.decision)!))),
+    ...relayOf(human.map((part) => part.decision)),
+    ...(comments.length > 0 ? { comment: comments.join(" ") } : {})
+  }
+}
+
 /** The desk for one project. `agent` is the name submissions are made under. */
 export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catalog | Git | ProjectFiles> =>
   Layer.effect(
@@ -123,49 +166,6 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
           return request(result.submission, result.hint, step.reviewer ?? null)
         })
 
-      const outcome = (review: Decided): Verdict | null => {
-        const parts = review.items.flatMap((item) => item.parts).filter((part) => part.reviewable)
-        // Only a person's verdict counts, for approval and for sending work back alike: given in the
-        // catalog, or relayed by an agent with the person's own words (and recorded as a relay).
-        const personOf = (decision: DecidingDecision): string | null =>
-          decision.by.kind === "human" ? decision.by.name : decision.relay?.by ?? null
-        const human = parts.flatMap((part) => (part.decision !== null && personOf(part.decision) !== null && part.verdict !== null ? [{ ...part, verdict: part.verdict, decision: part.decision }] : []))
-        const relayOf = (decisions: ReadonlyArray<(typeof human)[number]["decision"]>): { relay?: Relayed } => {
-          const relays = decisions.flatMap((decision) => (decision.relay === undefined ? [] : [decision.relay]))
-          return relays.length === 0 ? {} : { relay: { channel: unique(relays.map((r) => r.channel)).join("; "), words: unique(relays.map((r) => r.words)).join(" ") } }
-        }
-        const back = human.filter((part) => part.verdict === "changes" || part.verdict === "rejected")
-        if (back.length > 0) {
-          const decisions = unique(back.map((part) => part.decision.id)).map((id) => back.find((part) => part.decision.id === id)!.decision)
-          // Open notes on the items travel back too: a note on a view names the view it is about.
-          const items = new Set(review.items.map((item) => item.id))
-          const noted = review.observations.filter((note) => !note.resolved && note.target.item != null && items.has(note.target.item))
-          const said = [
-            ...unique(decisions.map((decision) => decision.comment.trim()).filter((comment) => comment !== "")),
-            ...back.flatMap((part) => {
-              const comment = part.decision.partComments[part.id]?.trim() ?? ""
-              return comment === "" ? [] : [`${part.label}: ${comment}`]
-            }),
-            ...noted.map((note) => `${note.viewLabel ?? note.partLabel ?? "Note"}: ${note.body.trim()}`)
-          ]
-          return {
-            state: "returned",
-            by: names(unique(decisions.map((decision) => personOf(decision)!))),
-            ...relayOf(decisions),
-            reason: said.length > 0 ? said.join(" ") : `${back.some((part) => part.verdict === "rejected") ? "rejected" : "changes requested"}: ${back.map((part) => part.label).join(", ")}`,
-            rejected: back.every((part) => part.verdict === "rejected")
-          }
-        }
-        if (parts.length === 0 || human.length < parts.length || human.some((part) => part.verdict !== "approved")) return null
-        const comments = unique(human.map((part) => part.decision.comment.trim()).filter((comment) => comment !== ""))
-        return {
-          state: "accepted",
-          by: names(unique(human.map((part) => personOf(part.decision)!))),
-          ...relayOf(human.map((part) => part.decision)),
-          ...(comments.length > 0 ? { comment: comments.join(" ") } : {})
-        }
-      }
-
       const verdict: ReviewDesk["Service"]["verdict"] = (submission) =>
         Effect.gen(function*() {
           // The list answers "has anyone decided anything" without reading frozen evidence.
@@ -173,7 +173,7 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
           const found = list.submissions.find((candidate) => candidate.id === submission)
           if (found === undefined) return yield* fail("not_found", `review ${submission} is not in this checkout's catalog`)
           const touched = found.items.some((item) => item.summary.approved + item.summary.changes + item.summary.rejected > 0)
-          const decided = touched ? outcome(yield* catalog.run("review.get", { submission })) : null
+          const decided = touched ? humanVerdict(yield* catalog.run("review.get", { submission })) : null
           return decided ?? { state: "pending", request: request(found, list.hint, null) }
         })
 

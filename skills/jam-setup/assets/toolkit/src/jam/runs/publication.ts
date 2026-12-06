@@ -1,0 +1,127 @@
+// Publish only the visual outputs that an exact Jam record names and authenticates.
+import * as fs from "node:fs/promises"
+import { constants } from "node:fs"
+import { createHash } from "node:crypto"
+import { extname, join } from "node:path"
+import * as Effect from "effect/Effect"
+import { attempt, attemptPromise, fail } from "../../kernel/errors.ts"
+import { isRecord } from "../../kernel/hash.ts"
+import { Process } from "../../kernel/Process.ts"
+import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
+import type { JamConfig } from "../config/schema.ts"
+import { Toolkit } from "../Toolkit.ts"
+import type { RunContext } from "./Runs.ts"
+import { runKey, type StepRecord } from "./schema.ts"
+
+const REGISTRY = ".overmaind/extensions.json"
+const exportRoot = (config: JamConfig) => config.roots.scratch + "/.workflow-exports"
+const safe = { noFollow: true } as const
+
+/** Creating a recipe workflow opts its project into Jam visit results. Keep other tools' settings. */
+export const enablePublications = (project: JamConfig) => Effect.scoped(Effect.gen(function*() {
+  const files = yield* ProjectFiles
+  yield* files.makeDirectory(".overmaind")
+  yield* files.lock(REGISTRY + ".lock")
+  const config = (yield* files.exists(REGISTRY)) ? yield* files.readJson(REGISTRY, safe) : { version: 1, enabled: [] }
+  if (!isRecord(config) || config.version !== 1 || !Array.isArray(config.enabled) || !config.enabled.every(v => typeof v === "string")
+    || (config.exportRoots !== undefined && (!Array.isArray(config.exportRoots) || !config.exportRoots.every(v => typeof v === "string")))) {
+    return yield* fail("invalid", "Cannot add Jam to .overmaind/extensions.json: expected a version 1 extension registry")
+  }
+  const enabled = config.enabled
+  const roots: string[] = config.exportRoots ?? []
+  const exports = exportRoot(project)
+  const manifest = project.toolkit + "/overmaind-extension.json"
+  if (enabled.includes(manifest) && roots.includes(exports)) return
+  yield* files.writeJson(REGISTRY, { ...config, enabled: [...new Set([...enabled, manifest])], exportRoots: [...new Set([...roots, exports])] }, safe)
+}))
+
+const media: Record<string, string> = {
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".glb": "model/gltf-binary"
+}
+const readable = (name: string) => name.replace(/[-_]/g, " ")
+const label = (name: string) => readable(name).replace(/^./, c => c.toUpperCase())
+
+function describeArtifacts(record: StepRecord, outputRoles: ReadonlySet<string>) {
+  const files = record.files.filter(file => outputRoles.has(file.role) && media[extname(file.path).toLowerCase()] !== undefined)
+  const hasModel = files.some(file => extname(file.path).toLowerCase() === ".glb")
+  const used = new Map<string, number>()
+  const outputs = files.map(file => {
+    const base = [file.role, file.key].filter(Boolean).join(".")
+    const n = (used.get(base) ?? 0) + 1
+    used.set(base, n)
+    return {
+      slot: n > 1 ? base + "." + n : base, role: "primary",
+      label: label(file.key ?? file.role), mediaType: media[extname(file.path).toLowerCase()]!,
+      source: file.path, sha256: file.sha256
+    }
+  })
+  // Only an explicitly labeled preview is published from the evidence list. Origin notes,
+  // reports, traces and unlabelled evidence remain in the producer's ledger.
+  const preview = record.evidence.find(file => file.label === "preview" && media[extname(file.path).toLowerCase()]?.startsWith("image/"))
+  if (hasModel && preview && outputs.filter(file => file.mediaType === "model/gltf-binary").length === 1) {
+    outputs.push({ slot: outputs.find(file => file.mediaType === "model/gltf-binary")!.slot, role: "preview",
+      label: "Model preview", mediaType: media[extname(preview.path).toLowerCase()]!, source: preview.path, sha256: preview.sha256 })
+  }
+  return outputs
+}
+
+export const stageRecord = (context: RunContext, stepId: string, recordId: string) => Effect.gen(function*() {
+  const record = context.ref.run.steps[stepId]?.records.find(r => r.id === recordId)
+  if (!record) return yield* fail("not_found", `No record ${recordId} on ${runKey(context.ref.run)} step ${stepId}`)
+  const key = [runKey(context.ref.run), stepId, record.id].join("/")
+  const step = context.recipe.steps.find(item => item.id === stepId)
+  if (!step) return yield* fail("conflict", `The recipe no longer defines step ${stepId}`)
+  const selected = describeArtifacts(record, new Set(step.produces.map(output => output.role)))
+  if (!selected.length) return { record: key, artifacts: 0, receipt: null }
+  const files = yield* ProjectFiles
+  const toolkit = yield* Toolkit
+  const subprocess = yield* Process
+  const config = (yield* files.exists(REGISTRY)) ? yield* files.readJson(REGISTRY, safe) : null
+  if (!isRecord(config) || !Array.isArray(config.enabled) || !config.enabled.includes(context.config.toolkit + "/overmaind-extension.json")) {
+    return yield* fail("invalid", "This project has not enabled the Jam workflow extension", { fix: `run "jam recipe workflow ${context.recipe.id}"` })
+  }
+  const folder = yield* files.resolve(exportRoot(context.config), safe)
+  const dir = yield* attemptPromise("create private Jam export", async () => {
+    await fs.mkdir(folder, { recursive: true, mode: 0o700 })
+    return fs.mkdtemp(join(folder, "record-"))
+  })
+  const relative = yield* files.relative(dir)
+  return yield* Effect.gen(function*() {
+    const artifacts = []
+    let total = 0
+    for (const [i, artifact] of selected.entries()) {
+      const { source, ...descriptor } = artifact
+      const input = yield* files.resolve(source, safe)
+      const name = i + extname(source).toLowerCase()
+      yield* attemptPromise("verify Jam artifact", async () => {
+        const handle = await fs.open(input, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+        try {
+          const stat = await handle.stat()
+          const limit = artifact.mediaType === "model/gltf-binary" ? 50 : 20
+          total += stat.size
+          if (!stat.isFile() || stat.size > limit * 1024 ** 2 || total > 64 * 1024 ** 2) throw Error(`File exceeds the publication budget: ${source}`)
+          // Bounded descriptor read; never publish newer bytes under an older record.
+          const buffer = Buffer.alloc(stat.size + 1)
+          let offset = 0
+          while (offset < buffer.length) {
+            const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset)
+            if (!bytesRead) break
+            offset += bytesRead
+          }
+          const data = buffer.subarray(0, offset)
+          if (offset !== stat.size || createHash("sha256").update(data).digest("hex") !== artifact.sha256) throw Error(`File changed since record ${recordId}: ${source}`)
+          await fs.writeFile(join(dir, name), data, { mode: 0o600, flag: "wx" })
+        } finally { await handle.close() }
+      }, "conflict")
+      artifacts.push({ ...descriptor, file: relative + "/" + name })
+    }
+    const type = selected.some(file => file.mediaType === "model/gltf-binary") ? "model" : stepId === "concept" || stepId === "turnaround" ? stepId : "image"
+    const title = label(context.ref.run.id) + " · " + label(stepId)
+    yield* files.writeJson(relative + "/manifest.json", { type: "jam/" + type, record: key, title, artifacts }, safe)
+    const reply = yield* subprocess.text(process.execPath, [toolkit.path("node_modules/overmaind/bin/overmaind"), "--project", files.root,
+      "artifacts", "stage", "--manifest", "@" + relative + "/manifest.json", "--json"], { cwd: files.root, maxBytes: 64 * 1024, timeoutMs: 120000 })
+    const parsed: unknown = yield* attempt("decode staging receipt", () => JSON.parse(reply))
+    if (!isRecord(parsed) || typeof parsed.receipt !== "string" || !parsed.receipt) return yield* fail("malformed", "overmAInd returned no staging receipt")
+    return { record: key, artifacts: artifacts.length, receipt: parsed.receipt }
+  }).pipe(Effect.ensuring(Effect.promise(() => fs.rm(dir, { recursive: true, force: true }))))
+})

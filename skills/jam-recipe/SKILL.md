@@ -17,7 +17,7 @@ For a new image or static prop, use the project's matching recipe, including a p
 
 1. Choose or open the Jam evidence record with `jam run start <recipe> <subject> --brief <file> --json`. Keep its exact `id:n` (subject and attempt). Preserve the configured style, budget, provider and review rules. After an interrupted start, look up the existing attempt before opening another.
 2. Run `jam pipeline start jam/<recipe> --start brief --input '{"run":"<subject>:<n>"}' --json`. When the person already has the first step's image (for a prop, its concept), use `--start image` and add `"image":"<project path>","source":"<where it came from>"`; the graph records it and reviews it like a generated one. `jam pipeline list --json` shows each workflow's starts and inputs; a recipe with one step has a single start and takes no `--start`. On handoff or a lost reply, inspect existing pipeline runs for this attempt and resume the matching root. The CLI returns the next visit, its inputs, and the completion command. Use `jam pipeline` as the prefix for all overmAInd commands.
-3. Follow the visit's craft skill and project guides. Record artifacts, decisions and jobs with Jam. Use the returned visit and claim to report completion or wait. The graph checks the actual Jam record before routing. Open `jam pipeline viewer` for live progress; catalog links are where the asset reviews take place.
+3. Follow the visit's craft skill and project guides. Record artifacts, decisions and jobs with Jam. Use the returned visit and claim to report completion or wait. The graph checks the actual Jam record before routing. At a human review, run `jam pipeline review <root-run> <visit> --claim <claim>` and give the person its clickable URL. Run `jam pipeline review-watch <root-run> <visit> --json` until it returns the next assignment. The catalog applies their decision even if the agent disconnects. Open `jam pipeline viewer` for live progress.
 
 Each recipe step is a stage that calls `.overmaind/workflows/jam/step.md`, which reads the Jam record, does the operation or its review, and resolves an unsettled provider job before anything is submitted again. A first image step (the concept) is its own workflow, `.overmaind/workflows/jam/concept.md`, which the recipe graph calls for both starts; it can also be started alone for an existing run with `--input '{"run":"<subject>:<n>","recipe":"<recipe>"}'`. A recipe step's `action` sets its heading in the graph. Edit the prepared Markdown to change the pipeline. `jam recipe workflow <recipe> --print` previews a fresh scaffold after recipe changes. Preparing again preserves edits. Validate with `jam pipeline validate jam/<recipe>`.
 
@@ -45,7 +45,7 @@ Done when `jam run next <id>` says the run is delivered, or the report names the
 `jam run next` prints the commands for the gate in force.
 
 - **Agent gate:** review the step against its evidence and accept with what you checked and saw, or send it back with what must change.
-- **Human gate:** `jam catalog open` (it starts the review site for this checkout and keeps it running), then `jam run request-review <id> <step>`, which prints a link to that review. Give the person the link with one sentence saying what they are deciding, and say that it opens on the computer where the project is. Continue with work that does not depend on the answer; `jam run status <id>` reads their decision. When they answered you directly instead, record their words with the `--relay` command that `jam run next` printed. Runs of recipes that deliver nothing (exploration, tests) are not catalog content; `request-review` puts their images, clips and models in front of the person as work.
+- **Human gate:** For a workflow assignment, use the linked review and watcher described above. For a standalone Jam run, use `jam catalog open` and `jam run request-review <id> <step>`. Share the clickable URL with one sentence saying what the person is deciding. `jam run status <id>` reflects the catalog verdict. If the person answered directly, record their words with the `--relay` command from `jam run next`.
 
 How to review, what counts as a person's answer, and how to word the request: `tools/jam/docs/review.md`.
 
@@ -71,7 +71,7 @@ When the person says speed matters more than their sign-off, lower the gates wit
 
 ## Briefing a worker agent
 
-Name the recipe and the run id, and tell the worker to start from `jam run next <id>` with this skill. Add what only you know: the person's own words that authorize spending or delegate decisions, the steps the worker owns, and where to stop (at a human gate it sends back the review link). One agent writes a run at a time.
+Name the recipe and the run id, and tell the worker to start from `jam run next <id>` with this skill. Add what only you know: the person's own words that authorize spending or delegate decisions, the steps the worker owns, and where to stop (at a human gate it shares the review link and watches for the decision). One agent writes a run at a time.
 
 ## Author a recipe
 

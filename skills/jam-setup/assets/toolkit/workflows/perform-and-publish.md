@@ -1,0 +1,11 @@
+# Perform a Jam operation
+
+Do this step's operation, a revision, or its review gate, and record the result in Jam.
+
+Use the exact Jam attempt in `run`. The `evidence` input describes its current record, the skill and guides for this operation, required files, gate and available commands. For commands beginning with `jam`, use `node <toolkit>/jam.mjs` from the project. Apply project guides before inherited defaults.
+
+Read the named skill for its craft instructions. The current overmAInd visit supplies the operation. Record outputs, checks and evidence in Jam. When one operation produced several steps, Jam can record them together. The graph will recognize the accepted records.
+
+For a human gate, run `node <toolkit>/jam.mjs pipeline review <root-run> <visit> --claim <claim>` with your current assignment. It opens or reuses the candidate's catalog request and links it in the waiting step. The catalog reports the decision and advances the run. Give the person the clickable review URL, then run `jam pipeline review-watch <root-run> <visit> --json`. A timeout returns the command to wait again. When the decision arrives, follow the returned assignment. For an agent gate, inspect the evidence and record what you found. For a revision, use the recorded reason and create a new candidate. Before any paid operation inspect existing jobs and obtain the applicable spending authorization.
+
+After recording visual outputs, stage that exact Jam record with `jam run publish <subject:attempt> <step> --record <record-id> --json`. Pass its receipt to `jam pipeline done` with `--publication <receipt> --relation made`. Use `reviewed` when reporting a review of someone else's output. A record without visual files returns a null receipt. Report the Jam record or review reference as the visit result. The following check reads Jam to decide whether to advance or revisit this operation.

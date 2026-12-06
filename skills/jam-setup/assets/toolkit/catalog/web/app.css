@@ -967,3 +967,5 @@ audio-thumb canvas { width: 100%; height: 100%; object-fit: fill; }
 .sprite-pan { display: flex; align-items: center; justify-content: center; will-change: transform; }
 .viewer-sprite { cursor: grab; }
 .viewer-sprite:active { cursor: grabbing; }
+
+.workflow-progress { margin: .75rem 0; padding-inline-start: .7rem; border-inline-start: 2px solid currentColor; font-size: .88rem; line-height: 1.4; }

@@ -24,6 +24,7 @@ export interface AppConfig {
   /** Reported by `/api/health`, so a command can tell this server from another process. */
   readonly identity: { readonly pid: number; readonly toolkit: string; readonly root: string }
   /** Origins admitted besides this machine's (`--allow-origin`). */
+  readonly workflowProgress?: (submission: string) => Promise<ReadonlyArray<{state:string;message:string}>>
   readonly allowed?: AllowedOrigins
 }
 
@@ -118,6 +119,10 @@ export const makeHandler = (catalog: Catalog["Service"], renderer: Renderer["Ser
 
       if (path === "/api/actions" && request.method === "GET") return json(200, { actions: [...(yield* catalog.discover), ...viewerActionInfo()] })
       if (path === "/api/health" && request.method === "GET") return json(200, { ok: true, ...config.identity })
+      if (path.startsWith("/api/workflow-progress/") && reading(request)) {
+        const submission = path.slice("/api/workflow-progress/".length)
+        return json(200, { workflows: yield* Effect.promise(() => config.workflowProgress?.(submission) ?? Promise.resolve([])) })
+      }
       if (path.startsWith("/api/run/")) return yield* run(request, path.slice("/api/run/".length))
 
       // Everything else is a file: read-only.

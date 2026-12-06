@@ -11,6 +11,7 @@ import { described, flag, maybe, text } from "../cliSupport.ts"
 import type { Problem } from "../common.ts"
 import { Config } from "../config/Config.ts"
 import { BUILTIN_PREFIX } from "../layout.ts"
+import { enablePublications } from "../runs/publication.ts"
 import { Runs } from "../runs/Runs.ts"
 import { conditionFacts } from "../runs/status.ts"
 import { lines, table } from "../text.ts"
@@ -168,6 +169,7 @@ const workflow = Command.make("workflow", {
   const output = yield* Output
   const markdown = yield* attempt("build workflow", () => workflowMarkdown(recipe, config.toolkit), "invalid")
   if (print) return yield* output.emit({ markdown }, markdown)
+  yield* enablePublications(config)
   const path = `.overmaind/workflows/jam/${recipe.id}.md`
   yield* files.makeDirectory(".overmaind/workflows/jam")
   // Each graph calls the shared step workflow. Both keep the project's edits.

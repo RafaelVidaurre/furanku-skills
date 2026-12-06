@@ -47,7 +47,11 @@ if (!installed) {
 
 const args = process.argv.slice(2);
 const commandIndex = args.findIndex((arg, index) => !arg.startsWith('-') && args[index - 1] !== '--root');
-if (args[commandIndex] === 'pipeline') {
+if (args[commandIndex] === 'pipeline' && ['review', 'review-watch'].includes(args[commandIndex + 1])) {
+  args.splice(commandIndex, 2, 'run', args[commandIndex + 1] === 'review' ? 'await-review' : 'watch-review');
+  process.argv.splice(2, process.argv.length, ...args);
+  await import('./src/cli/main.ts');
+} else if (args[commandIndex] === 'pipeline') {
   args.splice(commandIndex, 1);
   // Only global flags before the verb belong to Jam. Pass later values through verbatim.
   for (let i = 0; i < commandIndex; i++) {

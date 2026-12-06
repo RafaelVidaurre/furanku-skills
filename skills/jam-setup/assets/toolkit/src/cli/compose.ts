@@ -74,12 +74,18 @@ const jamCore: Effect.Effect<Layer.Layer<JamCore, never, Kernel>> = Effect.promi
  */
 export const withJamPlugin = (group: CommandGroup): CommandGroup => ({
   commands: group.commands,
-  layer: Layer.provide(group.layer, Layer.unwrap(Effect.gen(function*() {
+  layer: Layer.merge(Layer.unwrap(Effect.promise(async () => {
+    const { ReviewWorkflow } = await import("../catalog/server/ReviewWorkflow.ts")
+    return Layer.succeed(ReviewWorkflow, {
+      follow: (root, catalog) => Effect.flatMap(Effect.promise(() => import("../jam/runs/handoff.ts")), m => m.followReviews(root, catalog)),
+      progress: async (root, submission) => (await import("../jam/runs/handoffStore.ts")).progress(root, submission)
+    })
+  })), Layer.provide(group.layer, Layer.unwrap(Effect.gen(function*() {
     const plugins = yield* builtins(yield* ledgerOver(jamCore), jamCore, yield* Effect.scope)
     const { CatalogSetup } = yield* Effect.promise(() => import("../catalog/CatalogConfig.ts"))
     // A jam project without its own catalog configuration lists its runs as well as the manifest.
     return Layer.succeed(CatalogSetup, { plugins, defaults: yield* jamDefaults, overrides: {} })
-  })))
+  }))))
 })
 
 /** The default plugins: with `jam` when the project is set up for jam. */

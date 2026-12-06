@@ -18,7 +18,9 @@ A failure prints `error:` with the field and expected form and, when there is on
 
 `jam recipe workflow <recipe>` creates the project's editable Markdown graph under `.overmaind/workflows/jam/`. It resolves project recipe overrides, guides, dependencies and optional steps. Each recipe step becomes a stage headed by its `action` (or title) that calls the shared `.overmaind/workflows/jam/step.md`, which reads the Jam record, does the step's operation or review, and resolves a provider job left without a known result. Each stage passes the accepted record it builds on as `from`. When the first step makes a single image (the concept), it gets its own reusable workflow, `.overmaind/workflows/jam/<step>.md`, with two starts: `brief` makes the image from the run's brief, `image` records an image the person already has and reviews it. The recipe graph calls it for both of its starts, and any recipe with the same first step, or a person with an existing Jam run, can use it too. Existing graphs keep their edits. Use `--print` to compare a fresh scaffold after changing a recipe.
 
-`jam pipeline` invokes the installed overmAInd CLI. Give `start jam/<recipe>` the start to use (`--start brief` or `--start image` when the graph has both) and an input object containing the Jam evidence record's exact `run` (for example `{"run":"lantern:1"}`). Use the returned visit and claim to report the result. `jam pipeline runs`, `resume`, `history`, and `viewer` use the same local state. Authoritative evidence stays with the Jam record, including reviews, provider receipts and delivery paths.
+`jam pipeline` invokes the installed overmAInd CLI. Give `start jam/<recipe>` the start to use (`--start brief` or `--start image` when the graph has both) and an input object containing the Jam evidence record's exact `run` (for example `{"run":"lantern:1"}`). Use the returned visit and claim to report the result. `jam pipeline runs`, `resume`, `history`, and `viewer` use the same local state. To attach a recorded image or model to a visit, run `jam run publish <subject:attempt> <step> --record <record-id> --json` and give its receipt to `jam pipeline done` or `wait` with `--publication <receipt> --relation made|supplied|reviewed`. The adapter verifies the recorded SHA-256 before staging. A model can include a thumbnail recorded as `--evidence preview=<image>`. Private source notes and provider data remain in Jam.
+
+For a human gate, `node tools/jam/jam.mjs pipeline review ROOT VISIT --claim CLAIM` publishes the review link on the waiting visit. The catalog delivers the decision to that exact visit. Call `node tools/jam/jam.mjs pipeline review-watch ROOT VISIT --json` to follow the handoff and pick up the next assignment. Use the toolkit path in the project configuration.
 
 ## Starting in the middle of a recipe
 
@@ -381,6 +383,52 @@ Read JSON workflow inputs from stdin and report the Jam record, gate or pending 
 
 ```
 jam run observe
+```
+
+### run await-review
+
+Bind the claimed human-review visit to its catalog submission. The catalog continues the workflow after the verdict.
+
+```
+jam run await-review <workflow-run> <visit> [flags]
+```
+
+| Flag | Meaning |
+|---|---|
+| `--claim <string>` | **Required.**  |
+
+### run watch-review
+
+Wait for the catalog handoff, then resume the next authored step. On timeout, the same command can be called again.
+
+```
+jam run watch-review <workflow-run> <visit> [flags]
+```
+
+| Flag | Meaning |
+|---|---|
+| `--seconds <integer>` |  |
+
+### run publish
+
+Stage this record's visual outputs for a workflow visit.
+
+```
+jam run publish <attempt> <step> [flags]
+```
+
+| Argument | Meaning |
+|---|---|
+| `step` | A step of the run's recipe |
+
+| Flag | Meaning |
+|---|---|
+| `--record <string>` | **Required.** Exact record ID returned by jam run record |
+
+Example:
+
+```
+jam run publish lantern:1 concept --record r1 --json
 ```
 
 ### run where
