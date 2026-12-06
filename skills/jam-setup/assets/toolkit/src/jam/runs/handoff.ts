@@ -62,6 +62,7 @@ export async function registerWait(root: string, b: Binding) {
       b.visit,
       "--claim",
       b.claim,
+      "--approval",
       "--reason",
       "Waiting for a catalog decision",
       "--action-url",
