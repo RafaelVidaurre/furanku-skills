@@ -20,7 +20,6 @@ A failure prints `error:` with the field and expected form and, when there is on
 
 `jam pipeline` invokes the installed overmAInd CLI. Give `start jam/<recipe>` an input object containing the Jam evidence record's exact `run` (for example `{"run":"lantern:1"}`). Use the returned visit and claim to report the result. `jam pipeline runs`, `resume`, `history`, and `viewer` use the same local state. Authoritative evidence stays with the Jam record, including reviews, provider receipts and delivery paths.
 
-
 ## Starting in the middle of a recipe
 
 A run normally starts at its recipe's first step. When the work begins from an existing file (a bought mesh to retexture, a scan to retopologize), start with `jam run start <recipe> <id> --from <step>`: the steps before `<step>` are not needed, `jam run next` begins at `<step>`, and recording that step requires `--source <origin> --source-evidence <path>` so the record says where the work came from. Recording any step with `--source` and `--source-evidence` while the steps it needs are unmet has the same effect for that step.
@@ -216,6 +215,28 @@ Example:
 jam recipe check
 ```
 
+### recipe workflow
+
+Prepare an editable overmAInd workflow from a resolved Jam recipe.
+
+```
+jam recipe workflow <id> [flags]
+```
+
+| Argument | Meaning |
+|---|---|
+| `id` | Recipe id |
+
+| Flag | Meaning |
+|---|---|
+| `--print` | Print a fresh graph for comparison without changing the project's Markdown |
+
+Example:
+
+```
+jam recipe workflow prop
+```
+
 ### recipe new
 
 Scaffold a project recipe under jam/recipes/. With --extends it inherits a base's steps and lists only what differs.
@@ -352,6 +373,14 @@ Example:
 
 ```
 jam run status oak-barrel
+```
+
+### run observe
+
+Read JSON workflow inputs from stdin and report the Jam record, gate or pending jobs for this visit.
+
+```
+jam run observe
 ```
 
 ### run where
