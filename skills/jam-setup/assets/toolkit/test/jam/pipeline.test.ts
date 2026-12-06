@@ -29,7 +29,8 @@ test("the Markdown graph follows the Jam record across a revision, wait, resume 
   invoke("pipeline", "validate", "jam/image")
   invoke("run", "start", "image", "sample", "--brief-text", "A concept")
   const run = "sample:1"
-  const first = invoke("pipeline", "start", "jam/image", "--input", JSON.stringify({ run }))
+  const first = invoke("pipeline", "start", "jam/image", "--name", "Ceramic lantern", "--input", JSON.stringify({ run }))
+  assert.equal(first.name, "Ceramic lantern")
   assert.equal(first.step, "do")
   assert.equal(first.inputs.evidence.step.skill, "jam-concept")
   const done = (visit: typeof first) => invoke("pipeline", "done", first.run, visit.visit, "--claim", visit.claim)
@@ -58,6 +59,8 @@ test("the Markdown graph follows the Jam record across a revision, wait, resume 
   invoke("run", "review", run, "concept", "--accept", "--relay", "fixture: final accepted")
   const finished = done(stale)
   assert.equal(finished.outputs.receipt.run, run)
+  invoke("pipeline", "rename", first.run, "Finished ceramic lantern")
+  assert.equal(invoke("pipeline", "history", first.run).name, "Finished ceramic lantern")
 })
 
 test("existing stage graphs keep their review route and only stock helpers refresh", () => {
