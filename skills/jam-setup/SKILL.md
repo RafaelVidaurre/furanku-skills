@@ -19,7 +19,7 @@ Done when `node --version` reports 24 or newer.
 
 ## 2. Install or upgrade
 
-When upgrading a project with existing `jam pipeline` runs to toolkit 4.1.0, stop older workflow writers and back up the workflow state before the next write. [Workflow backup and rollback](https://github.com/RafaelVidaurre/overmAInd/blob/v0.5.0/docs/releasing.md#upgrading-to-050)
+When upgrading a project with existing `jam pipeline` runs from a toolkit older than 4.1.0, stop older workflow writers and back up the workflow state before the next write. [Workflow backup and rollback](https://github.com/RafaelVidaurre/overmAInd/blob/v0.5.0/docs/releasing.md#upgrading-to-050)
 
 ```
 node <this skill's folder>/scripts/install.mjs            # the toolkit: what the catalog and the jam command need
