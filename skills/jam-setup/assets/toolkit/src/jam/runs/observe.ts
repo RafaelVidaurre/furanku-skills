@@ -20,7 +20,8 @@ export const observe = Command.make("observe", {}, () => Effect.gen(function*() 
   if (opened.recipe.id !== input.recipe) return yield* fail("conflict", `Attempt ${input.run} belongs to recipe ${opened.recipe.id}; expected ${input.recipe}`)
   const { context, status } = yield* reviewedStatus(opened)
   const output = yield* Output
-  const report = (outcome: string, result: unknown) => output.emit({ outcome, result })
+  // The outcome is repeated in the result so a calling workflow can route on it.
+  const report = (outcome: string, result: object) => output.emit({ outcome, result: { ...result, outcome } })
   if (status.unsettledJobs.length) return yield* report("jobs", { run: input.run, jobs: status.unsettledJobs })
   if (input.step === undefined) {
     const ids = new Set(status.steps.map(step => step.step))

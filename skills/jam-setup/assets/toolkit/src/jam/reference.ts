@@ -57,9 +57,9 @@ A failure prints \`error:\` with the field and expected form and, when there is 
 
 ## Workflow pipelines
 
-\`jam recipe workflow <recipe>\` creates the project's editable Markdown graph under \`.overmaind/workflows/jam/\`. It resolves project recipe overrides, guides, dependencies and optional steps. Existing graphs keep their edits. Use \`--print\` to compare a fresh scaffold after changing a recipe.
+\`jam recipe workflow <recipe>\` creates the project's editable Markdown graph under \`.overmaind/workflows/jam/\`. It resolves project recipe overrides, guides, dependencies and optional steps. Each recipe step becomes a call to the shared \`.overmaind/workflows/jam/step.md\`, which reads the Jam record, does the step's operation or review, and resolves a provider job left without a known result. When the first step makes a single image, the graph has two starts: \`brief\` makes it from the run's brief, \`image\` records an image the person already has and reviews it. Existing graphs keep their edits. Use \`--print\` to compare a fresh scaffold after changing a recipe.
 
-\`jam pipeline\` invokes the installed overmAInd CLI. Give \`start jam/<recipe>\` an input object containing the Jam evidence record's exact \`run\` (for example \`{"run":"lantern:1"}\`). Use the returned visit and claim to report the result. \`jam pipeline runs\`, \`resume\`, \`history\`, and \`viewer\` use the same local state. Authoritative evidence stays with the Jam record, including reviews, provider receipts and delivery paths.
+\`jam pipeline\` invokes the installed overmAInd CLI. Give \`start jam/<recipe>\` the start to use (\`--start brief\` or \`--start image\` when the graph has both) and an input object containing the Jam evidence record's exact \`run\` (for example \`{"run":"lantern:1"}\`). Use the returned visit and claim to report the result. \`jam pipeline runs\`, \`resume\`, \`history\`, and \`viewer\` use the same local state. Authoritative evidence stays with the Jam record, including reviews, provider receipts and delivery paths.
 
 ## Starting in the middle of a recipe
 

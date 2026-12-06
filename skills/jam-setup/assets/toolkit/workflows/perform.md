@@ -1,5 +1,7 @@
 # Perform a Jam operation
 
+Do this step's operation, a revision, or its review gate, and record the result in Jam.
+
 Use the exact Jam attempt in `run`. The `evidence` input describes its current record, the skill and guides for this operation, required files, gate and available commands. For commands beginning with `jam`, use `node <toolkit>/jam.mjs` from the project. Apply project guides before inherited defaults.
 
 Read the named skill for its craft instructions. The current overmAInd visit supplies the operation. Record outputs, checks and evidence in Jam. When one operation produced several steps, Jam can record them together. The graph will recognize the accepted records.
