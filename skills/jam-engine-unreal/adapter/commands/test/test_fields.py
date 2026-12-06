@@ -22,8 +22,8 @@ from jam_unreal.errors import AdapterError
 from jam_unreal.fields import Package, read_fields
 from jam_unreal.packages import read_package
 
-from test_adapter import ADAPTER, bridge, run_command
-from test_inventory import FIXTURES, VERSIONS, file_of, fixture_project
+from .test_adapter import ADAPTER, bridge, run_command
+from .test_inventory import FIXTURES, VERSIONS, file_of, fixture_project
 
 DATA = "/Game/Fixture/Data/DA_Fields"
 LABEL = "/Game/Fixture/PAL_Fixture"

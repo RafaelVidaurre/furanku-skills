@@ -42,6 +42,16 @@ def test_two_islands_with_a_known_gap():
     assert not ids(uv_report.compare(metrics), False)
 
 
+def test_face_measurements_follow_triangle_order_including_flat_uvs():
+    faces = [square((0, 0), (0.1, 0.1), 0.2), square((2, 0), (0.5, 0.1), 0.2, flip=True),
+             square((4, 0), (0.8, 0.1), 0)]
+    layout = uv_report.measure(faces, texture_size=512)["_layout"]
+    assert layout["worldArea"] == pytest.approx([0.5] * 6)
+    assert layout["signedArea"] == pytest.approx([0.02, 0.02, -0.02, -0.02, 0, 0])
+    assert layout["zeroAreaFaces"].tolist() == [False] * 4 + [True, True]
+    assert layout["usableFaces"].tolist() == [True] * 4 + [False, False]
+
+
 def test_a_gap_smaller_than_the_minimum_is_measured_and_fails():
     metrics = uv_report.measure([square((0, 0), (0.1, 0.1), 0.3), square((2, 0), (0.4 + 3 / 1024, 0.1), 0.3)], texture_size=1024, min_gap_px=8)
     assert 1 <= metrics["padding"]["islandGapPx"] <= 3

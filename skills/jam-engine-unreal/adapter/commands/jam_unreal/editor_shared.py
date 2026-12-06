@@ -1,7 +1,6 @@
 """Helpers pasted into editor scripts (`# jam: include editor_shared`). They touch `unreal` only inside functions.
 
-Sources are always named relative to the project and resolved against the editor's own project folder, so an asset
-stores a project-relative source whichever machine the editor runs on.
+Sources are named relative to the Jam project. The editor resolves that root from its own .uproject directory.
 """
 import hashlib
 import os
@@ -9,7 +8,8 @@ import os
 
 def jam_project_dir():
     import unreal
-    return unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+    editor_dir = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+    return os.path.normpath(os.path.join(editor_dir, ARGS.get("_jamRoot", ".")))
 
 
 def jam_source(relative, sha256=None, project_dir=None):

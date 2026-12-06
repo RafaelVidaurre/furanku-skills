@@ -40,4 +40,4 @@ Runs only when the engine adapter's `import` takes the kind `animation` (`jam en
 
 ## delivery
 
-The clip accepted at the check step, with its clip report, recorded as `jam-3d-animate` says; the same `clip-report` check applies, and a person signs it off.
+Record the final clip and include its clip report when the recipe requires one. A person watches the clip and signs it off.

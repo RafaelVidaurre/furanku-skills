@@ -95,7 +95,13 @@ function inspect(dir, files) {
     return { state: entries.length ? 'foreign' : 'absent', modified: [] };
   }
   const marker = readJson(markerFile);
-  const modified = Object.entries(marker.files ?? {}).filter(([path, hash]) => existsSync(join(dir, path)) && sha(readFileSync(join(dir, path))) !== hash).map(([path]) => path);
+  const modified = [];
+  for (const [path, installedHash] of Object.entries(marker.files ?? {})) {
+    const target = join(dir, path);
+    if (!existsSync(target)) continue;
+    const currentHash = sha(readFileSync(target));
+    if (currentHash !== installedHash && currentHash !== files[path]) modified.push(path);
+  }
   return { state: marker.digest === digestOf(files) ? 'current' : 'outdated', marker, modified };
 }
 // Paths this bundle would newly take over that already hold someone else's content.

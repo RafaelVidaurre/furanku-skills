@@ -149,7 +149,8 @@ def measure(primitives, texture_size, min_gap_px=None, grid=GRID):
         p5, p50, p95 = (_percentile(density, world[usable], s) for s in (0.05, 0.5, 0.95))
         result["texelDensityPxPerMeter"] = {"p5": round(p5, 1), "median": round(p50, 1), "p95": round(p95, 1)}
         result["densitySpreadP95overP5"] = round(p95 / p5, 3) if p5 > 0 else None
-    result["_layout"] = {"uv": uv, "triangles": triangles, "island": island}
+    result["_layout"] = {"uv": uv, "triangles": triangles, "island": island,
+                         "worldArea": world, "signedArea": signed, "zeroAreaFaces": flat, "usableFaces": usable}
     return result
 
 

@@ -9,6 +9,7 @@ Only package versions this reader was checked against are read; anything else ra
 so the caller can fall back to the engine. Layout follows the engine's own serializers: FPackageFileSummary,
 FObjectImport, FObjectExport and FPackageReader.
 """
+import io
 import os
 import struct
 
@@ -277,7 +278,7 @@ def _bits(r):
     return [bool(words[i // 32] >> (i % 32) & 1) for i in range(n)]
 
 
-def _registry(r, s, names):
+def _registry(r, s):
     """(assets, dependency data offset) from the asset registry block."""
     if s["registry_offset"] <= 0:
         return [], -1
@@ -293,6 +294,17 @@ def _registry(r, s, names):
                 tags[key] = value
         assets.append({"path": path, "class": cls, "tags": tags})
     return assets, dependency_offset
+
+
+def asset_classes(header):
+    """Classes in the serialized asset registry, or an empty list for an unsupported package header."""
+    reader = _Reader(io.BytesIO(header), len(header))
+    try:
+        reader.window(0, 1 << 16)
+        assets, _ = _registry(reader, _summary(reader))
+        return [asset["class"] for asset in assets]
+    except (Unreadable, struct.error, UnicodeDecodeError):
+        return []
 
 
 def _dependency_flags(r, s, names, offset, n_imports, n_soft):
@@ -508,7 +520,7 @@ def read_package(path, package, fields=None):
             exports = _exports(r, s, names)  # assets come from the registry block
             soft = _soft_references(r, s, names)
             searchable = _searchable_names(r, s, names, imports, package)
-            registry, dependency_offset = _registry(r, s, names)
+            registry, dependency_offset = _registry(r, s)
             imports_used, soft_used, build = _dependency_flags(r, s, names, dependency_offset, len(imports), len(soft))
         except (struct.error, UnicodeDecodeError) as e:
             raise Unreadable("the header does not parse: %s" % e)

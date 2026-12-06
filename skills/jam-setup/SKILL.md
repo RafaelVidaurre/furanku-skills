@@ -83,6 +83,8 @@ Done when `jam config show spend` (or `review`) shows the person's choice and yo
 
 ## 7. Upgrading a project
 
+Fix reusable skill, toolkit and adapter defects in the furanku-skills source repository. Never patch installed copies. After the fix ships, install the affected skills from the release with `npx skills add RafaelVidaurre/furanku-skills@<tag> --skill <names...>`. Rerun this installer for toolkit changes and the adapter skill’s installation command for adapter changes. Keep project-specific behavior in the project’s recipes, configuration or own adapter.
+
 Step 2 does the upgrade (with `--recipes` when the project uses the asset pipeline). A version 1 configuration is migrated with it, and what could not be carried over exactly is listed under `configuration.notes`: pass those notes on to the person. To see the configuration change before it is written, run the installer with `--no-deps` (it replaces the toolkit and leaves `jam.config.json` alone), then `jam config migrate --dry-run`, then `jam config migrate`. What moves where, and how version 1 commands map to version 2: `tools/jam/docs/setup.md#upgrading-from-version-1`.
 
 When `jam doctor` warns on `skill names`, the project still has skills under names that changed: follow `tools/jam/docs/setup.md#renamed-skills`.
