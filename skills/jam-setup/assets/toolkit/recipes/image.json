@@ -10,6 +10,7 @@
     {
       "id": "concept",
       "title": "Concept image",
+      "action": "Make the concept image",
       "skill": "jam-concept",
       "guide": "toolkit:docs/recipes/image.md#concept",
       "paid": true,

@@ -15,7 +15,7 @@ import { Runs } from "../runs/Runs.ts"
 import { conditionFacts } from "../runs/status.ts"
 import { lines, table } from "../text.ts"
 import { Toolkit } from "../Toolkit.ts"
-import { STEP_WORKFLOW, stepWorkflowMarkdown, workflowMarkdown } from "./workflow.ts"
+import { firstWorkflow, firstWorkflowMarkdown, STEP_WORKFLOW, stepWorkflowMarkdown, workflowMarkdown } from "./workflow.ts"
 import { captureRecipe } from "./capture.ts"
 import { evaluateCondition } from "./conditions.ts"
 import { resolveGuide } from "./guides.ts"
@@ -178,8 +178,15 @@ const workflow = Command.make("workflow", {
     return true
   }))
   const shared = yield* write(STEP_WORKFLOW, stepWorkflowMarkdown(config.toolkit))
+  // A first image (the concept) has its own workflow, shared by every recipe that starts with it.
+  const first = firstWorkflow(recipe)
+  const firstCreated = first === undefined ? false : yield* write(first.path, firstWorkflowMarkdown(first.step, config.toolkit))
   const created = yield* write(path, markdown)
-  yield* output.emit({ path, created, step: STEP_WORKFLOW, stepCreated: shared }, `${created ? "Created" : "Using existing"} ${path}${shared ? `\nCreated ${STEP_WORKFLOW}` : ""}`)
+  const made = [shared ? STEP_WORKFLOW : null, firstCreated ? first!.path : null].filter((made) => made !== null)
+  yield* output.emit(
+    { path, created, step: STEP_WORKFLOW, stepCreated: shared, first: first?.path ?? null, firstCreated },
+    `${created ? "Created" : "Using existing"} ${path}${made.map((file) => `\nCreated ${file}`).join("")}`
+  )
 })).pipe(described("Prepare an editable overmAInd workflow from a resolved Jam recipe.", "jam recipe workflow prop"))
 
 export const recipe = Command.make("recipe").pipe(

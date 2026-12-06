@@ -89,40 +89,114 @@ test("a static prop can enter at delivery and skip the engine stages when no ada
 })
 
 function startable(invoke: (...args: string[]) => any) {
-  invoke("recipe", "workflow", "prop")
-  const listed = invoke("pipeline", "list").find((entry: { name: string }) => entry.name === "jam/prop")
-  assert.deepEqual(listed.starts.map((start: { name: string; at: string; inputs: string[] }) => [start.name, start.at, start.inputs]), [
+  const made = invoke("recipe", "workflow", "prop")
+  assert.equal(made.first, ".overmaind/workflows/jam/concept.md")
+  const listed = invoke("pipeline", "list")
+  const starts = (name: string) => listed.find((entry: { name: string }) => entry.name === name).starts
+    .map((start: { name: string; at: string; inputs: string[] }) => [start.name, start.at, start.inputs])
+  assert.deepEqual(starts("jam/prop"), [
     ["brief", "concept", ["run"]],
     ["image", "supplied", ["run", "image", "source"]],
   ])
-  assert.match(listed.inputs.find((input: { name: string }) => input.name === "run").description, /jam run start prop/)
+  // The concept workflow stands on its own: any Jam run whose recipe starts with a concept can use it.
+  assert.deepEqual(starts("jam/concept"), [
+    ["brief", "make", ["run", "recipe"]],
+    ["image", "supplied", ["run", "recipe", "image", "source"]],
+  ])
+  const prop = listed.find((entry: { name: string }) => entry.name === "jam/prop")
+  assert.match(prop.inputs.find((input: { name: string }) => input.name === "run").description, /jam run start prop/)
 }
 
-// Both ways into the prop pipeline must leave the same thing for the turnaround to build on:
-// an accepted concept record holding the image, whether it was supplied or generated.
-function reachTurnaround(root: string, invoke: (...args: string[]) => any, run: string, review: any, image: string) {
+type Invoke = (...args: string[]) => any
+const CONCEPT = ".overmaind/workflows/jam/concept.md"
+const STEP = ".overmaind/workflows/jam/step.md"
+
+/** The run tree under a root: each run with its workflow and visits, found through the visits' children. */
+function tree(invoke: Invoke, root: string) {
+  const runs: Array<{ id: string; workflow: string; visits: Array<any> }> = []
+  const walk = (id: string) => {
+    const history = invoke("pipeline", "history", id)
+    runs.push({ id, workflow: history.workflow, visits: history.visits })
+    for (const visit of history.visits) for (const child of visit.children ?? []) walk(child)
+  }
+  walk(root)
+  return runs
+}
+
+function jamRecord(root: string, invoke: Invoke, run: string) {
+  const status = invoke("run", "status", run)
+  const file = readJson(root, status.run) as { steps: { concept: { records: Array<{ id: string }> } }; jobs: unknown[] }
+  return { status, file, concept: file.steps.concept.records }
+}
+
+// Both ways in hand the turnaround the same thing: the accepted concept record holding the image.
+function accept(root: string, invoke: Invoke, run: string, review: any, image: string) {
   assert.equal(review.inputs.evidence.action, "review")
   assert.equal(review.inputs.evidence.step.id, "concept")
   invoke("run", "review", run, "concept", "--accept", "--relay", "fixture: use this concept")
   const turnaround = invoke("pipeline", "done", review.run, review.visit, "--claim", review.claim)
   assert.equal(turnaround.inputs.evidence.step.id, "turnaround")
   assert.equal(turnaround.inputs.evidence.step.state, "ready", "the turnaround is not waiting on its concept")
-  assert.deepEqual(turnaround.inputs.evidence.step.needs, ["concept"])
-  const status = invoke("run", "status", run)
-  const concept = status.steps.find((step: { step: string }) => step.step === "concept")
-  assert.equal(concept.state, "accepted")
-  const find = (value: unknown): any => {
-    if (Array.isArray(value)) return value.map(find).find(Boolean)
-    if (value === null || typeof value !== "object") return undefined
-    if ((value as { id?: unknown }).id === concept.record) return value
-    return Object.values(value).map(find).find(Boolean)
-  }
-  const record = find(readJson(root, status.run))
-  assert.deepEqual(record.files.map((file: { path: string }) => file.path), [image], "the accepted concept record holds the image")
+  assert.equal(turnaround.activeWorkflow, STEP)
+  const from = turnaround.inputs.from
+  assert.equal(from.step, "concept")
+  assert.equal(from.state, "accepted")
+  assert.deepEqual(from.files.map((file: { path: string }) => file.path), [image], "the turnaround is given the accepted concept image")
+  const { concept } = jamRecord(root, invoke, run)
+  assert.equal(from.record, concept.at(-1)?.id)
   return turnaround
 }
 
-test("a prop can begin from a concept image the person already has", () => {
+test("a prop makes its concept by calling the reusable concept workflow, and resuming neither remakes nor re-requests it", () => {
+  const { root, invoke } = project()
+  startable(invoke)
+  invoke("run", "start", "prop", "crate", "--brief-text", "A wooden supply crate")
+  const run = "crate:1"
+  const make = invoke("pipeline", "start", "jam/prop", "--start", "brief", "--input", JSON.stringify({ run }))
+  // prop → concept workflow → shared step workflow, where an agent makes the image.
+  const [prop, concept, step] = tree(invoke, make.run)
+  assert.deepEqual([prop!.workflow, concept!.workflow, step!.workflow], [".overmaind/workflows/jam/prop.md", CONCEPT, STEP])
+  assert.deepEqual(prop!.visits.map((visit) => visit.step), ["concept"])
+  assert.deepEqual(concept!.visits.map((visit) => visit.step), ["make"])
+  assert.equal(make.activeRun, step!.id)
+  assert.equal(make.step, "do")
+  assert.equal(make.inputs.evidence.step.id, "concept")
+  assert.equal(make.inputs.evidence.step.skill, "jam-concept")
+  assert.equal(make.inputs.from, null)
+
+  // The agent makes the image, then stops before reporting. A successor gets the same visit.
+  const candidate = "work/.scratch/crate.png"
+  write(root, candidate, png(24, 24, [90, 60, 30]))
+  invoke("run", "record", run, "concept", "--file", candidate, "--tool", "fixture", "--note", "Candidate image")
+  invoke("pipeline", "release", make.run, make.visit, "--claim", make.claim, "--note", "Recorded the candidate; not reported yet")
+  const successor = invoke("pipeline", "resume", make.run, "--agent", "successor")
+  assert.equal(successor.visit, make.visit, "resuming hands over the same visit instead of starting another generation")
+  const review = invoke("pipeline", "done", make.run, successor.visit, "--claim", successor.claim)
+  // Reading the record finds the recorded image: the next visit reviews it, it does not make another.
+  assert.equal(review.inputs.evidence.action, "review")
+
+  // Waiting on the reviewer, a resume gets no new visit, so the review is not asked for twice.
+  invoke("pipeline", "wait", make.run, review.visit, "--claim", review.claim, "--reason", "Awaiting the art lead's review")
+  const held = invoke("pipeline", "resume", make.run, "--agent", "another")
+  assert.notEqual(held.visit, review.visit)
+  assert.equal(held.status, "busy")
+  const turnaround = accept(root, invoke, run, review, candidate)
+
+  // Resuming after the concept is accepted continues at the turnaround.
+  const again = invoke("pipeline", "resume", make.run, "--agent", "later")
+  assert.equal(again.status, "busy", "the turnaround visit is held, and nothing new is opened")
+  const runs = tree(invoke, make.run)
+  assert.equal(runs.filter((entry) => entry.workflow === CONCEPT).length, 1, "the concept workflow ran once")
+  const generating = runs.flatMap((entry) => entry.visits)
+    .filter((visit) => visit.step === "do" && visit.inputs?.evidence?.step?.id === "concept" && visit.inputs.evidence.action !== "review")
+  assert.equal(generating.length, 1, "one generation visit for the concept")
+  const { file, concept: records } = jamRecord(root, invoke, run)
+  assert.equal(records.length, 1, "one concept image was recorded")
+  assert.deepEqual(file.jobs, [])
+  assert.equal(turnaround.inputs.from.record, records[0]?.id)
+})
+
+test("a prop can begin from a concept image the person already has, through the same concept workflow", () => {
   const { root, invoke } = project()
   startable(invoke)
   invoke("run", "start", "prop", "lamp", "--brief-text", "A brass desk lamp")
@@ -131,33 +205,33 @@ test("a prop can begin from a concept image the person already has", () => {
   write(root, image, png(32, 32, [180, 140, 40]))
   const supplied = invoke("pipeline", "start", "jam/prop", "--start", "image", "--input", JSON.stringify({ run, image, source: "sketch by the art lead" }))
   assert.equal(supplied.step, "supplied")
+  assert.equal(supplied.activeWorkflow, CONCEPT)
   assert.deepEqual(supplied.inputs, { run, image, source: "sketch by the art lead", toolkit: "tools/jam" })
   write(root, "work/.scratch/origin.md", "Supplied by the art lead at the start of the workflow.")
   invoke("run", "record", run, "concept", "--file", `concept=${image}`, "--source", "sketch by the art lead", "--source-evidence", "work/.scratch/origin.md", "--note", "Supplied at the start of the workflow")
   const review = invoke("pipeline", "done", supplied.run, supplied.visit, "--claim", supplied.claim)
-  reachTurnaround(root, invoke, run, review, image)
-  const steps = invoke("pipeline", "history", supplied.run).visits.map((visit: { step: string }) => visit.step)
-  assert.deepEqual(steps, ["supplied", "concept", "turnaround"])
+  assert.equal(review.activeWorkflow, STEP)
+  accept(root, invoke, run, review, image)
+  const [prop, concept] = tree(invoke, supplied.run)
+  assert.deepEqual(prop!.visits.map((visit) => visit.step), ["supplied", "turnaround"])
+  assert.equal(concept!.workflow, CONCEPT)
+  assert.deepEqual(concept!.visits.map((visit) => visit.step), ["supplied", "review"])
+  assert.equal(jamRecord(root, invoke, run).concept.length, 1, "nothing was generated")
 })
 
-test("a prop can make its concept with the shared step workflow and continue from its result", () => {
+test("the concept workflow can run on its own for an existing Jam run", () => {
   const { root, invoke } = project()
   startable(invoke)
-  invoke("run", "start", "prop", "crate", "--brief-text", "A wooden supply crate")
-  const run = "crate:1"
-  const make = invoke("pipeline", "start", "jam/prop", "--start", "brief", "--input", JSON.stringify({ run }))
-  assert.notEqual(make.activeRun, make.run, "the concept is made in a called run of the step workflow")
+  invoke("run", "start", "prop", "stool", "--brief-text", "A three-legged stool")
+  const run = "stool:1"
+  const make = invoke("pipeline", "start", "jam/concept", "--start", "brief", "--input", JSON.stringify({ run, recipe: "prop" }))
   assert.equal(make.step, "do")
-  assert.equal(make.inputs.evidence.step.id, "concept")
-  assert.equal(make.inputs.evidence.step.skill, "jam-concept")
-  const candidate = "work/.scratch/crate.png"
-  write(root, candidate, png(24, 24, [90, 60, 30]))
+  const candidate = "work/.scratch/stool.png"
+  write(root, candidate, png(16, 16, [120, 80, 40]))
   invoke("run", "record", run, "concept", "--file", candidate, "--tool", "fixture", "--note", "Candidate image")
   const review = invoke("pipeline", "done", make.run, make.visit, "--claim", make.claim)
-  const turnaround = reachTurnaround(root, invoke, run, review, candidate)
-  const root_ = invoke("pipeline", "history", make.run)
-  const concept = root_.visits.find((visit: { step: string }) => visit.step === "concept")
-  assert.equal(concept.result.outcome, "settled")
-  assert.equal(concept.result.record.state, "accepted")
-  assert.equal(turnaround.activeWorkflow, ".overmaind/workflows/jam/step.md")
+  invoke("run", "review", run, "concept", "--accept", "--relay", "fixture: accepted")
+  const finished = invoke("pipeline", "done", review.run, review.visit, "--claim", review.claim)
+  assert.equal(finished.outputs.outcome, "settled")
+  assert.deepEqual(finished.outputs.record.files.map((file: { path: string }) => file.path), [candidate])
 })

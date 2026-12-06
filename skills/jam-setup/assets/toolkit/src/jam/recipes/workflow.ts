@@ -1,12 +1,15 @@
 // Scaffold editable overmAInd graphs from the project's resolved recipes.
 // Jam owns the evidence for each visit. Routes belong to the Markdown files.
 //
-// Two files are written under .overmaind/workflows/jam/:
+// Files written under .overmaind/workflows/jam/:
 //   step.md      one recipe step brought to a settled record: read the record,
 //                do the operation or its review, recover a provider job
-//   <recipe>.md  the recipe as a pipeline of steps, each a call to step.md,
-//                with a start from the brief and, when the first step makes
-//                a single image, a start from an image the person already has
+//   <first>.md   when a recipe's first step makes one image (the concept):
+//                that image made from the brief or adopted from a file the
+//                person already has, then reviewed. Any recipe whose first
+//                step has that id calls it, and it can run on its own.
+//   <recipe>.md  the recipe as a pipeline of stages, each a call to step.md,
+//                after the first workflow when there is one
 import { posix } from "node:path"
 import { raise } from "../../kernel/errors.ts"
 import type { Produces, ResolvedRecipe, ResolvedStep } from "./schema.ts"
@@ -46,6 +49,7 @@ export function stepWorkflowMarkdown(toolkit: string) {
         run: "The Jam attempt, as subject:attempt.",
         recipe: "The recipe that attempt follows.",
         step: "The recipe step to settle.",
+        from: "The accepted record this step builds on, as the step before it returned it, or null.",
       }),
       "outputs:",
       "  outcome: $last.outcome",
@@ -64,7 +68,7 @@ export function stepWorkflowMarkdown(toolkit: string) {
     "Reads what Jam has stored for this step: its record, review and the run's provider jobs. It does not open the files; the operation and its review do that.",
     routes({ settled: "end", work: "do", jobs: "resolve", recheck: "end" }),
     "## Do the operation or its review",
-    flow({ id: "do", use: perform, with: { run: "$input.run", evidence: "$last", toolkit } }),
+    flow({ id: "do", use: perform, with: { run: "$input.run", evidence: "$last", from: "$input.from", toolkit } }),
     routes({ done: "read" }),
     "## Resolve a provider job",
     flow({ id: "resolve", with: { run: "$input.run", evidence: "$last", toolkit } }),
@@ -89,13 +93,12 @@ const gateText = (step: ResolvedStep) =>
   : "It has no review gate."
 
 /** What a stage does, from what, and how it is gated: the first sentence is the card summary. */
-export function stageText(recipe: ResolvedRecipe, step: ResolvedStep, supplied: boolean) {
+export function stageText(recipe: ResolvedRecipe, step: ResolvedStep) {
   const titles = step.needs.map((id) => recipe.steps.find((other) => other.id === id)?.title ?? id)
   const who = step.run !== undefined ? `The toolkit runs \`jam ${step.run.join(" ")}\`` : step.skill !== undefined ? `An agent uses \`${step.skill}\`` : "An agent"
   const what = step.produces.length ? ` to make ${list(step.produces.map(made))}` : ""
   const from = titles.length ? ` from the accepted ${list(titles)}` : " from the run's brief"
   const sentences = [`${who}${what}${from}.`]
-  if (supplied) sentences.push("When the run began from a supplied image, that image is reviewed here instead.")
   sentences.push(gateText(step))
   if (step.paid) sentences.push("It uses a paid provider: existing jobs are checked and spending is authorized before anything is submitted.")
   if (step.when !== undefined) sentences.push(`It is skipped automatically unless ${Object.entries(step.when).map(([k, v]) => `${k} ${typeof v === "string" ? v : JSON.stringify(v)}`).join(" and ")} holds.`)
@@ -103,65 +106,130 @@ export function stageText(recipe: ResolvedRecipe, step: ResolvedStep, supplied: 
   return sentences.join(" ")
 }
 
+const heading = (step: ResolvedStep) => step.action ?? step.title
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+
 /** The first step can begin from an existing file when it makes exactly one image that later steps use. */
 const suppliable = (recipe: ResolvedRecipe, first: ResolvedStep) =>
-  recipe.steps.length > 1 && first.produces.length === 1 && first.produces[0]!.kind === "image" && first.produces[0]!.keys === undefined
+  recipe.steps.length > 1 && first.needs.length === 0 && first.produces.length === 1 && first.produces[0]!.kind === "image" && first.produces[0]!.keys === undefined
 
-export function workflowMarkdown(recipe: ResolvedRecipe, toolkit: string) {
-  const ordered: ResolvedStep[] = []
+const ordered = (recipe: ResolvedRecipe) => {
+  const steps: ResolvedStep[] = []
   const seen = new Set<string>()
-  while (ordered.length < recipe.steps.length) {
+  while (steps.length < recipe.steps.length) {
     const next = recipe.steps.find(step => !seen.has(step.id) && step.needs.every(id => seen.has(id)))
     if (!next) return raise("invalid", `Unresolved dependencies in ${recipe.id}`)
-    ordered.push(next)
+    steps.push(next)
     seen.add(next.id)
   }
-  const first = ordered[0]
-  if (!first) return raise("invalid", "A pipeline needs at least one step")
-  const supply = suppliable(recipe, first)
+  if (!steps[0]) return raise("invalid", "A pipeline needs at least one step")
+  return steps
+}
+
+/** The reusable workflow for a recipe's first image, when it has one. */
+export const firstWorkflow = (recipe: ResolvedRecipe) => {
+  const first = ordered(recipe)[0]!
+  return suppliable(recipe, first) ? { step: first, path: `${DIR}/${first.id}.md` } : undefined
+}
+
+const supplyInputs = (title: string) => ({
+  image: `Project-relative path of a ${lower(title)} you already have.`,
+  source: "Where that image came from and why it may be used, for example \"sketch by the art lead, 2026-11-30\".",
+})
+
+/** Make a run's first image from its brief, or adopt one the person has, and take it through review. */
+export function firstWorkflowMarkdown(first: ResolvedStep, toolkit: string) {
+  const title = first.title
   const role = first.produces[0]?.role ?? first.id
+  const bind = { run: "$input.run", recipe: "$input.recipe", step: first.id, from: null }
+  return [
+    `# ${title}`,
+    `Make the ${lower(title)} of a Jam run from its brief, or adopt one the person already has, and take it through the step's review. It returns the accepted record, so the steps after it build on that image. Any recipe whose first step is \`${first.id}\` can call it, and it can be started on its own for an existing Jam run.`,
+    [
+      "```flow",
+      described("inputs", {
+        run: "The Jam attempt, as subject:attempt.",
+        recipe: `The recipe that attempt follows. Its \`${first.id}\` step makes the image.`,
+        ...supplyInputs(title),
+      }),
+      "starts:",
+      "  brief:",
+      "    at: make",
+      "    inputs: [run, recipe]",
+      `    description: ${yaml(`Make the ${lower(title)} from the run's brief`)}`,
+      "  image:",
+      "    at: supplied",
+      "    inputs: [run, recipe, image, source]",
+      `    description: ${yaml(`Begin from a ${lower(title)} you already have`)}`,
+      "outputs:",
+      "  outcome: $last.outcome",
+      "  record: $last.record",
+      "```",
+    ].join("\n"),
+    `## ${heading(first)}`,
+    flow({ id: "make", call: "./step.md", with: bind }),
+    `An agent uses the skill the recipe names for \`${first.id}\` to make candidates from the run's brief until one passes the step's review gate. ${first.paid ? "It uses a paid provider: existing jobs are checked and spending is authorized before anything is submitted." : ""}`.trim(),
+    routes({ done: "end" }),
+    `## Record the supplied ${lower(title)}`,
+    flow({ id: "supplied", with: { run: "$input.run", image: "$input.image", source: "$input.source", toolkit } }),
+    [
+      `Record \`image\` as this run's ${lower(title)}, so later steps build on it exactly as they would on a generated one. Nothing is generated.`,
+      `Write a short origin note in the run folder first: what the image is, the \`source\` you were given, and who supplied it. Then run \`node ${toolkit}/jam.mjs run record <run> ${first.id} --file ${role}=<image> --source "<source>" --source-evidence <origin note> --note "Supplied at the start of the workflow"\`.`,
+      "If Jam refuses the file, report why and put this visit on wait for a corrected image. Report the record as the result.",
+    ].join("\n\n"),
+    `## Review the supplied ${lower(title)}`,
+    flow({ id: "review", call: "./step.md", with: bind }),
+    `The supplied image goes through the step's review gate like a generated one. If the reviewer sends it back, an agent makes a new candidate with the skill the recipe names for \`${first.id}\`.`,
+  ].join("\n\n") + "\n"
+}
+
+export function workflowMarkdown(recipe: ResolvedRecipe, toolkit: string) {
+  const steps = ordered(recipe)
+  const first = steps[0]!
+  const shared = firstWorkflow(recipe)
   const inputs: Record<string, string> = {
     run: `The Jam attempt this workflow follows, as subject:attempt. Create it first with \`jam run start ${recipe.id} <subject> --brief-text "…"\`; its brief says what to make.`,
-  }
-  if (supply) {
-    inputs.image = `Project-relative path of a ${first.title.toLowerCase()} you already have.`
-    inputs.source = "Where that image came from and why it may be used, for example \"sketch by the art lead, 2026-11-30\"."
+    ...(shared ? supplyInputs(first.title) : {}),
   }
   const header = ["```flow", described("inputs", inputs)]
-  if (supply)
+  if (shared)
     header.push(
       "starts:",
       "  brief:",
       `    at: ${first.id}`,
       "    inputs: [run]",
-      `    description: ${yaml(`Make the ${first.title.toLowerCase()} from the run's brief`)}`,
+      `    description: ${yaml(`Make the ${lower(first.title)} from the run's brief`)}`,
       "  image:",
       "    at: supplied",
       "    inputs: [run, image, source]",
-      `    description: ${yaml(`Begin from a ${first.title.toLowerCase()} you already have`)}`,
+      `    description: ${yaml(`Begin from a ${lower(first.title)} you already have`)}`,
     )
   header.push('outputs: {"receipt":"$last"}', "```")
   const parts = [`# ${recipe.title}`, recipe.when ?? recipe.description ?? recipe.title, header.join("\n")]
-  if (supply) {
-    parts.push(
-      `## Record the supplied ${first.title.toLowerCase()}`,
-      flow({ id: "supplied", with: { run: "$input.run", image: "$input.image", source: "$input.source", toolkit } }),
-      [
-        `Record \`image\` as this run's ${first.title.toLowerCase()}, so later steps build on it exactly as they would on a generated one.`,
-        `Write a short origin note in the run folder first: what the image is, the \`source\` you were given, and who supplied it. Then run \`node ${toolkit}/jam.mjs run record <run> ${first.id} --file ${role}=<image> --source "<source>" --source-evidence <origin note> --note "Supplied at the start of the workflow"\`.`,
-        "If Jam refuses the file, report why and put this visit on wait for a corrected image. Report the record as the result.",
-      ].join("\n\n"),
-    )
-  }
-  const binding = (step: ResolvedStep) => ({ run: "$input.run", recipe: recipe.id, step: step.id })
-  for (const [index, step] of ordered.entries()) {
-    const after = ordered[index + 1]?.id ?? "verify-delivery"
-    const settings: Record<string, unknown> = { id: step.id, call: "./step.md", with: binding(step) }
+  const second = steps[1]?.id ?? "verify-delivery"
+  for (const [index, step] of steps.entries()) {
+    const after = steps[index + 1]?.id ?? "verify-delivery"
+    if (index === 0 && shared) {
+      const call = `./${posix.basename(shared.path)}`
+      parts.push(
+        `## ${heading(step)}`,
+        flow({ id: step.id, call, start: "brief", with: { run: "$input.run", recipe: recipe.id } }),
+        stageText(recipe, step),
+        routes({ done: second }),
+        `## Adopt a ${lower(step.title)} you already have`,
+        flow({ id: "supplied", call, start: "image", with: { run: "$input.run", recipe: recipe.id, image: "$input.image", source: "$input.source" } }),
+        `Records the image you supplied as this run's ${lower(step.title)}, with where it came from, and takes it through the same review. Nothing is generated; the steps after it build on the supplied image exactly as on a generated one.`,
+      )
+      continue
+    }
+    // Each stage names the accepted record it builds on: what the stage before it returned.
+    const settings: Record<string, unknown> = { id: step.id, call: "./step.md", with: { run: "$input.run", recipe: recipe.id, step: step.id, from: index === 0 ? null : "$last.record" } }
     // The first step needs nothing, so it cannot be held up by another step.
     if (index > 0) settings.select = "outcome"
-    parts.push(`## ${step.title}`, flow(settings), stageText(recipe, step, supply && index === 0))
+    parts.push(`## ${heading(step)}`, flow(settings), stageText(recipe, step))
     if (index > 0) parts.push(routes({ settled: after, recheck: first.id }))
   }
+  const ids = steps.map((s) => s.id)
   const outcomes = {
     complete: "Every step is settled and the run is delivered, or it has nothing to deliver.",
     deliver: "Every step is settled and the files are not delivered yet.",
@@ -170,7 +238,7 @@ export function workflowMarkdown(recipe: ResolvedRecipe, toolkit: string) {
   }
   parts.push(
     "## Verify delivery",
-    ["```flow", "id: verify-delivery", `check: ${yaml(check(toolkit))}`, described("outcomes", outcomes), `with: ${yaml({ run: "$input.run", recipe: recipe.id, steps: ordered.map((s) => s.id) })}`, "```"].join("\n"),
+    ["```flow", "id: verify-delivery", `check: ${yaml(check(toolkit))}`, described("outcomes", outcomes), `with: ${yaml({ run: "$input.run", recipe: recipe.id, steps: ids })}`, "```"].join("\n"),
     "Reads the Jam record of the whole run: whether every step is settled and whether its files were delivered.",
     routes({ complete: "end", deliver: "deliver-files", recheck: first.id, jobs: "resolve-job" }),
     "## Deliver files",

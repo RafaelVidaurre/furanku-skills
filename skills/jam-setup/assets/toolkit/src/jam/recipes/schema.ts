@@ -33,6 +33,7 @@ export type Condition = typeof Condition.Type
 export const Step = Schema.Struct({
   id: Id,
   title: opt(Text),
+  action: opt(Text.pipe(Schema.annotate({ description: "The step as something to do, e.g. \"Generate the mesh\": the heading of the step in workflow graphs (default: the title)" }))),
   skill: opt(Text.pipe(Schema.annotate({ description: "The skill that knows how to do the step" }))),
   guide: opt(Text.pipe(Schema.annotate({
     description: "Document with the step's instructions and an optional #anchor: a project-relative path, or toolkit:<path> for one the toolkit ships"
@@ -84,6 +85,8 @@ export type Recipe = typeof Recipe.Type
 export interface ResolvedStep {
   readonly id: string
   readonly title: string
+  /** The step as something to do, for workflow headings; absent when the recipe gives none. */
+  readonly action?: string
   readonly skill?: string
   readonly guide?: string
   /** Guides of base recipes this step's own guide was layered over, nearest base first. Followed after `guide`. */

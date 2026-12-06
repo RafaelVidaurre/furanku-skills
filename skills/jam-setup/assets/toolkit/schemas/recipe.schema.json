@@ -95,6 +95,11 @@
                 "type": "string",
                 "pattern": "\\S"
               },
+              "action": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "The step as something to do, e.g. \"Generate the mesh\": the heading of the step in workflow graphs (default: the title)"
+              },
               "skill": {
                 "type": "string",
                 "pattern": "\\S",

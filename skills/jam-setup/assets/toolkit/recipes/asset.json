@@ -10,6 +10,7 @@
     {
       "id": "concept",
       "title": "Concept image",
+      "action": "Make the concept image",
       "skill": "jam-concept",
       "guide": "toolkit:docs/recipes/asset.md#concept",
       "paid": true,
@@ -25,6 +26,7 @@
     {
       "id": "turnaround",
       "title": "Five-view turnaround",
+      "action": "Make the five-view turnaround",
       "needs": [
         "concept"
       ],
@@ -52,6 +54,7 @@
     {
       "id": "mesh",
       "title": "Generated mesh",
+      "action": "Generate the mesh",
       "needs": [
         "turnaround"
       ],
@@ -70,6 +73,7 @@
     {
       "id": "topology",
       "title": "Topology to budget",
+      "action": "Retopologize to budget",
       "needs": [
         "mesh"
       ],
@@ -91,6 +95,7 @@
     {
       "id": "uv",
       "title": "UV layout",
+      "action": "Lay out the UVs",
       "needs": [
         "topology"
       ],
@@ -109,6 +114,7 @@
     {
       "id": "texture",
       "title": "Textures and materials",
+      "action": "Texture and assign materials",
       "needs": [
         "uv"
       ],
@@ -130,6 +136,7 @@
     {
       "id": "delivery",
       "title": "Final model and sign-off",
+      "action": "Assemble the final model for sign-off",
       "needs": [
         "topology",
         "uv",

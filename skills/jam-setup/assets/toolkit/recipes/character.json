@@ -35,6 +35,7 @@
     {
       "id": "rig",
       "title": "Skinned model on a skeleton, with pose evidence",
+      "action": "Rig the model on a skeleton",
       "after": "texture",
       "needs": [
         "texture"
@@ -68,6 +69,7 @@
     {
       "id": "conform",
       "title": "Conform the rig to the engine's skeleton",
+      "action": "Conform the rig to the engine's skeleton",
       "after": "rig",
       "needs": [
         "rig"
@@ -96,6 +98,7 @@
     {
       "id": "import",
       "title": "Engine import",
+      "action": "Import into the engine",
       "after": "conform",
       "needs": [
         "rig",
