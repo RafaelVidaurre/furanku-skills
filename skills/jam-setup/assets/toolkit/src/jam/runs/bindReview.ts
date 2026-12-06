@@ -7,6 +7,7 @@ import { attempt, attemptPromise, fail } from "../../kernel/errors.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { jam, registerWait } from "./handoff.ts"
 import { register, stateDirectory, visitProgress } from "./handoffStore.ts"
+import { described } from "../cliSupport.ts"
 import { Runs } from "./Runs.ts"
 import { latestRecord } from "./schema.ts"
 import { requestReview } from "./review.ts"
@@ -111,8 +112,9 @@ export const bindReview = Command.make(
       )
     })
 ).pipe(
-  Command.withDescription(
-    "Bind the claimed human-review visit to its catalog submission. The catalog continues the workflow after the verdict."
+  described(
+    "Bind the claimed human-review visit to its catalog submission. The catalog continues the workflow after the verdict.",
+    "jam run await-review <workflow-run> <visit> --claim <claim>"
   )
 )
 
@@ -147,7 +149,8 @@ export const watchReview = Command.make(
       }
     })
 ).pipe(
-  Command.withDescription(
-    "Wait for the catalog handoff, then resume the next authored step. On timeout, the same command can be called again."
+  described(
+    "Wait for the catalog handoff, then resume the next authored step. On timeout, the same command can be called again.",
+    "jam run watch-review <workflow-run> <visit> --seconds 60 --json"
   )
 )

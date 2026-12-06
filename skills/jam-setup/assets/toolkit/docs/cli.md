@@ -397,6 +397,12 @@ jam run await-review <workflow-run> <visit> [flags]
 |---|---|
 | `--claim <string>` | **Required.**  |
 
+Example:
+
+```
+jam run await-review <workflow-run> <visit> --claim <claim>
+```
+
 ### run watch-review
 
 Wait for the catalog handoff, then resume the next authored step. On timeout, the same command can be called again.
@@ -408,6 +414,12 @@ jam run watch-review <workflow-run> <visit> [flags]
 | Flag | Meaning |
 |---|---|
 | `--seconds <integer>` |  |
+
+Example:
+
+```
+jam run watch-review <workflow-run> <visit> --seconds 60 --json
+```
 
 ### run publish
 
