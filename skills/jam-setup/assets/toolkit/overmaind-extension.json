@@ -7,6 +7,9 @@
         "concept": { "label": "Concept image", "presentations": ["image", "file"] },
         "image": { "label": "Image", "presentations": ["image", "file"] },
         "turnaround": { "label": "Turnaround", "presentations": ["image", "file"] },
+        "uv": { "label": "UVs", "presentations": ["image", "file"] },
+        "topology": { "label": "Topology", "presentations": ["image", "file"] },
+        "texture": { "label": "Textures", "presentations": ["image", "file"] },
         "model": { "label": "3D model", "presentations": ["model", "image", "file"] }
       }
     }

@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { targets } from "../../src/jam/runs/syncResults.ts"
 import { test } from "node:test"
 import { jamProject, png, readJson, TOOLKIT, write } from "./fixtures.ts"
 
@@ -10,6 +11,7 @@ function project() {
   const root = jamProject({ git: true })
   const executable = join(TOOLKIT, "jam.mjs")
   write(root, "tools/jam/jam.mjs", `await import(${JSON.stringify(pathToFileURL(executable).href)})\n`)
+  write(root, "tools/jam/overmaind-extension.json", readFileSync(join(TOOLKIT, "overmaind-extension.json")))
   write(root, "tools/jam/workflows/perform-and-publish.md", readFileSync(join(TOOLKIT, "workflows/perform-and-publish.md")))
   function invoke(...args: string[]) {
     const reply = spawnSync(process.execPath, [executable, ...args, "--json"], { cwd: root, encoding: "utf8",
@@ -266,4 +268,49 @@ test("the concept workflow can run on its own for an existing Jam run", () => {
   const finished = invoke("pipeline", "done", review.run, review.visit, "--claim", review.claim)
   assert.equal(finished.outputs.outcome, "settled")
   assert.deepEqual(finished.outputs.record.files.map((file: { path: string }) => file.path), [candidate])
+})
+
+test("stage links follow the recorded revision and preserve the contents of reviews", () => {
+  const inputs = {run: "lantern:2", recipe: "prop", step: "uv"}
+  const visit = {ended: "closed", children: [], publications: []}
+  const action = (action: string, record: string) => ({...visit, id: action + record,
+    inputs: {run: inputs.run, evidence: {id: "lantern", n: 2, action, step: {id: "uv"}}}, result: {record}})
+  const settled = (record: string) => ({...visit, id: record, inputs, outcome: "settled", result: {step: "uv", outcome: "settled", record}})
+  const history = {run: "child", inputs, visits: [action("work", "old"), action("review", "old"), settled("old"), settled("new"),
+    {...settled("foreign"), inputs: {...inputs, run: "lantern:1"}},
+    {...settled("aggregate"), children: ["nested"]},
+    {...visit, id: "unfinished", ended: "", inputs, outcome: "settled", result: {step: "uv", outcome: "settled", record: "unfinished"}}]}
+  assert.deepEqual(targets(history).map(v => [v.visit, v.relation]), [["workold", "made"], ["new", "supplied"]])
+  assert.deepEqual(targets(history, "old").map(v => v.visit), ["workold"])
+})
+
+test("historical backfill and automatic settlement attach the exact output once", () => {
+  const {root, invoke} = project()
+  invoke("recipe", "workflow", "image")
+  invoke("run", "start", "image", "lamp", "--brief-text", "A ceramic lamp")
+  const file = "work/.scratch/lamp.png"
+  write(root, file, png(16, 16))
+  const {records} = invoke("run", "record", "lamp:1", "concept", "--file", file, "--tool", "fixture", "--note", "Candidate")
+  invoke("run", "review", "lamp:1", "concept", "--accept", "--relay", "fixture: approved")
+  const args = ["start", "jam/image", "--input", '{"run":"lamp:1"}']
+  // A raw core invocation has no Jam post-commit publisher, just like a run made before this update.
+  const raw = spawnSync(process.execPath, [join(TOOLKIT, "node_modules/overmaind/bin/overmaind"), ...args, "--json"],
+    {cwd: root, encoding: "utf8", env: {...process.env, JAM_ROOT: root, JAM_NO_INSTALL: "1", OVERMAIND_STATE_DIR: join(root, "state")}})
+  assert.equal(raw.status, 0, raw.stderr)
+  const {run} = JSON.parse(raw.stdout)
+  const sync = (...flags: string[]) => invoke("pipeline", "sync-results", run, ...flags)
+  const dry = sync("--dry-run")
+  assert.equal(dry.wouldLink, 1)
+  assert.equal(dry.entries[0].record, records[0].record)
+  assert.equal(dry.entries[0].relation, "supplied")
+  const linked = sync()
+  assert.equal(linked.linked, 1)
+  assert.equal(linked.entries[0].receipt, dry.entries[0].receipt)
+  assert.equal(sync().alreadyLinked, 1)
+  const automatic = invoke("pipeline", ...args)
+  assert.equal(invoke("pipeline", "sync-results", automatic.run, "--dry-run").alreadyLinked, 1)
+  write(root, file, png(16, 16, [40, 100, 160]))
+  const changed = sync("--dry-run")
+  assert.equal(changed.unavailable, 1)
+  assert.match(changed.entries[0].message, /changed since record/)
 })

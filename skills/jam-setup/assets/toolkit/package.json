@@ -24,7 +24,7 @@
     "effect": "4.1.4",
     "htm": "3.1.1",
     "marked": "18.2.0",
-    "overmaind": "https://github.com/RafaelVidaurre/overmAInd/releases/download/v0.7.3/overmaind-0.7.3.tgz",
+    "overmaind": "https://github.com/RafaelVidaurre/overmAInd/releases/download/v0.8.0/overmaind-0.8.0.tgz",
     "playwright": "1.65.0",
     "preact": "11.2.0",
     "three": "0.187.0"

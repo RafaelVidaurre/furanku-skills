@@ -1,6 +1,7 @@
 // Adapt Jam's current evidence to a named outcome for an overmAInd check.
 // External work (generation, requests for review, delivery) stays in agent visits.
-import { readFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import * as Command from "effect/cli/Command"
 import * as Effect from "effect/Effect"
 import { Output } from "../../kernel/cli.ts"
@@ -37,6 +38,11 @@ export const observe = Command.make("observe", {}, () => Effect.gen(function*() 
   if (isSettled(step.state)) {
     // The settled record's files go with it, so the next step can name what it builds on.
     const record = opened.ref.run.steps[step.step]?.records.find(candidate => candidate.id === step.record)
+    // Notify only the advancing Jam invocation. Standalone inspection has no post-commit work.
+    const {JAM_SETTLED_VISITS: signals, OVERMAIND_RUN_ID: run, OVERMAIND_VISIT_ID: visit} = process.env
+    if (record && signals && run && visit && /^[a-f0-9-]{36}$/.test(run) && /^[a-f0-9-]{36}$/.test(visit)) {
+      yield* attempt("queue stage publication", () => writeFileSync(join(signals, run + "." + visit), process.cwd(), {mode: 0o600}))
+    }
     return yield* report("settled", { ...step, files: (record?.files ?? []).map(({ role, key, path }) => ({ role, ...(key === undefined ? {} : { key }), path })) })
   }
   if (step.state === "waiting" || step.state === "blocked") return yield* report("recheck", step)

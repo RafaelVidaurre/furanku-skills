@@ -3,8 +3,9 @@
 // installed: it checks the Node version, installs the toolkit's npm packages the first time (a
 // fresh clone or worktree has none), and then hands over to the command itself.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -47,8 +48,9 @@ if (!installed) {
 
 const args = process.argv.slice(2);
 const commandIndex = args.findIndex((arg, index) => !arg.startsWith('-') && args[index - 1] !== '--root');
-if (args[commandIndex] === 'pipeline' && ['review', 'review-watch'].includes(args[commandIndex + 1])) {
-  args.splice(commandIndex, 2, 'run', args[commandIndex + 1] === 'review' ? 'await-review' : 'watch-review');
+const aliases = new Map([['review', 'await-review'], ['review-watch', 'watch-review'], ['sync-results', 'sync-results']]);
+if (args[commandIndex] === 'pipeline' && aliases.has(args[commandIndex + 1])) {
+  args.splice(commandIndex, 2, 'run', aliases.get(args[commandIndex + 1]));
   process.argv.splice(2, process.argv.length, ...args);
   await import('./src/cli/main.ts');
 } else if (args[commandIndex] === 'pipeline') {
@@ -58,7 +60,36 @@ if (args[commandIndex] === 'pipeline' && ['review', 'review-watch'].includes(arg
     if (args[i] === '--root') args[i++] = '--project';
   }
   process.argv.splice(2, process.argv.length, ...args);
-  await import('./node_modules/overmaind/bin/overmaind');
+  // A mechanical check runs inside the workflow writer's transaction. It names its exact visit
+  // here so publication starts after the writer commits. Idle polls never scan runs or hash files.
+  const advances = args.some(arg => ['start', 'next', 'resume', 'done'].includes(arg));
+  const signals = advances ? mkdtempSync(join(tmpdir(), 'jam-settled-')) : undefined;
+  try {
+    if (signals) process.env.JAM_SETTLED_VISITS = signals;
+    await import('./node_modules/overmaind/bin/overmaind');
+    if (signals && !process.exitCode) {
+      delete process.env.JAM_SETTLED_VISITS;
+      for (const name of readdirSync(signals)) {
+        const [run, visit] = name.split('.');
+        if (!/^[a-f0-9-]{36}$/.test(run) || !/^[a-f0-9-]{36}$/.test(visit)) continue;
+        try {
+          const root = readFileSync(join(signals, name), 'utf8');
+          const sync = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--root', root, 'run', 'sync-results', run,
+            '--visit', visit, '--json'], { cwd: root, encoding: 'utf8', timeout: 120000 });
+          if (sync.status !== 0) throw Error('sync command failed');
+          const result = JSON.parse(sync.stdout);
+          if (result.unavailable) throw Error(result.entries.find(entry => entry.status === 'unavailable').message);
+        } catch (error) {
+          say(`jam: workflow advanced; visit results need attention (${error.message}). Retry: jam pipeline sync-results ${run}`);
+        }
+      }
+    }
+  } finally {
+    if (signals) {
+      delete process.env.JAM_SETTLED_VISITS;
+      rmSync(signals, { recursive: true, force: true });
+    }
+  }
 } else {
   await import('./src/cli/main.ts');
 }

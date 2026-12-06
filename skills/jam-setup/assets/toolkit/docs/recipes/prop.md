@@ -43,7 +43,7 @@ Find `--front-from` on a front still. Done when the report's `sizeAfterMeters` m
 **When the generated mesh is already within budget, unwrapped and textured,** that one command finishes topology, UVs and textures together. Make each step's evidence on its output (`jam-3d-retopo`, `jam-3d-uv` and `jam-3d-texture` say which), then record the three in one call:
 
 ```
-jam run record <id> topology uv texture --file model=<work>/<id>.glb --evidence <topology report> --evidence <wire sheet> --evidence <uv report> --evidence <texture report> --evidence <textured sheet> --note "<what the generation gave and what was normalised>" --job <job> --accept "<what you checked>"
+jam run record <id> topology uv texture --file model=<work>/<id>.glb --evidence topology-report=<topology report> --evidence wire=<wire sheet> --evidence uv-report=<uv report> --evidence uv-layout=<layout image> --evidence uv-checker=<checker sheet> --evidence texture-report=<texture report> --evidence lit=<lit sheet> --evidence unlit=<unlit sheet> --note "<what the generation gave and what was normalised>" --job <job> --accept "<what you checked>"
 ```
 
 A generated layout usually fails the default padding and density thresholds of the UV report. Keep it when the textured stills show no seam at the distance the game's camera sees the prop, stating the thresholds it does meet (`--min-gap-px`, `--max-density-spread`) in the note; otherwise unwrap and bake locally as the separate steps below.

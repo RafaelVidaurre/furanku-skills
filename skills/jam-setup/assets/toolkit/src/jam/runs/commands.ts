@@ -14,6 +14,7 @@ import { listJobs, openJob, updateJobState } from "./jobs.ts"
 import { describeNext, outputText, waitingText } from "./next.ts"
 import { recordSteps } from "./record.ts"
 import { requestReview, reviewedStatus, reviewStep, skipStep } from "./review.ts"
+import { syncResults } from "./syncResults.ts"
 import { stageRecord } from "./publication.ts"
 import { bindReview, watchReview } from "./bindReview.ts"
 import { observe } from "./observe.ts"
@@ -34,6 +35,17 @@ const publish = Command.make("publish", {
   const result = yield* stageRecord(context, step, record)
   yield* (yield* Output).emit(result, result.receipt ?? "No visual outputs on this record.")
 })).pipe(described("Stage this record's visual outputs for a workflow visit.", "jam run publish lantern:1 concept --record r1 --json"))
+
+const sync = Command.make("sync-results", {
+  run: Argument.String("workflow-run"), visit: text("visit", "Limit reconciliation to one completed visit of this run"),
+  dryRun: flag("dry-run", "Verify exact revisions and preview missing links")
+}, ({run, visit, dryRun}) => Effect.gen(function*() {
+  const result = yield* syncResults(run, dryRun, maybe(visit))
+  yield* (yield* Output).emit(result, lines(
+    `${result.linked} linked, ${result.wouldLink} would link, ${result.alreadyLinked} already linked, ${result.noVisuals} without visuals, ${result.unavailable} unavailable`,
+    ...result.entries.filter(e => "message" in e).map(e => `${e.attempt} ${e.record}: ${e.message}`)
+  ))
+})).pipe(described("Attach recorded Jam outputs to their completed workflow visits.", "jam pipeline sync-results <workflow-run> --dry-run"))
 
 const gateText = (status: RunStatus["steps"][number]): string => {
   const who = status.gate.required === "human" && status.reviewer !== undefined ? ` by ${status.reviewer}` : ""
@@ -277,7 +289,7 @@ const unlock = Command.make("unlock", { id: runId }, ({ id }) =>
 
 export const run = Command.make("run").pipe(
   Command.withDescription("Runs: start, see what is next, record steps, review, deliver"),
-  Command.withSubcommands([start, next, status, observe, bindReview, watchReview, publish, where, record, skip, review, request, deliver, set, unlock])
+  Command.withSubcommands([start, next, status, observe, bindReview, watchReview, publish, sync, where, record, skip, review, request, deliver, set, unlock])
 )
 
 const jobArg = Argument.String("job").pipe(Argument.withDescription("The job's id in the run, e.g. j1"))

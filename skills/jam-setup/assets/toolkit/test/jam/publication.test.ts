@@ -2,7 +2,10 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { test } from "node:test"
+import { Document, NodeIO } from "@gltf-transform/core"
+import { embeddedTextureMaps } from "../../src/jam/runs/stageVisuals.ts"
 import { glb, jamProject, png, readJson, TOOLKIT, write } from "./fixtures.ts"
 
 const manifest = "tools/jam/overmaind-extension.json"
@@ -68,4 +71,56 @@ test("stages a recorded GLB with its explicitly labeled still and excludes priva
   const publication = call(["run", "publish", "sample:1", "mesh", "--record", records[0].record])
   assert.equal(publication.artifacts, 2)
   assert.ok(publication.receipt)
+})
+
+test("joint records publish distinct topology, UV and texture results, including maps only present in the GLB", async () => {
+  const { root, call } = project()
+  const stages = ["topology", "uv", "texture", "unwrap-detail"]
+  write(root, "jam/recipes/model-stages.json", JSON.stringify({ version: 1, id: "model-stages", title: "Model stages",
+    steps: stages.map((id, i) => ({ id, title: id, ...(id === "unwrap-detail" ? { skill: "jam-3d-uv" } : {}), produces: [{ role: "model", kind: "model" }], review: "none", needs: i ? [stages[i - 1]] : [] })) }))
+  call(["recipe", "workflow", "model-stages"])
+  call(["run", "start", "model-stages", "sample", "--brief-text", "A textured mesh"])
+  const model = "work/.scratch/mesh.glb"
+  write(root, model, await glb({ triangles: 2, texture: 16 }))
+  const labels = ["wire", "layout", "uv-checker", "lit", "unlit", "source", "preview"]
+  const evidence = labels.flatMap((label, i) => {
+    const path = "work/.scratch/" + label + ".png"
+    write(root, path, png(16, 16, [40 + i, 50, 60]))
+    return ["--evidence", label + "=" + path]
+  })
+  const { records } = call(["run", "record", "sample:1", ...stages, "--file", "model=" + model, ...evidence, "--tool", "fixture", "--note", "One modeled asset"])
+  const expected: Record<string, string[]> = { topology: ["Wireframe"], uv: ["UV layout", "UV checker"], texture: ["Base color", "Lit surface", "Unlit surface"] }
+  for (const { step, record } of records) {
+    const args = ["run", "publish", "sample:1", step, "--record", record]
+    const published = call(args)
+    assert.equal(published.record, "sample:1/" + step + "/" + record + "/visuals-v1")
+    const state = join(root, "workflow-state")
+    const db = new DatabaseSync(join(state, readdirSync(state)[0]!, "runs.sqlite"), { readOnly: true })
+    try {
+      const row = db.prepare("SELECT body FROM publications WHERE receipt = ?").get(published.receipt)!
+      const body = JSON.parse(String(row.body))
+      const gallery = step === "unwrap-detail" ? "uv" : step
+      assert.equal(body.type, "jam/" + gallery)
+      assert.deepEqual(body.artifacts.map((a: { label: string }) => a.label), expected[gallery])
+      assert.equal(body.artifacts[0].role, "primary")
+      assert.ok(body.artifacts.every((a: { mediaType: string }) => a.mediaType === "image/png"))
+    } finally { db.close() }
+    assert.deepEqual(call(args), published)
+  }
+
+  write(root, model, await glb({ triangles: 4, texture: 16 }))
+  assert.match(call(["run", "publish", "sample:1", "texture", "--record", records[2].record], false), /changed since record/)
+})
+
+test("embedded maps preserve material channels, image names and bytes without duplicating packed maps", async () => {
+  const d = new Document()
+  d.createBuffer()
+  const color = png(12, 12, [210, 150, 88])
+  const packed = png(12, 12, [255, 190, 130])
+  const albedo = d.createTexture("Brass").setImage(color).setMimeType("image/png")
+  const orm = d.createTexture("Image_0").setImage(packed).setMimeType("image/png")
+  d.createMaterial().setOcclusionTexture(orm).setMetallicRoughnessTexture(orm).setBaseColorTexture(albedo)
+  const maps = await embeddedTextureMaps(await new NodeIO().writeBinary(d))
+  assert.deepEqual(maps.map(m => m.label), ["Base color · Brass", "Metallic / roughness + Occlusion"])
+  assert.deepEqual(maps.map(m => Buffer.from(m.bytes)), [color, packed])
 })
