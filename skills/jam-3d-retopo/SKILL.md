@@ -11,7 +11,7 @@ The operation turns one mesh into a **candidate**: a GLB within the triangle and
 
 ## Steps
 
-1. **Read the budget and the source.** The budget is `triangles.target`, `triangles.max`, `maxMaterials` and `kind` (`static` or `deforming`) of `jam config show budgets.<name>`; with no project, the numbers the request gives. Measure the source: `jam measure <source.glb>` and `jam python <S>/topology_report.py <source.glb> --out <work>/source-topology.json --max-triangles <max> --max-materials <n>`. In a run, `jam run next <id>` names the step's guide: read it, it holds what applies only in that recipe. Done when you know which limits the source breaks and which defects it has.
+1. **Read the budget and the source.** The budget is `triangles.target`, `triangles.max`, `maxMaterials` and `kind` (`static` or `deforming`) of `jam config show budgets.<name>`; with no project, the numbers the request gives. Measure the source: `jam measure <source.glb>` and `jam python <S>/topology_report.py <source.glb> --out <work>/source-topology.json --max-triangles <max> --max-materials <n>`. Read the current visit’s guide for this recipe. Legacy runs give it in `jam run next <id>`. Done when you know which limits the source breaks and which defects it has.
 2. **Choose the route** from the table below, by what the mesh is and whether it deforms. Done when one route is chosen and its reason written down.
 3. **Make the candidate** by that route, as a new file beside the untouched source. Done when the candidate exists as a GLB (and, for quads, the file that keeps them).
 4. **Prove it.** Each of these must hold, or be an exception you name with its reason (`--allow <check>=<reason>`):

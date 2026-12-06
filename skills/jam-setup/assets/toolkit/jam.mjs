@@ -45,4 +45,16 @@ if (!installed) {
   writeFileSync(stamp, wanted);
 }
 
-await import('./src/cli/main.ts');
+const args = process.argv.slice(2);
+const commandIndex = args.findIndex((arg, index) => !arg.startsWith('-') && args[index - 1] !== '--root');
+if (args[commandIndex] === 'pipeline') {
+  args.splice(commandIndex, 1);
+  // Only global flags before the verb belong to Jam. Pass later values through verbatim.
+  for (let i = 0; i < commandIndex; i++) {
+    if (args[i] === '--root') args[i++] = '--project';
+  }
+  process.argv.splice(2, process.argv.length, ...args);
+  await import('./node_modules/overmaind/bin/overmaind');
+} else {
+  await import('./src/cli/main.ts');
+}

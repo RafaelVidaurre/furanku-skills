@@ -57,10 +57,9 @@ export const outputText = (output: Produces): string =>
     ? `${output.role}: one ${output.kind} file per key (${output.keys.join(", ")})`
     : `${output.role}: ${output.max === 1 ? "exactly 1" : `${output.min ?? 1} or more`}${output.max !== undefined && output.max > 1 ? `, at most ${output.max}` : ""} ${output.kind} file${output.max === 1 ? "" : "s"}`
 
-export const describeNext = (context: RunContext, status: RunStatus): Effect.Effect<NextReport, ToolError, ProjectFiles | Toolkit> =>
+export const describeNext = (context: RunContext, status: RunStatus, id = context.ref.run.id): Effect.Effect<NextReport, ToolError, ProjectFiles | Toolkit> =>
   Effect.gen(function*() {
-    const { id } = context.ref.run
-    const base = { id, n: context.ref.run.n, run: context.ref.path, action: status.next.action }
+    const base = { id: context.ref.run.id, n: context.ref.run.n, run: context.ref.path, action: status.next.action }
     const next = status.next
     if (next.action === "settle-jobs") {
       return { ...base, summary: `provider jobs ${next.jobs.join(", ")} are not settled`, commands: next.jobs.map((job) => ({ when: "once the provider's outcome is known", command: `jam job done ${id} ${job} --actual <charge> --evidence <reference>` })) }

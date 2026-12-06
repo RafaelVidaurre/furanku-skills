@@ -14,6 +14,13 @@ Every command accepts:
 
 A failure prints `error:` with the field and expected form and, when there is one, `fix:` with what to do; with `--json` it is `{"error": {"code", "message", "fix"}}` on standard error. The exit code is 2 for wrong input and 1 for anything else.
 
+## Workflow pipelines
+
+`jam recipe workflow <recipe>` creates the project's editable Markdown graph under `.overmaind/workflows/jam/`. It resolves project recipe overrides, guides, dependencies and optional steps. Existing graphs keep their edits. Use `--print` to compare a fresh scaffold after changing a recipe.
+
+`jam pipeline` invokes the installed overmAInd CLI. Give `start jam/<recipe>` an input object containing the Jam evidence record's exact `run` (for example `{"run":"lantern:1"}`). Use the returned visit and claim to report the result. `jam pipeline runs`, `resume`, `history`, and `viewer` use the same local state. Authoritative evidence stays with the Jam record, including reviews, provider receipts and delivery paths.
+
+
 ## Starting in the middle of a recipe
 
 A run normally starts at its recipe's first step. When the work begins from an existing file (a bought mesh to retexture, a scan to retopologize), start with `jam run start <recipe> <id> --from <step>`: the steps before `<step>` are not needed, `jam run next` begins at `<step>`, and recording that step requires `--source <origin> --source-evidence <path>` so the record says where the work came from. Recording any step with `--source` and `--source-evidence` while the steps it needs are unmet has the same effect for that step.

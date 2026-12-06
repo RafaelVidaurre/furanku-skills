@@ -7,7 +7,7 @@ description: Generate a 3D mesh of one asset from its accepted turnaround throug
 
 One operation: from five accepted views to an inspected source mesh. `jam` below is `node tools/jam/jam.mjs`.
 
-Inside a run, start from `jam run next <id>`: it names this step's guide, its outputs and its gate. With views but no run, start one at the turnaround and record the views with their origin first (`jam run start <recipe> <id> --brief-text "..." --from turnaround`). Runs, gates and a missing toolkit are the `jam-recipe` skill's.
+In a pipeline, use the current visit’s Jam attempt, guide, outputs and gate. For an existing legacy run, get those from `jam run next <id>`. For a new asset or existing source material, use `jam-recipe` to choose the workflow and entry step.
 
 1. **Inputs.** `jam run status <id>` must show `turnaround` accepted. When the design or the views are missing, that is the `jam-concept` or `jam-turnaround` step; do it before raising triangle or texture numbers with anyone. Done when the five view files are in hand.
 2. **Budget.** Read the run's budget (`jam config show budgets.<name>`; the name is on the first line of `jam run status <id>`). When it is undefined, decide it with the person now: `tools/jam/docs/settings.md#budgets`. Done when the triangle target and limit are known.
@@ -21,7 +21,7 @@ Inside a run, start from `jam run next <id>`: it names this step's guide, its ou
      --note "<mode, which views were sent, model and settings, defects found>" --job <job> --accept "<what you compared and saw>"
    ```
 
-   `--tool "<tool and version>"` replaces `--job` when no job was opened. Leave `--accept` off when the gate is a person's, and follow `jam run next <id>`. A mesh that fails inspection is not recorded as the result: settle the job, say what failed, and generate again only inside the existing authorization and caps.
+   `--tool "<tool and version>"` replaces `--job` when no job was opened. Leave `--accept` off when the gate is a person's, and follow the supplied review command. A mesh that fails inspection is not recorded as the result: settle the job, say what failed, and generate again only inside the existing authorization and caps.
 
 When the same job also delivered usable topology, UVs or textures, those steps can be recorded in the same call (`jam-recipe`, "One operation, several steps"), each after its own skill's checks.
 

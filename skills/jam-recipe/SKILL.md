@@ -11,6 +11,16 @@ A **recipe** is a named, ordered list of steps that turns a brief into delivered
 
 Two branches: [follow a recipe](#follow-a-recipe), or [author one](#author-a-recipe) when the project's workflow differs from what exists.
 
+## Image and prop pipelines
+
+For a new image or static prop, use the project's matching recipe, including a project override or derived prop recipe. Use `jam recipe workflow <recipe>` to prepare its editable Markdown graph. A project can opt another recipe in the same way. Existing work keeps its current driver: inspect `jam pipeline runs --json` first, then the Jam evidence ledger. A run already started under the original recipe loop continues below.
+
+1. Choose or open the Jam evidence record with `jam run start <recipe> <subject> --brief <file> --json`. Keep its exact `id:n` (subject and attempt). Preserve the configured style, budget, provider and review rules. After an interrupted start, look up the existing attempt before opening another.
+2. Run `jam pipeline start jam/<recipe> --input '{"run":"<subject>:<n>"}' --json`. On handoff or a lost reply, inspect existing pipeline runs for this attempt and resume the matching root. The CLI returns the next visit, its inputs, and the completion command. Use `jam pipeline` as the prefix for all overmAInd commands.
+3. Follow the visit's craft skill and project guides. Record artifacts, decisions and jobs with Jam. Use the returned visit and claim to report completion or wait. The graph checks the actual Jam record before routing. Open `jam pipeline viewer` for live progress; catalog links are where the asset reviews take place.
+
+Edit the prepared Markdown to change the pipeline. `jam recipe workflow <recipe> --print` previews a fresh scaffold after recipe changes. Preparing again preserves edits. Validate with `jam pipeline validate jam/<recipe>`.
+
 ## Follow a recipe
 
 1. **Find the run, or choose the recipe.** `jam run status` lists every open run with its next action; a run that exists is resumed, never restarted. Otherwise `jam recipe list` and pick the recipe whose `for:` line matches the request. A project recipe replaces a shipped one with the same id. Done when you can name the recipe and a subject id (`a-z0-9-`, what is being made).

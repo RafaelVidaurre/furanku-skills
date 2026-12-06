@@ -11,7 +11,7 @@ The operation gives a mesh one **layout**: the map from its surface to a texture
 
 ## Steps
 
-1. **Read the texture size and the mesh.** The size is `textureSize` of `jam config show budgets.<name>`; with no project, the size the request gives. Measure what the mesh has: `jam python <S>/uv_report.py <model.glb> --out <work>/uv-before --texture-size <size>`. In a run, `jam run next <id>` names the step's guide: read it, it holds what applies only in that recipe. Done when you know which checks the existing UVs fail, or that there are none.
+1. **Read the texture size and the mesh.** The size is `textureSize` of `jam config show budgets.<name>`; with no project, the size the request gives. Measure what the mesh has: `jam python <S>/uv_report.py <model.glb> --out <work>/uv-before --texture-size <size>`. Read the current visit’s guide for this recipe. Legacy runs give it in `jam run next <id>`. Done when you know which checks the existing UVs fail, or that there are none.
 2. **Choose the route** from the table below. Done when one is chosen and its reason written down.
 3. **Make the layout** by that route, as a new file beside the untouched input. Done when the unwrapped GLB exists.
 4. **Prove it.** Each of these must hold:

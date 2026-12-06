@@ -41,7 +41,7 @@ const root = Command.make("jam").pipe(
     ),
     json: Flag.Boolean("json").pipe(Flag.withDescription("Print one JSON object instead of text"), Flag.withDefault(false))
   }),
-  Command.withDescription("Jam toolkit: recipes, runs, spending, providers, engine adapters and the content catalog")
+  Command.withDescription("Jam toolkit: recipes, runs, spending, providers, engine adapters and the content catalog. Use jam pipeline --help for overmAInd workflows.")
 )
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

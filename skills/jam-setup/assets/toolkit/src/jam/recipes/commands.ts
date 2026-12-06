@@ -7,7 +7,7 @@ import { Output } from "../../kernel/cli.ts"
 import { attempt, fail, type ToolError } from "../../kernel/errors.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { Checks } from "../checks/Checks.ts"
-import { described, maybe, text } from "../cliSupport.ts"
+import { described, flag, maybe, text } from "../cliSupport.ts"
 import type { Problem } from "../common.ts"
 import { Config } from "../config/Config.ts"
 import { BUILTIN_PREFIX } from "../layout.ts"
@@ -15,6 +15,7 @@ import { Runs } from "../runs/Runs.ts"
 import { conditionFacts } from "../runs/status.ts"
 import { lines, table } from "../text.ts"
 import { Toolkit } from "../Toolkit.ts"
+import { workflowMarkdown } from "./workflow.ts"
 import { captureRecipe } from "./capture.ts"
 import { evaluateCondition } from "./conditions.ts"
 import { resolveGuide } from "./guides.ts"
@@ -157,7 +158,28 @@ const capture = Command.make("capture", { run: Argument.String("run").pipe(Argum
     yield* (yield* Output).emit({ id: input.as, path, steps: recipe.steps.map((step) => step.id) }, `wrote ${path} with steps ${recipe.steps.map((step) => step.id).join(" > ")}\nreview its gates and checks, then: jam recipe check ${input.as}`)
   })).pipe(described("Write a recipe from the steps a run actually recorded, so a workflow that was improvised once can be repeated.", "jam recipe capture oak-barrel --as weathered-prop"))
 
+const workflow = Command.make("workflow", {
+  id: recipeArg,
+  print: flag("print", "Print a fresh graph for comparison without changing the project's Markdown"),
+}, ({ id, print }) => Effect.gen(function*() {
+  const recipe = yield* (yield* Recipes).get(id)
+  const config = yield* (yield* Config).load
+  const files = yield* ProjectFiles
+  const output = yield* Output
+  const markdown = yield* attempt("build workflow", () => workflowMarkdown(recipe, config.toolkit), "invalid")
+  if (print) return yield* output.emit({ markdown }, markdown)
+  const path = `.overmaind/workflows/jam/${recipe.id}.md`
+  yield* files.makeDirectory(".overmaind/workflows/jam")
+  const created = yield* Effect.scoped(Effect.gen(function*() {
+    yield* files.lock(path + ".lock")
+    if (yield* files.exists(path)) return false
+    yield* files.writeText(path, markdown)
+    return true
+  }))
+  yield* output.emit({ path, created }, `${created ? "Created" : "Using existing"} ${path}`)
+})).pipe(described("Prepare an editable overmAInd workflow from a resolved Jam recipe.", "jam recipe workflow prop"))
+
 export const recipe = Command.make("recipe").pipe(
   Command.withDescription("Recipes: the written, checkable workflows runs follow"),
-  Command.withSubcommands([list, show, check, make, set, capture])
+  Command.withSubcommands([list, show, check, workflow, make, set, capture])
 )

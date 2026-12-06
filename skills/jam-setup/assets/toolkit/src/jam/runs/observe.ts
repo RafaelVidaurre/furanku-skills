@@ -1,0 +1,43 @@
+// Adapt Jam's current evidence to a named outcome for an overmAInd check.
+// External work (generation, requests for review, delivery) stays in agent visits.
+import { readFileSync } from "node:fs"
+import * as Command from "effect/cli/Command"
+import * as Effect from "effect/Effect"
+import { Output } from "../../kernel/cli.ts"
+import { attempt, fail } from "../../kernel/errors.ts"
+import { isRecord } from "../../kernel/hash.ts"
+import { describeNext } from "./next.ts"
+import { reviewedStatus } from "./review.ts"
+import { Runs } from "./Runs.ts"
+import { isSettled, type Next } from "./status.ts"
+
+export const observe = Command.make("observe", {}, () => Effect.gen(function*() {
+  const input: unknown = yield* attempt("read workflow check input", () => JSON.parse(readFileSync(0, "utf8")), "invalid")
+  if (!isRecord(input) || typeof input.run !== "string" || !/^[a-z0-9-]+:[1-9][0-9]*$/.test(input.run) || typeof input.recipe !== "string") {
+    return yield* fail("invalid", "Pass a recipe and an exact Jam run as subject:attempt")
+  }
+  const opened = yield* (yield* Runs).open(input.run)
+  if (opened.recipe.id !== input.recipe) return yield* fail("conflict", `Attempt ${input.run} belongs to recipe ${opened.recipe.id}; expected ${input.recipe}`)
+  const { context, status } = yield* reviewedStatus(opened)
+  const output = yield* Output
+  const report = (outcome: string, result: unknown) => output.emit({ outcome, result })
+  if (status.unsettledJobs.length) return yield* report("jobs", { run: input.run, jobs: status.unsettledJobs })
+  if (input.step === undefined) {
+    const ids = new Set(status.steps.map(step => step.step))
+    if (!Array.isArray(input.steps) || input.steps.length !== ids.size || !input.steps.every(id => ids.delete(id))) {
+      return yield* fail("conflict", "Recipe steps changed. Update the Markdown workflow to cover the current recipe before finishing.")
+    }
+    if (!status.settled) return yield* report("recheck", { unsettled: status.steps.filter(step => !isSettled(step.state)) })
+    const complete = !context.recipe.deliverable || status.delivered || status.deliveredTo !== undefined
+    return yield* report(complete ? "complete" : "deliver", { run: input.run, record: status.run, deliveredTo: status.deliveredTo ?? null })
+  }
+  const step = status.steps.find(candidate => candidate.step === input.step)
+  if (!step) return yield* fail("conflict", `Recipe ${input.recipe} has no step ${String(input.step)}`)
+  if (isSettled(step.state)) return yield* report("settled", step)
+  if (step.state === "waiting" || step.state === "blocked") return yield* report("recheck", step)
+  const action: Next = step.state === "review"
+    ? { action: "review", step: step.step, gate: step.gate.required }
+    : { action: "work", step: step.step, why: step.reason ?? step.state }
+  const details = yield* describeNext(context, { ...status, next: action }, input.run)
+  return yield* report("work", { ...details, record: step.record, reason: step.reason })
+})).pipe(Command.withDescription("Read JSON workflow inputs from stdin and report the Jam record, gate or pending jobs for this visit."))

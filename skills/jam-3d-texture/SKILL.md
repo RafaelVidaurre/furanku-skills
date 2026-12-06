@@ -11,7 +11,7 @@ The operation gives a mesh its **surface**: the maps a metallic-roughness materi
 
 ## Steps
 
-1. **Read the budget and what exists.** The budget is `textureSize`, `maxTextureMiB` and `maxMaterials` of `jam config show budgets.<name>`; with no project, the numbers the request gives. See what the model has: `jam python <S>/texture_report.py <model.glb> --out <work>/texture-before.json --max-texture-size <size> --max-texture-mib <mib> --max-materials <n>`. In a run, `jam run next <id>` names the step's guide: read it, it holds what applies only in that recipe. Done when you know which maps exist, which limits they break, and what the surface should look like (the source model, the turnaround, or the request).
+1. **Read the budget and what exists.** The budget is `textureSize`, `maxTextureMiB` and `maxMaterials` of `jam config show budgets.<name>`; with no project, the numbers the request gives. See what the model has: `jam python <S>/texture_report.py <model.glb> --out <work>/texture-before.json --max-texture-size <size> --max-texture-mib <mib> --max-materials <n>`. Read the current visit’s guide for this recipe. Legacy runs give it in `jam run next <id>`. Done when you know which maps exist, which limits they break, and what the surface should look like (the source model, the turnaround, or the request).
 2. **Choose the route** from the table below. Done when one is chosen and its reason written down.
 3. **Make the surface** by that route, as a new file beside the untouched input. Done when the textured GLB exists.
 4. **Prove it.** Each of these must hold, or be an exception you name with its reason (`--allow <check>=<reason>`):

@@ -7,7 +7,7 @@ description: Produce five consistent views of one asset (front, left, back, righ
 
 One operation: from an accepted design image to five view files. `jam` below is `node tools/jam/jam.mjs`.
 
-Inside a run, start from `jam run next <id>`: it names this step's guide, its outputs and its gate. With only a design image and no run, start one at the design and record the image with its origin first (`jam run start <recipe> <id> --brief-text "..." --from concept`). Runs, gates and a missing toolkit are the `jam-recipe` skill's.
+In a pipeline, use the current visit’s Jam attempt, guide, outputs and gate. For an existing legacy run, get those from `jam run next <id>`. For a new asset or existing source material, use `jam-recipe` to choose the workflow and entry step.
 
 1. **Inputs and route.** `jam run status <id>` must show `concept` accepted; the design is the file that step recorded (in the run folder, listed in the run file that `jam run where <id>` prints). Read the guide section. The image route must accept a reference image; choose it as `tools/jam/docs/providers.md#routes` says unless one is already chosen. Done when the design file and a callable route are in hand.
 2. **Generate one sheet** with the design attached as the reference for identity. Ask for the same object from the front, the subject's own left, the back, the subject's own right, and a three-quarter view:
@@ -33,6 +33,6 @@ Inside a run, start from `jam run next <id>`: it names this step's guide, its ou
      --evidence <crops.json> --evidence sheet=<sheet.png> --note "<how the sheet was made>" --tool "<image tool and version>"
    ```
 
-   `--job <job>` replaces `--tool` for a paid result; `--symmetric` is repeated here when it was used to crop. Then the gate: relay the person's answer or request review, as `jam run next <id>` prints.
+   `--job <job>` replaces `--tool` for a paid result; `--symmetric` is repeated here when it was used to crop. Then the gate: relay the person's answer or request review, using the supplied review command.
 
 Done when `jam run status <id>` shows `turnaround` accepted, or the person holds the question. Keep all five views even when the next step uses fewer.

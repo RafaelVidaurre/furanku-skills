@@ -14,6 +14,7 @@ import { listJobs, openJob, updateJobState } from "./jobs.ts"
 import { describeNext, outputText, waitingText } from "./next.ts"
 import { recordSteps } from "./record.ts"
 import { requestReview, reviewedStatus, reviewStep, skipStep } from "./review.ts"
+import { observe } from "./observe.ts"
 import { Runs } from "./Runs.ts"
 import { runKey } from "./schema.ts"
 import { setRun, startRun } from "./start.ts"
@@ -264,7 +265,7 @@ const unlock = Command.make("unlock", { id: runId }, ({ id }) =>
 
 export const run = Command.make("run").pipe(
   Command.withDescription("Runs: start, see what is next, record steps, review, deliver"),
-  Command.withSubcommands([start, next, status, where, record, skip, review, request, deliver, set, unlock])
+  Command.withSubcommands([start, next, status, observe, where, record, skip, review, request, deliver, set, unlock])
 )
 
 const jobArg = Argument.String("job").pipe(Argument.withDescription("The job's id in the run, e.g. j1"))
