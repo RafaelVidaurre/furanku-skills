@@ -32,7 +32,7 @@ export interface DoctorLine {
   readonly fix?: string
 }
 
-const MINIMUM_NODE = [22, 20] as const
+const MINIMUM_NODE = 24
 
 /** Skills that shipped under another name, by old name. A project may still have the old ones installed or named in its recipes. */
 export const RENAMED_SKILLS: ReadonlyMap<string, string> = new Map([
@@ -63,10 +63,10 @@ export const diagnose: Effect.Effect<ReadonlyArray<DoctorLine>, never, Toolkit |
   add(yield* section("toolkit", Effect.map(toolkit.version, (version) => [line("toolkit", "ok", `version ${version} at ${toolkit.dir}`)])))
 
   const node = yield* executables.probe(executables.node, ["--version"])
-  const [major = 0, minor = 0] = (node.output ?? "").replace(/^v/, "").split(".").map(Number)
-  add([major > MINIMUM_NODE[0] || (major === MINIMUM_NODE[0] && minor >= MINIMUM_NODE[1])
+  const [major = 0] = (node.output ?? "").replace(/^v/, "").split(".").map(Number)
+  add([major >= MINIMUM_NODE
     ? line("node", "ok", `${node.output}`)
-    : line("node", "fail", `${node.output ?? "unknown version"}; ${MINIMUM_NODE.join(".")} or newer is needed`, "install a current Node.js and open a new terminal")])
+    : line("node", "fail", `${node.output ?? "unknown version"}; ${MINIMUM_NODE} or newer is needed`, "install a current Node.js and open a new terminal")])
 
   add(yield* section("packages", Effect.gen(function*() {
     const manifest = yield* toolkit.readJson("package.json")

@@ -27,7 +27,7 @@ const TOOLKIT_IGNORE = ['node_modules/', '.venv/', '__pycache__/'];
 // How to install each prerequisite on the user's OS; the summary carries the ones that are missing.
 const OS = WIN ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux';
 const HOW = {
-  node: { windows: 'winget install OpenJS.NodeJS.LTS', macos: 'brew install node', linux: 'install Node.js 22.20+ from https://nodejs.org or your distribution (e.g. nvm install --lts)' },
+  node: { windows: 'winget install OpenJS.NodeJS.LTS', macos: 'brew install node', linux: 'install Node.js 24+ from https://nodejs.org or your distribution (e.g. nvm install --lts)' },
   python: { windows: 'winget install Python.Python.3.12', macos: 'brew install python@3.12', linux: 'sudo apt install python3 python3-venv (or your distribution\'s package)' },
   blender: { windows: 'winget install BlenderFoundation.Blender', macos: 'brew install --cask blender', linux: 'sudo snap install blender --classic (or https://www.blender.org/download/)' },
 };
@@ -214,20 +214,20 @@ async function main() {
   if (o.help) { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 8).join('\n')); return; }
   const root = projectRoot(o.project);
   if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`project directory not found: ${root}`);
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  const nodeOk = major > 22 || (major === 22 && minor >= 20);
+  const major = Number(process.versions.node.split('.')[0]);
+  const nodeOk = major >= 24;
   const before = readConfig(root);
   const toolkit = toolkitDir(root, o.dir, before);
   const dir = join(root, toolkit);
   const files = bundleFiles();
   const state = inspect(dir, files);
-  const summary = { os: OS, project: root, toolkit: `${toolkit}/`, node: { version: process.versions.node, required: '22.20.0', ok: nodeOk } };
+  const summary = { os: OS, project: root, toolkit: `${toolkit}/`, node: { version: process.versions.node, required: '24.0.0', ok: nodeOk } };
 
   if (o.check) {
     console.log(JSON.stringify({ ...summary, installed: state.state, locallyModified: state.modified, configuration: before === null ? 'missing' : `version ${before.version}` }, null, 2));
     return;
   }
-  if (!nodeOk) throw new Error(`Node.js 22.20+ is required (found ${process.versions.node}); install it (${HOW.node[OS]}) and rerun`);
+  if (!nodeOk) throw new Error(`Node.js 24+ is required (found ${process.versions.node}); install it (${HOW.node[OS]}) and rerun`);
   if (state.state === 'foreign') throw new Error(`${toolkit}/ exists and was not installed by jam-setup; move it aside, or install elsewhere with --dir <folder>`);
   if (state.modified.length && !o.force) throw new Error(`locally edited toolkit files would be overwritten: ${state.modified.join(', ')}. Move the edits elsewhere (project recipes, adapters and providers live under jam/), or rerun with --force to discard them`);
   const taken = collisions(dir, files, state.marker);

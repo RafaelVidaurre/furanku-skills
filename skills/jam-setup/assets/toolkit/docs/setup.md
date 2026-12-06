@@ -34,7 +34,7 @@ For each entry in `fixes`, say what the tool is for, recommend installing the on
 
 | Tool | Needed for | When missing |
 | --- | --- | --- |
-| Node.js 22.20+ | Everything | Install it first; the toolkit installs its own npm packages on first use |
+| Node.js 24+ | Everything | Install it first; the toolkit installs its own npm packages on first use |
 | Git LFS | Storing content binaries outside Git's history, when the person chooses it | Nothing changes; the toolkit works the same with or without it |
 | Python 3.10+ with Pillow and numpy | `jam crop` (turnaround views) | The installer makes a private environment when the system Python lacks the packages. By hand: `jam python -- -m pip install -r <toolkit>/requirements.txt` (arguments that start with a dash go after `--`) |
 | Blender | Local model steps and FBX conversion | Optional until such a step is chosen |
