@@ -60,7 +60,7 @@ test("a human decision in the catalog continues the exact visit across a catalog
   await page.getByRole("button", { name: "Reject", exact: true }).click()
   await page.getByRole("textbox", { name: "Comment", exact: true }).fill("Make the lid taller")
   await page.getByRole("button", { name: "Save", exact: true }).click()
-  await page.getByText(/Workflow continued to/).waitFor({ timeout: 60_000 })
+  await page.getByText("Workflow continued to revision of Concept image.").waitFor({ timeout: 60_000 })
   assert.equal(
     await page.getByRole("link", { name: "Open workflow" }).getAttribute("href"),
     "https://workflow.example/#/run/" + first.run

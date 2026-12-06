@@ -76,7 +76,7 @@ export async function registerWait(root: string, b: Binding) {
 }
 
 async function deliver(root: string, b: Binding) {
-  const next = await jam<{ status?: string; title?: string; reason?: string }>(
+  const next = await jam<{ status?: string; title?: string; inputs?: {evidence?: {action?: string; step?: {title?: string; state?: string}}} }>(
     root,
     [
       "pipeline",
@@ -92,12 +92,12 @@ async function deliver(root: string, b: Binding) {
     ],
     b.stateDir
   )
-  const message =
-    next.status === "finished"
-      ? "Workflow finished."
-      : next.title
-        ? `Workflow continued to ${next.title}.`
-        : "Workflow continued."
+  const evidence = next.inputs?.evidence
+  const step = evidence?.step
+  const revision = evidence?.action === "work" && (step?.state === "rejected" || step?.state === "revise")
+  const title = step?.title || next.title
+  const message = next.status === "finished" ? "Workflow finished."
+    : title ? `Workflow continued to ${revision ? "revision of " : ""}${title}.` : "Workflow continued."
   update(root, b, "advanced", message)
 }
 
