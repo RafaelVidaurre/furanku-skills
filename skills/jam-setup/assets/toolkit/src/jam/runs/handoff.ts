@@ -106,7 +106,8 @@ type LedgerStatus = {
     step: string
     record?: string
     review?: { submission: string }
-    decided?: { actor: string; decision: string; submission?: string }
+    decidedSubmission?: string
+    decided?: { actor: string; decision: string }
   }[]
 }
 
@@ -129,16 +130,14 @@ export const reconcileReview = (root: string, b: Binding, catalog: Catalog["Serv
       return
     }
     if (!found.items.some((i) => i.summary.approved + i.summary.rejected + i.summary.changes > 0)) return
-    const { humanVerdict } = yield* Effect.promise(() => import("../catalog/desk.ts"))
-    const verdict = humanVerdict(yield* catalog.run("review.get", { submission: b.submission }))
-    if (!verdict || verdict.state === "pending") return
     const status = yield* Effect.tryPromise(() => jam<LedgerStatus>(root, ["run", "status", b.attempt]))
     const step = status.steps.find((s) => s.step === b.step)
     if (step?.record !== b.record || step.review?.submission !== b.submission) {
       update(root, b, "stopped", "Candidate changed. The workflow owner must link the current review.")
       return
     }
-    const decision = verdict.state === "accepted" ? "accept" : verdict.rejected ? "reject" : "revise"
+    if (step.decided?.actor !== "human" || step.decidedSubmission !== b.submission) return
+    const decision = step.decided.decision
     const result = JSON.stringify({ record: b.record, submission: b.submission, decision })
     if (update(root, b, "delivering", "Decision recorded. Continuing the workflow…", result)) {
       yield* Effect.tryPromise(() => deliver(root, { ...b, phase: "delivering", result }))

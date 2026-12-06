@@ -43,6 +43,8 @@ export interface StepStatus {
   /** The step's `when` condition and whether it holds now. */
   readonly condition?: ConditionState
   /** The latest decision on the step's current record: who made it and through which channel. */
+  /** The exact catalog submission supplying the decision on the current record. */
+  readonly decidedSubmission?: string
   readonly decided?: Pick<Review, "decision" | "actor" | "via" | "by" | "channel">
   /**
    * The catalog review requested for the step's current record. Commands that ask the review
@@ -189,6 +191,7 @@ export const computeStatus = (context: RunContext): Effect.Effect<RunStatus, Too
           ...base,
           record: record.id,
           ...(record.engineAssets === undefined ? {} : { engineAssets: record.engineAssets }),
+          ...(last?.submission === undefined ? {} : { decidedSubmission: last.submission }),
           ...(last === undefined ? {} : { decided: { decision: last.decision, actor: last.actor, via: last.via, ...(last.by === undefined ? {} : { by: last.by }), ...(last.channel === undefined ? {} : { channel: last.channel }) } }),
           ...(record.submission === undefined ? {} : { review: { submission: record.submission.id, route: record.submission.route } })
         }
