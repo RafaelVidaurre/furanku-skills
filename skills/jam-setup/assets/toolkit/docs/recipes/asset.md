@@ -32,4 +32,4 @@ When one operation produced topology, UVs and textures together (a generated mes
 
 ## delivery
 
-The model accepted at the texture step is the delivery: record it with the three reports and one sheet of textured stills as evidence, request the person's review (`jam run request-review <id> delivery`), then `jam run deliver <id>`. The delivered file is a GLB in glTF conventions (metres, +Y up, front +Z); a project with an engine imports it through its adapter (`jam-engine`).
+Record the final model in GLB format (metres, +Y up, front +Z) with the evidence the recipe requires. Follow the run’s effective delivery gate. Once it is satisfied, deliver the asset with `jam run deliver <id>`. Follow the project’s instructions for engine integration.

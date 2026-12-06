@@ -65,6 +65,23 @@ describe("installing", () => {
     assert.equal(read(root, "tools/jam/jam.mjs"), "// edited")
   })
 
+  it("adopts files that already match the incoming release and protects other local changes", () => {
+    const path = "docs/recipes/asset.md"
+    const incoming = read(TOOLKIT, path)
+    const previous = JSON.stringify({ digest: "old", files: { [path]: sha("previous release") } })
+    const root = tempProject({ files: { "tools/jam/.jam-toolkit.json": previous, [`tools/jam/${path}`]: incoming } })
+    assert.deepEqual(install(root, "--check").json["locallyModified"], [])
+    write(root, `tools/jam/${path}`, "a different local edit")
+    assert.equal(install(root).status, 1)
+    assert.equal(read(root, "tools/jam/.jam-toolkit.json"), previous)
+    assert.equal(read(root, `tools/jam/${path}`), "a different local edit")
+    write(root, `tools/jam/${path}`, incoming)
+    const updated = install(root)
+    assert.equal(updated.status, 0, updated.stderr)
+    assert.equal(updated.json["installed"], "upgraded")
+    assert.equal(readJson<{ files: Record<string, string> }>(root, "tools/jam/.jam-toolkit.json").files[path], sha(incoming))
+  })
+
   it("never overwrites local edits, a folder it did not create, or someone else's file, unless forced", () => {
     const edited = tempProject()
     install(edited)

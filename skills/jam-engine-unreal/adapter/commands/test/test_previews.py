@@ -10,8 +10,8 @@ import pytest
 from jam_unreal import inventory, previews, thumbnails, transport
 from jam_unreal.errors import AdapterError, Handoff
 
-from test_adapter import run_command
-from test_inventory import fixture_project
+from .test_adapter import run_command
+from .test_inventory import fixture_project
 
 GLB_WITH_MESH = b"glTF"
 JPEG = b"\xff\xd8\xff\xe0jpeg"

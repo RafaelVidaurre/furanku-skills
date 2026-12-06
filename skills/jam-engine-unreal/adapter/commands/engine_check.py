@@ -33,7 +33,7 @@ def check_sources(cfg, a):
         full = os.path.join(cfg.project, *relative.split("/"))
         if not os.path.isfile(full):
             raise AdapterError("missing-asset", "%s is not in this checkout (%s)" % (asset, relative), fix="pull or sync the engine binaries first")
-        found = machine_paths.find_in_file(full, os.path.dirname(cfg.uproject()))
+        found = machine_paths.find_in_file(full, cfg.project)
         report[relative] = found
         if found:
             problems.append({"message": "%s stores machine paths: %s" % (relative, ", ".join(found[:3])),

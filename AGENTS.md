@@ -28,7 +28,7 @@ Work is tracked in [Beads](https://github.com/gastownhall/beads) (`bd`): `.beads
 
 ## Dogfooding in a project
 
-When work in a real project (dogfooding) needs a capability, build it here first, project- and engine-agnostic, ship it in the skill or toolkit, and have the project use it from there. The project keeps only what is true of that project alone (its catalog plugin, its naming conventions, its data). Fixes found while dogfooding land here the same way, with tests here.
+When a consuming project exposes a reusable defect, reproduce and fix it in this repository, test it here, and ship a tagged release. Install the affected skills from that tag in the project and run their toolkit or adapter installer. Never patch an installed skill, vendored toolkit, or shipped adapter in place. Keep project-specific recipes, catalog plugins, naming conventions and data in the project.
 
 ## When editing an existing skill
 

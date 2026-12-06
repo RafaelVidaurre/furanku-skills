@@ -26,7 +26,7 @@ import pytest
 from jam_unreal import config, inventory
 from jam_unreal.packages import Unreadable, read_package
 
-from test_adapter import ADAPTER, bridge, run_command
+from .test_adapter import ADAPTER, bridge, run_command
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "inventory")
 VERSIONS = sorted(v for v in os.listdir(FIXTURES) if os.path.isfile(os.path.join(FIXTURES, v, "registry.json")))

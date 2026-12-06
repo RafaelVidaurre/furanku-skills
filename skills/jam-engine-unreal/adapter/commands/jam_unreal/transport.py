@@ -120,7 +120,7 @@ def prepare(cfg, verb, step):
         text = f.read()
     key = hashlib.sha256((text + json.dumps(step.args, sort_keys=True)).encode("utf-8")).hexdigest()[:12]
     base = "%s/%s-%s-%s" % (cfg.work_dir, verb, step.name, key)
-    args = dict(step.args, _resultFile=_from_editor_project(cfg, base + ".result.json"))
+    args = dict(step.args, _jamRoot=_from_editor_project(cfg, "."), _resultFile=_from_editor_project(cfg, base + ".result.json"))
     if cfg.local.get("editorProject"):   # the project folder as the editor's machine names it; guards against another checkout's editor
         args["_expectProject"] = cfg.local["editorProject"]
     return {"name": step.name, "script": base + ".py", "result": base + ".result.json", "await": needs_await(text), "render": step.render,

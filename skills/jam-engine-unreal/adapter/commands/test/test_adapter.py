@@ -484,6 +484,47 @@ def test_the_toolkits_bare_call_takes_name_folder_and_skeleton_from_the_file_its
     assert [t["role"] for t in json.loads(details.read_text())["textures"].values()] == ["color", "normal", "masks"]
 
 
+def test_soundwave_source_scan_checks_metadata_and_skips_short_drive_strings_in_audio_bytes(tmp_path):
+    import struct
+
+    from pathlib import Path
+
+    # Use a public engine-written registry block. The two class names have the same encoded length.
+    texture = (Path(__file__).parent / "fixtures/inventory/5.9/Content/Fixture/Textures/T_Crate.uasset").read_bytes()
+    wave = texture.replace(b"/Script/Engine.Texture2D", b"/Script/Engine.SoundWave")
+    path = tmp_path / "wave.uasset"
+    audio = b"\xffX:\\P\xfe"
+    payload = struct.pack(">I12xQQ32x", 0xB7756362, len(audio), 64 + len(audio)) + audio
+    entry = struct.pack("<20sqQQHHB", bytes(20), 0, len(payload), len(audio), 0, 0, 0)
+    header = struct.pack("<QIIQI", 0xD1C43B2E80A5F697, 2, 28 + len(entry), len(payload), 1)
+    footer = struct.pack("<QQI", 0x29BFCA045138DE76, len(header) + len(entry) + len(payload) + 20, 0x9E2A83C1)
+    trailer = header + entry + payload + footer
+    path.write_bytes(wave + b"\x00X:/real.wav\x00" + trailer)
+    paths_found = machine_paths.find_in_file(path)
+    assert "X:/real.wav" in paths_found and "X:\\P" not in paths_found
+    for data in (wave + trailer[:-1], texture + b"SoundWave\x00" + trailer,
+                 wave + header + entry[:-1] + b"\x01" + payload + footer,
+                 wave + header + entry + b"????" + payload[4:] + footer):
+        path.write_bytes(data)
+        assert "X:\\P" in machine_paths.find_in_file(path)
+
+
+def test_nested_editor_source_check_accepts_paths_inside_the_project_checkout(tmp_path):
+    editor = tmp_path / "apps" / "client"
+    editor.mkdir(parents=True)
+    (editor / "Game.uproject").write_text("{}")
+    facts = {"assetId": {"scheme": "/Game/{path}", "from": "apps/client/Content/{path}.uasset"}}
+    (tmp_path / "jam.config.json").write_text(json.dumps({"engine": {"facts": facts}}))
+    folder = editor / "Content" / "Props"
+    folder.mkdir(parents=True)
+    (folder / "SM_Good.uasset").write_bytes(b"\x00../../../../art/take.wav\x00")
+    (folder / "SM_Bad.uasset").write_bytes(b"\x00../../../../../art/take.wav\x00")
+    code, receipt, _ = run_command(tmp_path, "engine_check.py", "--kind", "sources",
+                                   "/Game/Props/SM_Good", "/Game/Props/SM_Bad",
+                                   local={"project": "apps/client/Game.uproject"})
+    assert code == 0 and len(receipt["problems"]) == 1 and "SM_Bad" in receipt["problems"][0]["message"]
+
+
 def test_sources_check_reads_the_asset_files_of_this_checkout(tmp_path):
     (tmp_path / "Game.uproject").write_text("{}")
     content(tmp_path, "Content/Props/SM_Good.uasset")
@@ -508,13 +549,22 @@ def test_a_program_returns_when_it_exits_even_while_a_helper_it_started_keeps_it
     assert __import__("time").monotonic() - started < 10
 
 
-def test_the_editor_writes_its_result_where_the_adapter_reads_it_when_the_uproject_is_not_at_the_root(tmp_path):
-    (tmp_path / "apps" / "client").mkdir(parents=True)
-    (tmp_path / "apps" / "client" / "Game.uproject").write_text("{}")
+def test_nested_uproject_resolves_repository_sources_and_writes_the_result_to_the_caller(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    editor = tmp_path / "apps" / "client"
+    editor.mkdir(parents=True)
+    (editor / "Game.uproject").write_text("{}")
     (tmp_path / "jam.local.json").write_text(json.dumps({"engine": {"project": "apps/client/Game.uproject"}}))
+    source = tmp_path / "art" / "take.wav"
+    source.parent.mkdir()
+    source.write_bytes(b"RIFF")
     cfg = config.load(str(tmp_path), ADAPTER, environ={})
     script = tmp_path / "s.py"
-    script.write_text("def main(ARGS):\n    return {}\n")
-    prepared = transport.prepare(cfg, "verb", transport.Step("step", str(script), {}))
-    written = os.path.normpath(os.path.join(tmp_path, "apps", "client", *json.loads(prepared["text"].split("ARGS = json.loads(", 1)[1].split("\n", 1)[0][:-1].strip("'\"").encode().decode("unicode_escape"))["_resultFile"].split("/")))
-    assert written == os.path.normpath(os.path.join(tmp_path, *prepared["result"].split("/")))
+    script.write_text("# jam: include editor_shared\ndef main(args):\n    return {'source': jam_source(args['source'], args['hash'])}\n")
+    args = {"source": "art/take.wav", "hash": paths.sha256(str(source))}
+    prepared = transport.prepare(cfg, "verb", transport.Step("step", str(script), args))
+    editor_paths = SimpleNamespace(project_dir=lambda: str(editor), convert_relative_path_to_full=os.path.abspath)
+    monkeypatch.setitem(sys.modules, "unreal", SimpleNamespace(Paths=editor_paths))
+    exec(prepared["text"], {})
+    assert json.loads((tmp_path / prepared["result"]).read_text()) == {"source": str(source)}
