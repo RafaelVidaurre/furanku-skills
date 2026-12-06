@@ -48,5 +48,7 @@ export const observe = Command.make("observe", {}, () => Effect.gen(function*() 
     { when: "to let the person review and automatically route their decision", command: "jam pipeline review <root-run> <visit> --claim <claim>" },
     { when: "after sharing the clickable link, to wait for the next assignment", command: "jam pipeline review-watch <root-run> <visit> --json" }
   ] : details.commands
-  return yield* report("work", { ...details, commands, record: step.record, reason: step.reason })
+  // Existing project graphs route both actions through their work branch.
+  const outcome = input.separateReview === true && action.action === "review" ? "review" : "work"
+  return yield* report(outcome, { ...details, commands, record: step.record, reason: step.reason })
 })).pipe(Command.withDescription("Read JSON workflow inputs from stdin and report the Jam record, gate or pending jobs for this visit."))

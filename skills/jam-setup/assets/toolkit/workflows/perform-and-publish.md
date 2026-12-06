@@ -1,6 +1,6 @@
 # Perform a Jam operation
 
-Do this step's operation, a revision, or its review gate, and record the result in Jam.
+Follow the action in `evidence.action`. For `work`, produce or revise the named output, record it, and report this visit complete. For `review`, inspect the recorded candidate or request the human decision specified by its gate.
 
 Use the exact Jam attempt in `run`. The `evidence` input describes its current record, the skill and guides for this operation, required files, gate and available commands. For commands beginning with `jam`, use `node <toolkit>/jam.mjs` from the project. Apply project guides before inherited defaults.
 

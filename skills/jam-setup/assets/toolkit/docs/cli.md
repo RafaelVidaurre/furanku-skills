@@ -232,6 +232,7 @@ jam recipe workflow <id> [flags]
 | Flag | Meaning |
 |---|---|
 | `--print` | Print a fresh graph for comparison without changing the project's Markdown |
+| `--refresh-step` | Update the shared stage workflow when it still matches a shipped template |
 
 Example:
 

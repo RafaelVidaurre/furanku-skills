@@ -28,6 +28,7 @@ test("the Markdown graph follows the Jam record across a revision, wait, resume 
   invoke("run", "start", "image", "sample", "--brief-text", "A concept")
   const run = "sample:1"
   const first = invoke("pipeline", "start", "jam/image", "--input", JSON.stringify({ run }))
+  assert.equal(first.step, "do")
   assert.equal(first.inputs.evidence.step.skill, "jam-concept")
   const done = (visit: typeof first) => invoke("pipeline", "done", first.run, visit.visit, "--claim", visit.claim)
   const file = "work/.scratch/candidate.png"
@@ -38,10 +39,12 @@ test("the Markdown graph follows the Jam record across a revision, wait, resume 
   assert.equal(resumed.visit, first.visit)
   record()
   const review = done(resumed)
+  assert.equal(review.step, "review")
   assert.equal(review.inputs.evidence.action, "review")
   invoke("pipeline", "wait", first.run, review.visit, "--claim", review.claim, "--reason", "Awaiting review")
   invoke("run", "review", run, "concept", "--revise", "--reason", "Change the colour")
   const revise = done(review)
+  assert.equal(revise.step, "do")
   assert.equal(revise.inputs.evidence.step.state, "revise")
   write(root, file, png(16, 16, [40, 100, 160]))
   record()
@@ -53,6 +56,35 @@ test("the Markdown graph follows the Jam record across a revision, wait, resume 
   invoke("run", "review", run, "concept", "--accept", "--relay", "fixture: final accepted")
   const finished = done(stale)
   assert.equal(finished.outputs.receipt.run, run)
+})
+
+test("existing stage graphs keep their review route and only stock helpers refresh", () => {
+  const { root, invoke } = project()
+  const file = ".overmaind/workflows/jam/step.md"
+  const legacy = readFileSync(new URL("./fixtures/stage-4.2.md", import.meta.url), "utf8")
+  invoke("recipe", "workflow", "image")
+  write(root, file, legacy)
+  invoke("recipe", "workflow", "image")
+  assert.equal(readFileSync(join(root, file), "utf8"), legacy)
+
+  invoke("run", "start", "image", "lamp", "--brief-text", "A ceramic lamp")
+  const make = invoke("pipeline", "start", "jam/image", "--input", '{"run":"lamp:1"}')
+  write(root, "work/.scratch/lamp.png", png(8, 8))
+  invoke("run", "record", "lamp:1", "concept", "--file", "work/.scratch/lamp.png", "--tool", "fixture", "--note", "Candidate")
+  const review = invoke("pipeline", "done", make.run, make.visit, "--claim", make.claim)
+  assert.equal(review.step, "do", "old graphs still receive their work outcome")
+  assert.equal(review.inputs.evidence.action, "review")
+  invoke("run", "review", "lamp:1", "concept", "--accept", "--relay", "fixture: accepted")
+  invoke("pipeline", "done", review.run, review.visit, "--claim", review.claim)
+
+  assert.equal(invoke("recipe", "workflow", "image", "--refresh-step").stepUpdated, true)
+  assert.equal(invoke("recipe", "workflow", "image", "--refresh-step").stepUpdated, false)
+  const fresh = invoke("recipe", "workflow", "image", "--print").stepMarkdown
+  assert.equal(readFileSync(join(root, file), "utf8"), fresh)
+  const edited = legacy + "\nA project instruction.\n"
+  write(root, file, edited)
+  assert.throws(() => invoke("recipe", "workflow", "image", "--refresh-step"), /contains project edits/)
+  assert.equal(readFileSync(join(root, file), "utf8"), edited)
 })
 
 test("a lost paid submission keeps the workflow on reconciliation until Jam has a receipt", () => {

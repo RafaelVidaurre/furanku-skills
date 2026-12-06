@@ -11,6 +11,7 @@
 //   <recipe>.md  the recipe as a pipeline of stages, each a call to step.md,
 //                after the first workflow when there is one
 import { posix } from "node:path"
+import { sha256 } from "../../kernel/hash.ts"
 import { raise } from "../../kernel/errors.ts"
 import type { Produces, ResolvedRecipe, ResolvedStep } from "./schema.ts"
 
@@ -29,7 +30,8 @@ const check = (toolkit: string) => ["node", `${toolkit}/jam.mjs`, "run", "observ
 
 const OBSERVED = {
   settled: "Jam has accepted or skipped this step, or it is not needed.",
-  work: "The step needs its operation, a revision, or its review.",
+  work: "The output needs to be produced or revised.",
+  review: "A recorded output is ready for its review.",
   jobs: "A paid provider job in this run has no known result or charge.",
   recheck: "A step this one builds on is no longer accepted.",
 }
@@ -41,8 +43,8 @@ const RESOLVE = (toolkit: string) =>
 export function stepWorkflowMarkdown(toolkit: string) {
   const perform = posix.relative(DIR, `${toolkit}/workflows/perform-and-publish.md`)
   return [
-    "# Jam step",
-    "Bring one step of a Jam run to a settled record: do its operation, take it through its review gate, and recover a provider job left without a known result. It returns once Jam has accepted or skipped the step, or when a step it builds on is no longer accepted.",
+    "# Produce and review a recipe output",
+    "Check the recipe stage’s recorded output. Produce or revise it when work is needed, request the configured review when a candidate is ready, and return the accepted record to the calling workflow.",
     [
       "```flow",
       described("inputs", {
@@ -56,25 +58,49 @@ export function stepWorkflowMarkdown(toolkit: string) {
       "  record: $last",
       "```",
     ].join("\n"),
-    "## Read the Jam record",
+    "## Check the stage status",
     [
       "```flow",
       "id: read",
       `check: ${yaml(check(toolkit))}`,
       described("outcomes", OBSERVED),
-      `with: ${yaml({ run: "$input.run", recipe: "$input.recipe", step: "$input.step" })}`,
+      `with: ${yaml({ run: "$input.run", recipe: "$input.recipe", step: "$input.step", separateReview: true })}`,
       "```",
     ].join("\n"),
     "Reads what Jam has stored for this step: its record, review and the run's provider jobs. It does not open the files; the operation and its review do that.",
-    routes({ settled: "end", work: "do", jobs: "resolve", recheck: "end" }),
-    "## Do the operation or its review",
+    routes({ settled: "end", work: "do", review: "review", jobs: "resolve", recheck: "end" }),
+    "## Produce or revise the output",
     flow({ id: "do", use: perform, with: { run: "$input.run", evidence: "$last", from: "$input.from", toolkit } }),
     routes({ done: "read" }),
-    "## Resolve a provider job",
+    "## Review the candidate",
+    flow({ id: "review", use: perform, with: { run: "$input.run", evidence: "$last", from: "$input.from", toolkit } }),
+    routes({ done: "read" }),
+    "## Recover an unresolved provider job",
     flow({ id: "resolve", with: { run: "$input.run", evidence: "$last", toolkit } }),
     RESOLVE(toolkit),
     routes({ done: "read" }),
   ].join("\n\n") + "\n"
+}
+
+// Released helper templates, fingerprinted with the default toolkit path. Project edits
+// must survive scaffolding and refreshes, including changes within the instructions.
+const shippedHelpers = new Set([
+  "3872cdeec4c08e6252f7e1a82d34aa4cd1ee0a4bc8c4fbd6ed8d834c4de87095",
+  "3c743ae4dd21662c59804ca171a9b62fa350abce8aeebbd4c9ce1d57740cde90",
+  "a044001fb294b1ee9156fe7479dba4cf0de4afc5cf893126d439028464085ec7",
+])
+
+function relocateHelper(text: string, from: string, to: string) {
+  return text.replaceAll(yaml(check(from)), yaml(check(to)))
+    .replaceAll(`"toolkit":${yaml(from)}`, `"toolkit":${yaml(to)}`)
+    .replaceAll(`node ${from}/jam.mjs job done`, `node ${to}/jam.mjs job done`)
+    .replaceAll(`use: "${posix.relative(DIR, from)}/workflows/`, `use: "${posix.relative(DIR, to)}/workflows/`)
+}
+
+export function isStockStepWorkflow(text: string, toolkit: string) {
+  const clean = text.replaceAll("\r\n", "\n")
+  const canonical = relocateHelper(clean, toolkit, "tools/jam")
+  return shippedHelpers.has(sha256(canonical)) && relocateHelper(canonical, "tools/jam", toolkit) === clean
 }
 
 const list = (items: ReadonlyArray<string>) =>
@@ -95,10 +121,11 @@ const gateText = (step: ResolvedStep) =>
 /** What a stage does, from what, and how it is gated: the first sentence is the card summary. */
 export function stageText(recipe: ResolvedRecipe, step: ResolvedStep) {
   const titles = step.needs.map((id) => recipe.steps.find((other) => other.id === id)?.title ?? id)
-  const who = step.run !== undefined ? `The toolkit runs \`jam ${step.run.join(" ")}\`` : step.skill !== undefined ? `An agent uses \`${step.skill}\`` : "An agent"
-  const what = step.produces.length ? ` to make ${list(step.produces.map(made))}` : ""
+  const method = step.run !== undefined ? `The toolkit runs \`jam ${step.run.join(" ")}\`` : step.skill !== undefined ? `An agent uses \`${step.skill}\`` : null
+  const outputs = list(step.produces.map(made))
+  const work = method ? method + (outputs ? ` to make ${outputs}` : "") : outputs ? `An agent makes ${outputs}` : "An agent performs this stage"
   const from = titles.length ? ` from the accepted ${list(titles)}` : " from the run's brief"
-  const sentences = [`${who}${what}${from}.`]
+  const sentences = [`${work}${from}.`]
   sentences.push(gateText(step))
   if (step.paid) sentences.push("It uses a paid provider: existing jobs are checked and spending is authorized before anything is submitted.")
   if (step.when !== undefined) sentences.push(`It is skipped automatically unless ${Object.entries(step.when).map(([k, v]) => `${k} ${typeof v === "string" ? v : JSON.stringify(v)}`).join(" and ")} holds.`)
