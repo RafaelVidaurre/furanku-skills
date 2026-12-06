@@ -87,9 +87,10 @@ def _soundwave_metadata(data):
 
 
 def find_in_file(path, project_dir=None):
-    """Machine paths in an asset file; with `project_dir` (the editor's project folder), also relative paths that leave it."""
+    """Machine paths in an asset file; with `project_dir` (the Jam project root), also relative paths that leave it."""
     depth = None
     if project_dir:
-        depth = len(os.path.relpath(os.path.dirname(os.path.abspath(path)), os.path.abspath(project_dir)).split(os.sep))
+        parent = os.path.relpath(os.path.dirname(os.path.abspath(path)), os.path.abspath(project_dir))
+        depth = 0 if parent == "." else len(parent.split(os.sep))
     with open(path, "rb") as f:
         return find(_soundwave_metadata(f.read()), depth)

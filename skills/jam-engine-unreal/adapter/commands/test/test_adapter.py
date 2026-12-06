@@ -509,6 +509,21 @@ def test_soundwave_source_scan_checks_metadata_and_skips_short_drive_strings_in_
         assert "X:\\P" in machine_paths.find_in_file(path)
 
 
+def test_nested_editor_source_check_accepts_paths_inside_the_project_checkout(tmp_path):
+    editor = tmp_path / "apps" / "client"
+    editor.mkdir(parents=True)
+    (editor / "Game.uproject").write_text("{}")
+    facts = {"assetId": {"scheme": "/Game/{path}", "from": "apps/client/Content/{path}.uasset"}}
+    (tmp_path / "jam.config.json").write_text(json.dumps({"engine": {"facts": facts}}))
+    folder = editor / "Content" / "Props"
+    folder.mkdir(parents=True)
+    (folder / "SM_Good.uasset").write_bytes(b"\x00../../../../art/take.wav\x00")
+    (folder / "SM_Bad.uasset").write_bytes(b"\x00../../../../../art/take.wav\x00")
+    code, receipt, _ = run_command(tmp_path, "engine_check.py", "--kind", "sources",
+                                   "/Game/Props/SM_Good", "/Game/Props/SM_Bad",
+                                   local={"project": "apps/client/Game.uproject"})
+    assert code == 0 and len(receipt["problems"]) == 1 and "SM_Bad" in receipt["problems"][0]["message"]
+
 
 def test_sources_check_reads_the_asset_files_of_this_checkout(tmp_path):
     (tmp_path / "Game.uproject").write_text("{}")
