@@ -32,4 +32,4 @@ When one operation produced topology, UVs and textures together (a generated mes
 
 ## delivery
 
-Record the final model in GLB format (metres, +Y up, front +Z) and attach the evidence the recipe calls for. Request the person's review (`jam run request-review <id> delivery`), then run `jam run deliver <id>`. Follow the project's instructions for engine integration.
+Record the final model in GLB format (metres, +Y up, front +Z) with the evidence the recipe requires. Follow the run’s effective delivery gate. Once it is satisfied, deliver the asset with `jam run deliver <id>`. Follow the project’s instructions for engine integration.
