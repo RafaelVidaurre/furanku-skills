@@ -4,6 +4,7 @@ import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import type { ToolError } from "../kernel/errors.ts"
+import type { FrozenPart, SubmissionRecord } from "./model/types.ts"
 import { partRole } from "./model/parts.ts"
 import { RESOLVERS, type Resolver, VERDICTS } from "./model/verdicts.ts"
 import { Plugins, type PluginSet } from "./Plugins.ts"
@@ -14,20 +15,31 @@ export interface Policy {
   /** The verdicts reviewers may give, in display order. */
   readonly verdicts: ReadonlyArray<string>
   readonly referenceRoles: ReadonlyArray<string>
+  readonly presentSubmission: (record: SubmissionRecord) => SubmissionRecord
+  /** Preserve an existing evidence-only decision when plugin defaults would remove every option. */
+  frozenTargets(parts: ReadonlyArray<FrozenPart>): ReadonlyArray<FrozenPart>
   /** False for supporting material: shown with a submission, never counted or decided. */
   reviewable(part: { readonly id: string; readonly role?: string | null | undefined; readonly shows?: string | null | undefined }): boolean
 }
 
 export const policyOf = (plugins: PluginSet): Policy => {
-  const { referenceRoles, resolver, verdicts } = plugins.config.review
-  return {
+  const { resolver, verdicts } = plugins.config.review
+  const configured = plugins.config.review.referenceRoles
+  const referenceRoles = configured ?? plugins.defaultReferenceRoles
+  const reviewable: Policy["reviewable"] = (part) => part.shows === undefined && !referenceRoles.includes(partRole(part))
+  const policy: Policy = {
     resolverName: resolver,
     resolver: plugins.resolvers[resolver] ?? RESOLVERS["latest"]!,
     verdicts: verdicts.filter((verdict) => (VERDICTS as ReadonlyArray<string>).includes(verdict)),
     referenceRoles,
-    // A capture that names what it shows is a way of showing, not something to decide.
-    reviewable: (part) => part.shows === undefined && !referenceRoles.includes(partRole(part))
+    presentSubmission: (record) => plugins.reviewPresenters.reduce((review, present) => present(review, policy.frozenTargets), record),
+    reviewable,
+    frozenTargets: (parts) => {
+      const targets = parts.filter(reviewable)
+      return targets.length === 0 && configured === undefined ? parts.filter((part) => part.shows === undefined) : targets
+    }
   }
+  return policy
 }
 
 export class ReviewPolicy extends Context.Service<ReviewPolicy, {

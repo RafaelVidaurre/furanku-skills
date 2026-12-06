@@ -45,18 +45,17 @@ const ask = async (root: string) => {
 }
 
 describe("asking a person", () => {
-  it("submits the step's parts and evidence under the record's request id, with a note written for the reviewer", async () => {
+  it("submits only the step's outputs under the record's request id, with a note written for the reviewer", async () => {
     const { record: recordId, root } = await waitingConcept()
     const { app, asked, submission } = await ask(root)
     assert.deepEqual({ ...asked, hint: "" }, { id: "barrel", step: "concept", record: recordId, submission: asked.submission, route: `#/reviews/s/${asked.submission}`, hint: "" })
     assert.match(asked.hint!, HINT)
     assert.deepEqual([submission.title, submission.by], ["barrel · Concept image", { name: WORKER, kind: "agent" }])
     assert.deepEqual(submission.items.map((item: Any) => item.target), [{ kind: "unit", id: "barrel" }])
-    assert.deepEqual(submission.items[0].parts.map((part: Any) => [part.id, part.verdict]), [["concept:1", null], ["concept:2", null], ["evidence:concept-side-by-side", null]])
+    assert.deepEqual(submission.items[0].parts.map((part: Any) => [part.id, part.verdict]), [["concept:1", null], ["concept:2", null]])
     assert.deepEqual(submission.items[0].views.map((view: Any) => [view.part, view.caption]), [
       ["concept:1", "Concept image: Concept · a"],
-      ["concept:2", "Concept image: Concept · b"],
-      ["evidence:concept-side-by-side", "Evidence: Side by side"]
+      ["concept:2", "Concept image: Concept · b"]
     ])
     assert.equal(submission.brief, [
       "**Concept image** of `barrel`, 3D asset.",
@@ -70,9 +69,7 @@ describe("asking a person", () => {
       "Two directions: iron hoops, and rope.",
       "",
       "- Made with image model 2.",
-      "- 2 images at 64 × 32 px.",
-      "",
-      "**Supporting evidence:** Side by side."
+      "- 2 images at 64 × 32 px."
     ].join("\n"))
     assert.equal(submission.ask, "Accept, change or reject: Concept · a, Concept · b.")
     assert.ok(!/rec_|sha256|\.scratch/.test(submission.brief), "no record ids, hashes or paths")
@@ -114,9 +111,9 @@ describe("asking a person", () => {
     assert.equal(runFile(root, "barrel").steps["concept"]!.records[0]!.reviews.length, 0)
 
     // Part by part: the step waits until a person has approved all of them.
-    await decide(app, review, { verdicts: { "concept:1": "approved", "concept:2": "approved" } })
+    await decide(app, review, { verdicts: { "concept:1": "approved" } })
     assert.equal((await bridgedStep(root, "barrel", "concept")).state, "review")
-    await decide(app, review, { verdicts: { "evidence:concept-side-by-side": "approved" }, comment: "Go with the iron hoops" })
+    await decide(app, review, { verdicts: { "concept:2": "approved" }, comment: "Go with the iron hoops" })
     step = await bridgedStep(root, "barrel", "concept")
     assert.deepEqual([step.state, step.decided], ["accepted", { decision: "accept", actor: "human", via: "catalog", by: "Rae Tester" }])
     const stored = runFile(root, "barrel").steps["concept"]!.records[0]!.reviews
@@ -162,6 +159,36 @@ describe("asking a person", () => {
     assert.doesNotMatch(submission.brief, /Supporting evidence/)
     await decide(app, review, { whole: "approved" })
     assert.equal((await bridgedStep(root, "barrel", "concept")).state, "accepted")
+  })
+
+  it("an upgrade preserves the frozen subject, existing decisions and evidence-only reviews", async () => {
+    const { root, dir } = await waitingConcept()
+    const config = (review: Record<string, unknown>) => write(root, "catalog.config.json", JSON.stringify({ version: 3, plugins: ["jam"], review }))
+    config({ referenceRoles: [] })
+    const old = openCatalog(root)
+    const evidence = "evidence:concept-side-by-side"
+    const freeze = async (id: string, parts: string[]) => (await old.run("review.submit", {
+      brief: "Two directions.\n\n**Supporting evidence:** Side by side.",
+      items: [{ target: { kind: "unit", id: "barrel" }, parts, captures: [{ label: "Preview", file: `${dir}/lineup.png` }],
+        views: [...parts.map((part) => ({ part, caption: part === evidence ? "Evidence: Side by side" : "Concept" })), { part: "capture:1", caption: "Evidence: Preview" }] }]
+    }, { actor: agent, requestId: `jam:rec_${id}` })).submission
+    const mixed = await freeze("oldmixed", ["concept:1", evidence])
+    const only = await freeze("oldonly", [evidence])
+    await old.run("review.decide", { submission: mixed.id, item: mixed.items[0].id, whole: "approved" }, { actor: human })
+    config({})
+    const app = openCatalog(root)
+    const read = await app.run("review.get", { submission: mixed.id })
+    assert.deepEqual(read.items[0].views.map((view: Any) => view.caption), ["Concept"])
+    assert.deepEqual(read.items[0].parts.map((part: Any) => [part.id, part.verdict]), [["concept:1", "approved"]])
+    assert.equal(read.items[0].summary.total, 1)
+    assert.equal(read.brief, "Two directions.")
+    const legacy = await app.run("review.get", { submission: only.id })
+    assert.deepEqual(legacy.items[0].views.map((view: Any) => view.caption), ["Side by side"])
+    assert.equal(legacy.items[0].summary.undecided, 1)
+    await app.run("review.decide", { submission: only.id, item: only.items[0].id, whole: "approved" }, { actor: human })
+    assert.equal((await app.run("review.get", { submission: only.id })).items[0].state, "approved")
+    config({ referenceRoles: [] })
+    assert.equal((await openCatalog(root).run("review.get", { submission: mixed.id })).items[0].summary.total, 2)
   })
 
   it("the commands print the link on its own line, and status and next say who is waited for and where", async () => {
@@ -232,13 +259,19 @@ describe("what is never submitted", () => {
     const nothing = await bridgeFailure(root, requestReview({ run: "readme", step: "write" }))
     assert.equal(nothing.code, "unsupported")
     assert.match(nothing.message, /^nothing of step write can be shown in the catalog/)
-    assert.match(nothing.fix!, /--evidence <path>.*--relay/)
+    assert.match(nothing.fix!, /--file <role>=<path>.*--relay/)
     assert.equal((await app.run("review.list", {})).total, 1, "only the mesh was submitted")
+    // A render supplied as process evidence cannot silently become the thing being approved.
+    write(root, "work/.scratch/readme/1/render.png", png(16, 8))
+    await record(root, "readme", "write", { files: ["work/.scratch/readme/1/memo.md"], evidence: ["page=work/.scratch/readme/1/render.png"] })
+    const refused = await bridgeFailure(root, requestReview({ run: "readme", step: "write" }))
+    assert.equal(refused.code, "unsupported")
+    assert.equal((await app.run("review.list", {})).total, 1)
   })
 })
 
 describe("what the subject's unit cannot show", () => {
-  it("work the catalog does not list (an exploration) decides each of its files, shown by its capture; its evidence only shows", async () => {
+  it("work the catalog does not list (an exploration) decides each of its files, shown by its capture", async () => {
     const root = catalogProject()
     await start(root, "image", "moodboard")
     write(root, "work/.scratch/moodboard/1/a.png", png(8, 8, [10, 20, 30]))
@@ -250,29 +283,27 @@ describe("what the subject's unit cannot show", () => {
     const submission = await app.run("review.get", { submission: asked.submission })
     const item = submission.items[0]
     assert.deepEqual([item.target, item.title], [null, "moodboard · Concept image"])
-    assert.deepEqual(item.parts.map((part: Any) => [part.id, part.label, part.reviewable]), [["capture:1", "Concept · a", false], ["capture:2", "Board", false], ["item:file-1", "Concept · a", true]])
-    assert.deepEqual(item.views.map((view: Any) => [view.caption, view.shows]), [["Concept image: Concept · a", "item:file-1"], ["Evidence: Board", "item:file-1"]])
+    assert.deepEqual(item.parts.map((part: Any) => [part.id, part.label, part.reviewable]), [["capture:1", "Concept · a", false], ["item:file-1", "Concept · a", true]])
+    assert.deepEqual(item.views.map((view: Any) => [view.caption, view.shows]), [["Concept image: Concept · a", "item:file-1"]])
     assert.equal(submission.ask, "Accept, change or reject: Concept · a.")
-    assert.match(submission.brief, /\*\*Supporting evidence:\*\* Board\.$/)
+    assert.doesNotMatch(submission.brief, /Supporting evidence/)
     // A person decides there, and the run reads it like any other review.
     await app.run("review.decide", { submission: asked.submission, item: item.id, whole: "approved" }, { actor: human })
     assert.equal((await bridgedStep(root, "moodboard", "concept")).state, "accepted")
   })
 
-  it("evidence the catalog's own viewer captured (under .catalog/.local) is a capture beside the unit's parts", async () => {
+  it("local captures and linked process evidence stay out of an output review", async () => {
     const { dir, root } = await waitingConcept()
     write(root, ".catalog/.local/captures/turntable.png", png(32, 32, [90, 90, 200]))
     await record(root, "barrel", "concept", { files: [`${dir}/a.png`, `${dir}/b.png`], evidence: [`side-by-side=${dir}/lineup.png`, "turntable=.catalog/.local/captures/turntable.png"], note: "Again, with a turntable.", tool: "image model 2" })
     const { app, review, submission } = await ask(root)
     assert.deepEqual(submission.items[0].target, { kind: "unit", id: "barrel" })
-    assert.deepEqual(submission.items[0].parts.map((part: Any) => part.id), ["capture:1", "concept:1", "concept:2", "evidence:concept-side-by-side"])
+    assert.deepEqual(submission.items[0].parts.map((part: Any) => part.id), ["concept:1", "concept:2"])
     assert.deepEqual(submission.items[0].views.map((view: Any) => [view.part, view.caption]), [
       ["concept:1", "Concept image: Concept · a"],
-      ["concept:2", "Concept image: Concept · b"],
-      ["evidence:concept-side-by-side", "Evidence: Side by side"],
-      ["capture:1", "Evidence: Turntable"]
+      ["concept:2", "Concept image: Concept · b"]
     ])
-    assert.equal(submission.items[0].parts[0].leaves[0].storage, "catalog", "machine-local bytes are frozen into the catalog's store")
+    assert.equal(runFile(root, "barrel").steps["concept"]!.records.at(-1)!.evidence.length, 2)
     assert.deepEqual((await app.run("problems", {})).problems, [], "the capture is never a catalog asset, so nothing is reported")
     await decide(app, review, { whole: "approved" })
     assert.equal((await bridgedStep(root, "barrel", "concept")).state, "accepted")
@@ -290,12 +321,12 @@ describe("a later step of the same role", () => {
     await record(root, "barrel", "turnaround", { files: made.views, symmetric: true })
     await relay("turnaround")
     await record(root, "barrel", "mesh", { files: [made.model], accept: "watertight" })
-    await record(root, "barrel", ["topology", "uv", "texture"], { files: [`model=${made.model}`], accept: "within budget" })
+    await record(root, "barrel", ["topology", "uv", "texture"], { files: [`model=${made.model}`], evidence: [`turntable=${made.dir}/views/front.png`], accept: "within budget" })
     await record(root, "barrel", "delivery", { files: [`model=${made.model}`], evidence: [`turntable=${made.dir}/views/front.png`] })
     const asked = await bridge(root, requestReview({ run: "barrel", step: "delivery" }))
     const app = openCatalog(root)
     const submission = await app.run("review.get", { submission: asked.submission })
-    assert.deepEqual(submission.items[0].parts.map((part: Any) => part.id), ["model:1", "evidence:delivery-turntable"], "the delivery's model and its evidence, not the concept or the views")
+    assert.deepEqual(submission.items[0].parts.map((part: Any) => part.id), ["model:1"], "a render recorded across multiple steps has no decision of its own")
     assert.match(submission.brief, /- Measured: 1,000 triangles, 1 material, 0\.00 MiB of textures\. Budget prop allows 2,000 triangles, 1 material and 8 MiB\./)
     await app.run("review.decide", { submission: asked.submission, item: submission.items[0].id, whole: "approved" }, { actor: human })
     const delivered = cli(root, "run", "deliver", "barrel", "--json")
@@ -304,7 +335,7 @@ describe("a later step of the same role", () => {
     assert.deepEqual([stored.via, stored.by, stored.actor], ["catalog", "Rae Tester", "human"])
     // The delivered copy carries the approval; the catalog still shows one barrel, approved and unchanged.
     const detail = await app.run("unit.get", { id: "barrel" })
-    assert.deepEqual(detail.review.parts.filter((part: Any) => part.verdict !== null).map((part: Any) => [part.id, part.verdict, part.changed]), [["model:1", "approved", false], ["evidence:delivery-turntable", "approved", false]])
+    assert.deepEqual(detail.review.parts.filter((part: Any) => part.verdict !== null).map((part: Any) => [part.id, part.verdict, part.changed]), [["model:1", "approved", false]])
     assert.equal(detail.unit.attrs.state, "delivered")
   })
 })

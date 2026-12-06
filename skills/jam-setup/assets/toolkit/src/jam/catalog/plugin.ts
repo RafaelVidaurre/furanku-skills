@@ -10,11 +10,13 @@
 // This module only describes the plugin. Everything it does goes through `RunCatalog`, which the
 // composition (src/cli/compose.ts) builds the first time the catalog asks: a catalog that does
 // not list `jam` never loads the run ledger.
-import { defineCheck, definePlugin, defineProbe, defineSource, Effect, type EnrichPatch, type MergedSources, type Plugin, type Probe, type ToolError } from "../../catalog/plugin.ts"
+import { defineCheck, definePlugin, defineProbe, defineSource, Effect, type EnrichPatch, type MergedSources, type Plugin, type ReviewPresenter, type Probe, type ToolError } from "../../catalog/plugin.ts"
 import type { RunCatalog } from "./RunCatalog.ts"
 
 /** Reaches the run ledger. The effect it returns needs no services, as plugin functions must. */
 export type RunCatalogAccess = <A>(use: (runs: RunCatalog["Service"]) => Effect.Effect<A, ToolError>) => Effect.Effect<A, ToolError>
+
+export const EVIDENCE_ROLE = "evidence"
 
 /** Unit attributes: the units a subject was made from, and the files its steps consumed. */
 export const MADE_FROM = "madeFrom"
@@ -72,11 +74,41 @@ const PROBES: ReadonlyArray<Omit<Probe, "measure">> = [
   { name: "jam-pixels", version: "1", mediaKinds: ["image"], fields: [{ key: "width", label: "Width", unit: "px" }, { key: "height", label: "Height", unit: "px" }] }
 ]
 
+const evidenceFooter = /\n\n\*\*Supporting evidence:\*\* [^\n]*\.$/
+const evidencePrefix = "Evidence: "
+
+// Older Jam submissions listed process evidence as approval targets. Present their frozen
+// subject and retain the original records, decisions and notes.
+const presentJamReview: ReviewPresenter = (record, frozenTargets) => {
+  if (!record.requestId?.startsWith("jam:rec_")) return record
+  if (!evidenceFooter.test(record.brief ?? "") && !record.items.some((item) => item.parts.some((part) => part.role === EVIDENCE_ROLE))) return record
+  const items = record.items.map((item) => {
+    const targets = new Set(frozenTargets(item.parts).map((part) => part.id))
+    const primary = item.views.filter((view) => {
+      const part = item.parts.find((part) => part.id === view.part)
+      return part && (targets.has(part.id) || (part.shows !== undefined && !view.caption.startsWith(evidencePrefix)))
+    })
+    // Some historical reviews show their subject only through renders. Keep those navigable.
+    const views = primary.length ? primary : item.views
+    const visible = new Set(views.map((view) => view.part))
+    return {
+      ...item,
+      views: views.map((view) => view.caption.startsWith(evidencePrefix) ? { ...view, caption: view.caption.slice(evidencePrefix.length) } : view),
+      parts: item.parts.filter((part) => targets.has(part.id) || visible.has(part.id))
+    }
+  })
+  // Only the old bridge wrote this exact evidenceFooter. Respect wording edited by a reviewer.
+  const brief = record.revision && record.revision > 1 ? record.brief : record.brief?.replace(evidenceFooter, "") ?? null
+  return { ...record, items, brief }
+}
+
 export const jamPlugin = (runs: RunCatalogAccess): Plugin => {
   // The subjects the source loaded last, so enrich touches only the units this plugin made.
   let subjects: ReadonlySet<string> = new Set()
   return definePlugin({
     name: "jam",
+    defaultReferenceRoles: [EVIDENCE_ROLE],
+    presentSubmission: presentJamReview,
     sources: [defineSource({
       name: "runs",
       inputs: ({ options }) => options.includeRuns === false ? [] : runs((ledger) => ledger.inputs),

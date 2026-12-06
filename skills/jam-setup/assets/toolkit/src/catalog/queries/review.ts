@@ -181,9 +181,10 @@ export const itemState = (
   decisions: ReadonlyArray<DecisionRecord> = p.decisionsByItem.get(item.id) ?? []
 ): { readonly parts: ReadonlyArray<ItemPartState>; readonly summary: Rollup } => {
   const resolved = resolveParts(decisions, item.parts.map((part) => part.id), p.policy.resolver)
+  const targets = new Set(p.policy.frozenTargets(item.parts))
   const parts = item.parts.map((part: FrozenPart): ItemPartState => {
     const hit = resolved[part.id]
-    return { id: part.id, label: part.label, reviewable: p.policy.reviewable(part), verdict: hit?.verdict ?? null, decision: hit ? decisionSummary(hit.decision, submission) : null }
+    return { id: part.id, label: part.label, reviewable: targets.has(part), verdict: hit?.verdict ?? null, decision: hit ? decisionSummary(hit.decision, submission) : null }
   })
   const decided = parts.filter((part) => part.reviewable)
   return { parts, summary: item.choose === "one" ? choiceSummary(decided) : summarize(decided) }

@@ -58,7 +58,7 @@ export interface ResolvedConfig {
   readonly plugins: ReadonlyArray<PluginRef>
   readonly review: {
     readonly resolver: string
-    readonly referenceRoles: ReadonlyArray<string>
+    readonly referenceRoles: ReadonlyArray<string> | undefined
     readonly verdicts: ReadonlyArray<string>
   }
   /** How images are shown for types that do not say. */
@@ -89,7 +89,7 @@ const fromFile = (file: typeof CatalogConfigFile.Type): ResolvedConfig => ({
   plugins: (file.plugins ?? ["manifest"]).map((entry) => (typeof entry === "string" ? { ref: entry, options: {} } : { ref: entry.plugin, options: entry.options ?? {} })),
   review: {
     resolver: file.review?.resolver ?? "latest",
-    referenceRoles: file.review?.referenceRoles ?? [],
+    referenceRoles: file.review?.referenceRoles,
     verdicts: file.review?.verdicts ?? ["approved", "changes", "rejected"]
   },
   display: { pixelArt: file.display?.pixelArt === true }

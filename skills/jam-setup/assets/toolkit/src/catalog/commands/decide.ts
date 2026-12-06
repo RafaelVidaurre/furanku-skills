@@ -108,7 +108,7 @@ const decision = (p: Projection, partIds: ReadonlyArray<string>, input: Decision
     return Object.keys(comments).length > 0 ? { ...covered, partComments: comments } : covered
   })
 
-const reviewableIds = (p: Projection, item: SubmissionItem): Array<string> => item.parts.filter(p.policy.reviewable).map((part) => part.id)
+const reviewableIds = (p: Projection, item: SubmissionItem): Array<string> => p.policy.frozenTargets(item.parts).map((part) => part.id)
 
 /** Record a decision on an item. The caller holds the reviews lock. */
 const decideOn = (env: WriteEnv, submission: SubmissionRecord, item: SubmissionItem, input: DecisionInput): Effect.Effect<Record<string, unknown>, ToolError, ActionServices> =>
@@ -241,7 +241,7 @@ export const decideActions = [
         const waiting = [...(p.itemsByTarget.get(targetKey(target)) ?? [])]
           .sort((a, b) => b.submission.at.localeCompare(a.submission.at))
           .find(({ item, submission }) => {
-            const frozen = item.parts.filter(p.policy.reviewable)
+            const frozen = p.policy.frozenTargets(item.parts)
             return itemState(p, submission, item).summary.undecided > 0 && frozen.map((part) => part.id).sort().join("\n") === current &&
               frozen.every((part) => part.evidence.digest === currentDigest(p, target, part.id))
           })

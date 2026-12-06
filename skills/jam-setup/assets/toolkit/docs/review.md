@@ -26,7 +26,7 @@ An accept whose reason could have been written without opening the files is a ru
 
 A `human` gate is met in one of two ways. Either way the run records who decided and through which channel.
 
-**In the catalog.** `jam catalog open` starts the review site for this checkout if it is not running, and `jam run request-review <id> <step>` then submits the step's files and evidence and prints a link to that review. Give the person that link in the same message that says what they are deciding. The link opens on the computer where the project is, while the site runs; say so when the person may be elsewhere. Their decision is read by `jam run status <id>`: approving every part accepts the step; asking for changes or rejecting returns it with their comment.
+**In the catalog.** `jam catalog open` starts the review site for this checkout if it is not running, and `jam run request-review <id> <step>` submits the outputs the person is deciding and prints the review link. Additional process evidence stays in the run record. If the output cannot be displayed, record a displayable review subject as a recipe output or relay the person’s decision after they inspect the work. Give the person that link in the same message that says what they are deciding. The link opens on the computer where the project is, while the site runs; say so when the person may be elsewhere. Their decision is read by `jam run status <id>`: approving every part accepts the step; asking for changes or rejecting returns it with their comment.
 
 **By relay.** When the person answered you directly, record their words:
 

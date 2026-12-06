@@ -3,11 +3,7 @@
 // there is one place a person approves anything. An agent's verdict in the catalog decides
 // nothing here.
 //
-// What the unit cannot show as its own parts still reaches the reviewer as captures of the item:
-// evidence outside the asset roots (a render the catalog's own viewer saved under
-// .catalog/.local/captures, a file beside the run). Work the catalog does not list as a unit (a
-// recipe that is not deliverable: tests, explorations) is submitted as work, with its files as
-// captures. Only a step with nothing showable at all is refused.
+// Each gate presents the outputs recorded for that step. Supporting files stay in the run ledger.
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { type ActionOutput, Catalog } from "../../catalog/Catalog.ts"
@@ -19,7 +15,7 @@ import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { budgetOf } from "../checks/Checks.ts"
 import { type Relayed, requestIdOf, ReviewDesk, type ReviewRequest, type Verdict } from "../runs/ReviewDesk.ts"
 import { reviewNote, words } from "./note.ts"
-import { capturable, EVIDENCE_ROLE } from "./units.ts"
+import { capturable } from "./units.ts"
 
 interface Linked {
   readonly id: string
@@ -36,7 +32,6 @@ const TEXT = new Set(["md", "txt"])
 
 const unique = <A>(values: Iterable<A>): Array<A> => [...new Set(values)]
 const stem = (path: string): string => (path.split("/").at(-1) ?? path).replace(/\.[^.]+$/, "")
-const evidenceLabel = (entry: { readonly label?: string | undefined; readonly path: string }): string => words(entry.label ?? stem(entry.path))
 const caption = (text: string): string => text.slice(0, CAPTION_MAX)
 const names = (people: ReadonlyArray<string>): string => (people.length <= 1 ? people[0] ?? "" : `${people.slice(0, -1).join(", ")} and ${people.at(-1)}`)
 
@@ -64,41 +59,29 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
           const detail = yield* catalog.run("unit.get", { id: run.id }).pipe(
             Effect.catch((error) => (error.code === "not_found" ? Effect.succeed(null) : Effect.fail(error)))
           )
-          const pathOf = (asset: string | undefined): string | undefined => detail?.links.find((link) => link.asset.id === asset)?.asset.path
-          const shown = (detail?.review.parts ?? []).filter((part) => part.reviewable && part.asset !== undefined)
-          const produced = shown.filter((part) => part.role !== EVIDENCE_ROLE && record.files.some((file) => file.role === part.role && file.path === pathOf(part.asset)))
-          const evidence = shown.flatMap((part) => {
-            const entry = part.role === EVIDENCE_ROLE ? record.evidence.find((file) => file.path === pathOf(part.asset)) : undefined
-            return entry === undefined ? [] : [{ part, label: evidenceLabel(entry) }]
+          const links = new Map((detail?.links ?? []).map((link) => [link.part, link]))
+          const targets = (detail?.review.parts ?? []).filter((part) => {
+            const link = links.get(part.id)
+            if (!part.reviewable || !link) return false
+            return record.files.some((file) => file.role === part.role && file.path === link.asset.path)
           })
-          // Whatever the unit does not show is shown as a capture of the item, never left out.
-          // Evidence the unit links is its part (or reference material the project leaves out of reviews).
-          const linked = new Set((detail?.links ?? []).map((link) => link.asset.path))
-          const capture = (label: string, shownAs: string, file: string, shows?: string) => ({ label: label.slice(0, LABEL_MAX), caption: caption(shownAs), file, ...(shows === undefined ? {} : { shows }) })
-          // Work's own files are what is decided, each shown by its capture; evidence beside them
-          // shows the work and is never decided itself.
-          const made = detail === null
-            ? record.files.filter((file) => capturable(file.path)).map((file, index) => capture(`${words(file.role)} · ${stem(file.path)}`, `${step.title}: ${words(file.role)} · ${stem(file.path)}`, file.path, `file-${index + 1}`))
-            : []
-          const supporting = record.evidence.filter((entry) => capturable(entry.path) && !linked.has(entry.path)).map((entry) => capture(evidenceLabel(entry), `Evidence: ${evidenceLabel(entry)}`, entry.path))
-          const captures = [...made, ...supporting].slice(0, VIEW_MAX)
-          if (produced.length + evidence.length + captures.length === 0) {
-            return yield* fail("unsupported", `nothing of step ${step.id} can be shown in the catalog: ${detail === null ? "it records" : `${run.id} links`} no images, video, audio or GLB models`, {
-              fix: `attach such evidence when recording (--evidence <path>), or ${relay}`
+          const outputs = detail === null ? record.files.filter((file) => capturable(file.path)) : []
+          const captures = outputs.map((file, index) => ({
+            file: file.path, label: `${words(file.role)} · ${stem(file.path)}`.slice(0, LABEL_MAX), shows: `file-${index + 1}`
+          }))
+          if (targets.length + captures.length === 0) {
+            return yield* fail("unsupported", `nothing of step ${step.id} can be shown in the catalog: no recorded output can be displayed`, {
+              fix: `record the review subject with --file <role>=<path> using a displayable recipe output, or ${relay}`
             })
           }
           const views = [
-            ...produced.map((part) => ({ part: part.id, caption: caption(`${step.title}: ${part.label}`) })),
-            ...evidence.map(({ label, part }) => ({ part: part.id, caption: caption(`Evidence: ${label}`) })),
-            ...captures.map((capture, index) => ({ part: `capture:${index + 1}`, caption: capture.caption }))
+            ...targets.map((part) => ({ part: part.id, caption: caption(`${step.title}: ${part.label}`) })),
+            ...captures.map((file, index) => ({ part: `capture:${index + 1}`, caption: caption(`${step.title}: ${file.label}`) }))
           ].slice(0, VIEW_MAX)
           const brief = TEXT.has(extensionOf(run.brief.path)) ? yield* files.readText(run.brief.path).pipe(Effect.catch(() => Effect.succeed(null))) : null
           const budget = budgetOf(context)
           const title = `${run.id} · ${step.title}`
-          const decided = [...produced.map((part) => part.label), ...made.map((file) => file.label)]
-          const labels = [...evidence.map((entry) => entry.label), ...supporting.map((entry) => entry.label)]
-          // Work with no files of its own is decided as a whole; a unit decides its linked evidence.
-          const asked = decided.length > 0 ? decided : detail === null ? [title] : evidence.map((entry) => entry.label)
+          const labels = [...targets.map((part) => part.label), ...captures.map((file) => file.label)]
           const { ask, brief: note } = reviewNote({
             run,
             recipeTitle: context.recipe.title,
@@ -106,13 +89,15 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
             record,
             budget: budget.name === null || budget.budget === null ? null : { name: budget.name, budget: budget.budget },
             brief,
-            parts: asked,
-            evidence: labels.filter((label) => !asked.includes(label))
+            parts: labels
           })
-          const decide = made.map((file) => ({ id: file.shows!, label: file.label }))
-          const item = detail === null
-            ? { title, ...(decide.length > 0 ? { decide } : {}), captures, views }
-            : { target: { kind: "unit" as const, id: run.id }, parts: [...produced, ...evidence.map((entry) => entry.part)].map((part) => part.id), ...(captures.length > 0 ? { captures } : {}), views }
+          const decide = captures.map((file) => ({ id: file.shows, label: file.label }))
+          const item = {
+            ...(detail === null ? { title } : { target: { kind: "unit" as const, id: run.id }, parts: targets.map((part) => part.id) }),
+            ...(decide.length ? { decide } : {}),
+            ...(captures.length ? { captures } : {}),
+            views
+          }
           const result = yield* catalog.run(
             "review.submit",
             { title, ask, brief: note, items: [item] },

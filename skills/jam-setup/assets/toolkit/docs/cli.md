@@ -477,7 +477,7 @@ jam run record <id> <step...> [flags]
 | Flag | Meaning |
 |---|---|
 | `--file <string>` (repeatable) | Output file as [role[:key]=]path; the role may be left out when the step has one. Repeat per file. |
-| `--evidence <string>` (repeatable) | What a reviewer looks at, as [label=]path. Repeat per file. |
+| `--evidence <string>` (repeatable) | Supporting file for the run record, as [label=]path. Repeat per file. |
 | `--input <string>` (repeatable) | A file the step consumed beyond the steps it needs. Repeat per file. |
 | `--note <string>` | What was done, or why existing files suffice (required) |
 | `--tool <string>` | Local work: the tool and its version |

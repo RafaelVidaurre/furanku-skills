@@ -16,6 +16,7 @@
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import type { Check, PluginAction } from "./contract/actions.ts"
+import type { FrozenPart, SubmissionRecord } from "./model/types.ts"
 import type { PluginContext, PluginResult } from "./contract/context.ts"
 import type { MediaKind, Probe } from "./contract/media.ts"
 import type { ScopeInput } from "./contract/page.ts"
@@ -34,6 +35,10 @@ export * from "./contract/review.ts"
 export * from "./contract/sources.ts"
 export { defineSourceInventory, type SourceInventoryFile, type SourceInventoryOptions } from "./sourceInventory.ts"
 
+/** Read-only framing of legacy submissions owned by an integration. The catalog supplies the
+ * targets of each item after applying project policy, and keeps the original records for writes. */
+export type ReviewPresenter = (record: SubmissionRecord, targets: (parts: ReadonlyArray<FrozenPart>) => ReadonlyArray<FrozenPart>) => SubmissionRecord
+
 export interface Plugin {
   readonly name: string
   readonly sources?: ReadonlyArray<Source>
@@ -45,6 +50,9 @@ export interface Plugin {
   readonly checks?: ReadonlyArray<Check>
   readonly actions?: ReadonlyArray<PluginAction>
   readonly scopes?: ReadonlyArray<ScopeInput>
+  /** Roles used as references unless the project sets review.referenceRoles explicitly. */
+  readonly defaultReferenceRoles?: ReadonlyArray<string>
+  readonly presentSubmission?: ReviewPresenter
   /** Resolvers by the name `review.resolver` selects. */
   readonly resolvers?: Readonly<Record<string, Resolver>>
   /**

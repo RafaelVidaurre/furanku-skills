@@ -171,7 +171,7 @@ const record = Command.make("record", {
   id: runId,
   steps: Argument.String("step").pipe(Argument.withDescription("The step recorded; several when one operation produced them all (they share the files)"), Argument.variadic({ min: 1 })),
   file: many("file", "Output file as [role[:key]=]path; the role may be left out when the step has one. Repeat per file."),
-  evidence: many("evidence", "What a reviewer looks at, as [label=]path. Repeat per file."),
+  evidence: many("evidence", "Supporting file for the run record, as [label=]path. Repeat per file."),
   input: many("input", "A file the step consumed beyond the steps it needs. Repeat per file."),
   note: text("note", "What was done, or why existing files suffice (required)"),
   tool: text("tool", "Local work: the tool and its version"),

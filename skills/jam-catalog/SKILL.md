@@ -80,7 +80,7 @@ An item separates what is decided from how it is shown:
 - **Parts** are what the person gives a verdict on: a unit's content parts (`parts`), or for anything else the entries of `decide` (`[{ "id": "design", "label": "Design" }]`). An item with none of either is decided as one part, `item`.
 - **Views** are ways of showing: camera angles, an old/new comparison, a concept sheet, an engine screenshot. Each has a caption naming what it shows, and is never decided. A person can leave a note on one view when the point is visible there.
 
-Several angles of one thing are views of one part, never several parts.
+Show the output the person is deciding. Include another angle or comparison only when they need it to judge that output. Keep process evidence, QA captures and logs in the run record. Several angles of one thing are views of one part.
 
 Alternatives to pick from (concepts, variants) are one item with `"choose": "one"`, one option per `decide` entry (or content part), each shown by its own views. The person picks one, takes it as it is or with changes, or answers that none of them works and says what would. Never submit alternatives as separate items to approve and reject.
 

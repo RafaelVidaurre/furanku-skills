@@ -55,9 +55,8 @@ export interface NoteInput {
   readonly budget: { readonly name: string; readonly budget: Budget } | null
   /** The brief's text, when it can be read. */
   readonly brief: string | null
-  /** Labels of the parts to decide, and of the supporting evidence shown with them. */
+  /** Labels of the parts to decide. */
   readonly parts: ReadonlyArray<string>
-  readonly evidence: ReadonlyArray<string>
 }
 
 /** The question a reviewer answers and the brief beside it. */
@@ -74,8 +73,7 @@ export const reviewNote = (input: NoteInput): { readonly ask: string; readonly b
     "",
     record.note.trim(),
     "",
-    ...facts.map((line) => `- ${line}`),
-    ...(input.evidence.length > 0 ? ["", `**Supporting evidence:** ${input.evidence.join(", ")}.`] : [])
+    ...facts.map((line) => `- ${line}`)
   ].join("\n").trimEnd()
   const ask = `Accept, change or reject: ${input.parts.join(", ")}.`
   return {

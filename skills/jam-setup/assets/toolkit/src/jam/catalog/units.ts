@@ -13,10 +13,7 @@ import type { RunRef } from "../runs/Runs.ts"
 import { type Run, type StepRecord, UNRESOLVED } from "../runs/schema.ts"
 import type { RunStatus, StepStatus } from "../runs/status.ts"
 import { words } from "./note.ts"
-import { INPUTS, MADE_FROM } from "./plugin.ts"
-
-/** The role that holds what a step's reviewer looks at. */
-export const EVIDENCE_ROLE = "evidence"
+import { EVIDENCE_ROLE, INPUTS, MADE_FROM } from "./plugin.ts"
 
 const CATALOG_KINDS = ["image", "video", "model", "audio"] as const
 type CatalogKind = typeof CATALOG_KINDS[number]
@@ -97,7 +94,7 @@ const rolesOf = (recipe: ResolvedRecipe): ReadonlyArray<RoleInput> => {
     label: words(key),
     mediaKinds: CATALOG_KINDS.filter((kind) => role.kinds.has(kind)),
     many: role.many,
-    ...(key === EVIDENCE_ROLE ? { help: "What each step's reviewer looks at: renders, captures, recordings." } : {})
+    ...(key === EVIDENCE_ROLE ? { help: "Supporting files recorded while producing the outputs." } : {})
   }))
 }
 

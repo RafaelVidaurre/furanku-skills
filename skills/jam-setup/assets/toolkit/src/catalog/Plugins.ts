@@ -36,6 +36,8 @@ export interface Owned<A> {
 export interface PluginSet {
   /** Changes whenever the configuration or a project module does. */
   readonly signature: string
+  readonly defaultReferenceRoles: ReadonlyArray<string>
+  readonly reviewPresenters: ReadonlyArray<NonNullable<Plugin["presentSubmission"]>>
   readonly config: ResolvedConfig
   readonly names: ReadonlyArray<string>
   readonly sources: ReadonlyArray<Owned<Source>>
@@ -115,6 +117,8 @@ const collect = (config: ResolvedConfig, loaded: ReadonlyArray<{ plugin: Plugin;
   const mediaKinds = firstByName("media kind", each((p) => p.mediaKinds).map(({ entry, value }) => ({ owner: entry.plugin.name, name: value.id, value })))
   return {
     config,
+    reviewPresenters: loaded.flatMap(({ plugin }) => plugin.presentSubmission ? [plugin.presentSubmission] : []),
+    defaultReferenceRoles: [...new Set(each((p) => p.defaultReferenceRoles).map(({ value }) => value))],
     names: loaded.map((entry) => entry.plugin.name),
     sources: each((p) => p.sources).map(({ entry, value }) => own(entry, value)),
     enrichers: loaded.flatMap((entry) => (entry.plugin.enrich ? [own(entry, entry.plugin.enrich.bind(entry.plugin))] : [])),

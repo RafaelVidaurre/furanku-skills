@@ -106,8 +106,10 @@ const frame = <I extends ItemView>(p: Projection, submission: SubmissionRecord, 
 })
 
 /** A submission with each item's state and counts, without evidence. */
-export const submissionView = (p: Projection, submission: SubmissionRecord) =>
-  frame(p, submission, submission.items.map((item) => itemHeader(p, submission, item).view))
+export const submissionView = (p: Projection, record: SubmissionRecord) => {
+  const submission = p.policy.presentSubmission(record)
+  return frame(p, submission, submission.items.map((item) => itemHeader(p, submission, item).view))
+}
 export type SubmissionView = ReturnType<typeof submissionView>
 
 const pick = (part: FrozenPart) => ({
@@ -135,7 +137,7 @@ const submissionDetail = (p: Projection, evidence: Evidence["Service"], submissi
         // Each view says which decided part it shows (null: the whole item, or reference material).
         const showsOf = (partId: string): string | null => {
           const frozen = item.parts.find((candidate) => candidate.id === partId)
-          return frozen === undefined ? null : frozen.shows !== undefined ? frozen.shows : p.policy.reviewable(frozen) ? frozen.id : null
+          return frozen === undefined ? null : frozen.shows !== undefined ? frozen.shows : state.parts.some((part) => part.id === frozen.id && part.reviewable) ? frozen.id : null
         }
         const views = yield* Effect.forEach(item.views, (frozen) => Effect.map(viewOf(evidence, submission.id, item.id, frozen), (view) => ({ ...view, shows: showsOf(frozen.part) })))
         return { ...view, parts, views, attributes: item.attributes ?? null, kind: item.kind, preview: framePreview(p, item) }
@@ -177,7 +179,8 @@ export const reviewGet = (p: Projection, evidence: Evidence["Service"], referenc
   Effect.gen(function*() {
     const submission = p.records.submission.find((candidate) => candidate.id === reference || shortRef(candidate.id) === reference.toUpperCase())
     if (!submission) return yield* fail("not_found", `submission ${reference} not found`)
-    const view = yield* submissionDetail(p, evidence, submission)
+    const displayed = p.policy.presentSubmission(submission)
+    const view = yield* submissionDetail(p, evidence, displayed)
     return {
       ...view,
       decisions: p.records.decision.filter((decision) => decision.submission === submission.id).sort(decisionOrder).reverse().map((decision) => summaryOf(p, decision)),
