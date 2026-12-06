@@ -7,6 +7,9 @@ Engine-internal paths (`/Game/...`, `/Script/...`, `/Engine/...`), URLs and Inte
 """
 import os
 import re
+import struct
+
+from .packages import asset_classes
 
 _SEGMENT = rb"[\w .\-()$]+"
 _TAIL = _SEGMENT + rb"(?:[\\/]+" + _SEGMENT + rb")*"
@@ -54,10 +57,40 @@ def find(data, depth=None):
     return found
 
 
+def _soundwave_metadata(data):
+    """UE5 FPackageTrailer stores compressed wave bytes after the serialized SoundWave and its import data.
+    Scan the package metadata and trailer table. Random PCM/compressed bytes can spell short drive paths."""
+    footer_size, header_min = 20, 28
+    if len(data) < footer_size + header_min or not data.startswith(b"\xc1\x83\x2a\x9e"):
+        return data
+    footer, length, package = struct.unpack_from("<QQI", data, len(data) - footer_size)
+    if footer != 0x29BFCA045138DE76 or package != 0x9E2A83C1 or not header_min + footer_size <= length <= len(data):
+        return data
+    offset = len(data) - length
+    tag, version, header, payload, count = struct.unpack_from("<QIIQI", data, offset)
+    # Trailer v2 stores a 49-byte lookup entry for each payload. Only skip one local,
+    # contiguous FCompressedBuffer whose lookup entry accounts for its complete extent.
+    if (tag != 0xD1C43B2E80A5F697 or version != 2 or count != 1 or header != header_min + 49
+            or header + payload + footer_size != length):
+        return data
+    start, compressed, raw, flags, _filters, access = struct.unpack_from("<qQQHHB", data, offset + header_min + 20)
+    body = offset + header
+    if (start != 0 or compressed != payload or raw == 0 or access != 0 or flags != 0
+            or payload < 64):
+        return data
+    magic, raw_size, compressed_size = struct.unpack_from(">I12xQQ", data, body)
+    if magic != 0xB7756362 or (raw_size, compressed_size) != (raw, compressed):
+        return data
+    if asset_classes(data[:offset]) != ["/Script/Engine.SoundWave"]:
+        return data
+    return data[:body] + data[-footer_size:]
+
+
 def find_in_file(path, project_dir=None):
-    """Machine paths in an asset file; with `project_dir` (the editor's project folder), also relative paths that leave it."""
+    """Machine paths in an asset file; with `project_dir` (the Jam project root), also relative paths that leave it."""
     depth = None
     if project_dir:
-        depth = len(os.path.relpath(os.path.dirname(os.path.abspath(path)), os.path.abspath(project_dir)).split(os.sep))
+        parent = os.path.relpath(os.path.dirname(os.path.abspath(path)), os.path.abspath(project_dir))
+        depth = 0 if parent == "." else len(parent.split(os.sep))
     with open(path, "rb") as f:
-        return find(f.read(), depth)
+        return find(_soundwave_metadata(f.read()), depth)
