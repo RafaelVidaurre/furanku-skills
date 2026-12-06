@@ -1,11 +1,11 @@
 {
   "name": "jam-toolkit",
-  "version": "3.14.0",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
   "description": "Jam toolkit: recipes, runs, spending ledger, providers, engine adapters and the content catalog.",
   "engines": {
-    "node": ">=22.20.0"
+    "node": ">=24.0.0"
   },
   "bin": {
     "jam": "jam.mjs"
@@ -29,7 +29,7 @@
     "three": "0.187.0"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
+    "@types/node": "24.19.4",
     "typescript": "7.0.2"
   }
 }

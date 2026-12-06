@@ -1,6 +1,6 @@
 # Toolkit source conventions
 
-TypeScript run directly by Node (type stripping, Node ≥ 22.20). No build step, no flags. `npm run typecheck` checks it; `node --test` runs tests.
+TypeScript run directly by Node (type stripping, Node ≥ 24). No build step, no flags. `npm run typecheck` checks it; `node --test` runs tests.
 
 ## Layout and dependency direction
 

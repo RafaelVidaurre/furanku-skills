@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const say = (line) => process.stderr.write(`${line}\n`);
 
-const [major, minor] = process.versions.node.split('.').map(Number);
-if (major < 22 || (major === 22 && minor < 20)) {
-  say(`error: the jam toolkit needs Node.js 22.20 or newer; this is ${process.versions.node}`);
+const major = Number(process.versions.node.split('.')[0]);
+if (major < 24) {
+  say(`error: the jam toolkit needs Node.js 24 or newer; this is ${process.versions.node}`);
   say('  fix: install a current Node.js (nodejs.org, or your package manager), open a new terminal and run the command again');
   process.exit(1);
 }

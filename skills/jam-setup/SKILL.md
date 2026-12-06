@@ -13,9 +13,9 @@ Already installed and only changing a setting? Go to [Spending and review](#6-sp
 
 ## 1. Check the machine
 
-`node --version` must report 22.20 or newer. When it is missing or older, tell the person what it is for and offer the install for their system (`winget install OpenJS.NodeJS.LTS`, `brew install node`, or nodejs.org); an install that needs administrator rights or a new terminal goes to them as the exact command and what to do after.
+`node --version` must report 24 or newer. When it is missing or older, tell the person what it is for and offer the install for their system (`winget install OpenJS.NodeJS.LTS`, `brew install node`, or nodejs.org); an install that needs administrator rights or a new terminal goes to them as the exact command and what to do after.
 
-Done when `node --version` reports 22.20 or newer.
+Done when `node --version` reports 24 or newer.
 
 ## 2. Install or upgrade
 
