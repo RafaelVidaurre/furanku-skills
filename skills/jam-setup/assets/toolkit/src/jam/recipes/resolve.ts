@@ -11,7 +11,7 @@ export interface Loaded {
 
 type Draft = { -readonly [K in keyof ResolvedStep]: ResolvedStep[K] } & { origin: Record<string, string> }
 
-const STEP_FIELDS = ["title", "skill", "guide", "run", "needs", "produces", "checks", "review", "reviewer", "paid", "maxJobs", "optional", "when"] as const
+const STEP_FIELDS = ["title", "action", "skill", "guide", "run", "needs", "produces", "checks", "review", "reviewer", "paid", "maxJobs", "optional", "when"] as const
 
 const blank = (id: string, label: string): Draft => ({
   id,

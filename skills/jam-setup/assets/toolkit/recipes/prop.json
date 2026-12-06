@@ -35,6 +35,7 @@
     {
       "id": "collision",
       "title": "Collision shapes",
+      "action": "Make the collision shapes",
       "after": "texture",
       "needs": [
         "texture"
@@ -60,6 +61,7 @@
     {
       "id": "import",
       "title": "Engine import",
+      "action": "Import into the engine",
       "after": "collision",
       "needs": [
         "texture",

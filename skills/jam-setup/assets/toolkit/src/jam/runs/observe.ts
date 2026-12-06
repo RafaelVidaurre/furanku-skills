@@ -20,7 +20,8 @@ export const observe = Command.make("observe", {}, () => Effect.gen(function*() 
   if (opened.recipe.id !== input.recipe) return yield* fail("conflict", `Attempt ${input.run} belongs to recipe ${opened.recipe.id}; expected ${input.recipe}`)
   const { context, status } = yield* reviewedStatus(opened)
   const output = yield* Output
-  const report = (outcome: string, result: unknown) => output.emit({ outcome, result })
+  // The outcome is repeated in the result so a calling workflow can route on it.
+  const report = (outcome: string, result: object) => output.emit({ outcome, result: { ...result, outcome } })
   if (status.unsettledJobs.length) return yield* report("jobs", { run: input.run, jobs: status.unsettledJobs })
   if (input.step === undefined) {
     const ids = new Set(status.steps.map(step => step.step))
@@ -33,7 +34,11 @@ export const observe = Command.make("observe", {}, () => Effect.gen(function*() 
   }
   const step = status.steps.find(candidate => candidate.step === input.step)
   if (!step) return yield* fail("conflict", `Recipe ${input.recipe} has no step ${String(input.step)}`)
-  if (isSettled(step.state)) return yield* report("settled", step)
+  if (isSettled(step.state)) {
+    // The settled record's files go with it, so the next step can name what it builds on.
+    const record = opened.ref.run.steps[step.step]?.records.find(candidate => candidate.id === step.record)
+    return yield* report("settled", { ...step, files: (record?.files ?? []).map(({ role, key, path }) => ({ role, ...(key === undefined ? {} : { key }), path })) })
+  }
   if (step.state === "waiting" || step.state === "blocked") return yield* report("recheck", step)
   const action: Next = step.state === "review"
     ? { action: "review", step: step.step, gate: step.gate.required }
