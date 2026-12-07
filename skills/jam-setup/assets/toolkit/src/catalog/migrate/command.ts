@@ -1,23 +1,28 @@
 // `jam catalog migrate`: move a project's catalog files to the current formats in one step. It
 // reads `.catalog/`, catalog.config.json, the manifest and its unit files; plans every change;
 // refuses while those files have uncommitted changes (they are rewritten in place); validates the
-// whole result; and only then writes. A second run finds nothing to do.
+// whole result; and only then writes: first the copies of submitted files into this machine's
+// snapshot store (adding them changes nothing tracked), then every tracked file at once. A second
+// run finds nothing to do.
 import * as Command from "effect/cli/Command"
 import * as Flag from "effect/cli/Flag"
 import * as Effect from "effect/Effect"
 import { Output } from "../../kernel/cli.ts"
 import { fail, type ToolError } from "../../kernel/errors.ts"
+import { sha256 } from "../../kernel/hash.ts"
 import { Git } from "../../kernel/Git.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { CONFIG_FILE } from "../CatalogConfig.ts"
-import { FORMAT_FILE, RECORDS_DIR } from "../records/layout.ts"
+import { FORMAT_2_STORE, FORMAT_FILE, RECORDS_DIR } from "../records/layout.ts"
+import { Snapshots } from "../Snapshots.ts"
 import { applyPlan, validatePlan } from "./apply.ts"
-import { type Change, JOURNAL_DIR, manifestPathOf, type Plan, planMigration, type SourceFile, unitFoldersOf } from "./plan.ts"
+import { type Change, type Copy, JOURNAL_DIR, manifestPathOf, type Plan, planMigration, type SourceFile, type StoredFile, unitFoldersOf } from "./plan.ts"
 
 export interface MigrationReport {
   readonly format: Plan["format"]
   readonly changes: ReadonlyArray<Change>
   readonly warnings: ReadonlyArray<string>
+  readonly notes: ReadonlyArray<string>
   readonly dryRun: boolean
 }
 
@@ -50,7 +55,7 @@ const gather = Effect.gen(function*() {
       if (file) unitFiles.push(file)
     }
   }
-  const skip = (path: string, kind: string): boolean => kind === "directory" && (path === `${RECORDS_DIR}/.local` || path === `${RECORDS_DIR}/evidence`)
+  const skip = (path: string, kind: string): boolean => kind === "directory" && (path === `${RECORDS_DIR}/.local` || path === FORMAT_2_STORE)
   const recordPaths = (yield* named(RECORDS_DIR, files.walk(RECORDS_DIR, { skip }), []))
     .filter((path) => path.endsWith(".json") && path !== FORMAT_FILE && !hidden(path, RECORDS_DIR))
   const records: Array<SourceFile> = []
@@ -58,9 +63,18 @@ const gather = Effect.gen(function*() {
     const file = yield* read(path)
     if (file) records.push(file)
   }
+  // Format 2's copies of submitted files: each one's digest, and the text of a definition.
+  let stored: Array<StoredFile> | null = null
+  if ((yield* named(FORMAT_2_STORE, files.stat(FORMAT_2_STORE, { noFollow: true }), null))?.kind === "directory") {
+    stored = []
+    for (const path of yield* named(FORMAT_2_STORE, files.walk(FORMAT_2_STORE), [])) {
+      const bytes = yield* named(path, files.readBytes(path, { noFollow: true }), null)
+      if (bytes !== null) stored.push({ path, sha256: sha256(bytes), ...(path.endsWith(".json") ? { text: Buffer.from(bytes).toString("utf8") } : {}) })
+    }
+  }
   const journal = (yield* named(JOURNAL_DIR, files.stat(JOURNAL_DIR, { noFollow: true }), null)) !== null
   const marker = yield* read(FORMAT_FILE)
-  return { config, manifest, unitFiles, records, marker, journal, unreadable }
+  return { config, manifest, unitFiles, records, stored, marker, journal, unreadable }
 })
 
 /**
@@ -85,11 +99,26 @@ const uncommitted = (plan: Plan): Effect.Effect<ReadonlyArray<string> | null, ne
         .map((path) => (prefix !== "" && path.startsWith(prefix) ? path.slice(prefix.length) : path))
   })
 
+/** Keep format 2's copies in this machine's snapshot store, each verified again as it is copied. */
+const keepCopies = (copies: ReadonlyArray<Copy>): Effect.Effect<void, ToolError, ProjectFiles | Git> =>
+  Effect.provide(
+    Effect.gen(function*() {
+      const files = yield* ProjectFiles
+      const snapshots = yield* Snapshots
+      for (const copy of copies) {
+        const bytes = yield* files.readBytes(copy.from, { noFollow: true })
+        if (sha256(bytes) !== copy.sha256) return yield* fail("conflict", `${copy.from} changed while the migration ran`, { fix: "run jam catalog migrate again" })
+        yield* snapshots.retain({ snapshot: copy.name }, bytes)
+      }
+    }),
+    Snapshots.layerNoDeps
+  )
+
 /** Plan, check and (unless `dryRun`) write the migration of the project the kernel names. */
 export const migrate = (options: { readonly dryRun: boolean; readonly force: boolean }): Effect.Effect<MigrationReport, ToolError, ProjectFiles | Git> =>
   Effect.gen(function*() {
     const plan = planMigration(yield* gather)
-    const report: MigrationReport = { format: plan.format, changes: plan.changes, warnings: plan.warnings, dryRun: options.dryRun }
+    const report: MigrationReport = { format: plan.format, changes: plan.changes, warnings: plan.warnings, notes: plan.notes, dryRun: options.dryRun }
     // Everything is checked before anything is written: files it cannot read, then the result.
     const problems = [...plan.errors, ...(yield* validatePlan(plan))]
     if (problems.length > 0) {
@@ -109,6 +138,7 @@ export const migrate = (options: { readonly dryRun: boolean; readonly force: boo
         })
       }
     }
+    yield* keepCopies(plan.copies)
     yield* applyPlan(yield* ProjectFiles, plan)
     return report
   })
@@ -134,7 +164,7 @@ const reportText = (report: MigrationReport): string => {
   const lines = report.changes.map((change) => `${change.action} ${change.file}${change.to ? ` → ${change.to}` : ""}: ${change.why}`)
   lines.push(...report.warnings.map((warning) => `warning: ${warning}`))
   if (report.changes.length === 0) lines.unshift("Nothing to migrate: the catalog files are in the current formats.")
-  else lines.push(summaryOf(report))
+  else lines.push(summaryOf(report), ...report.notes)
   return lines.join("\n")
 }
 

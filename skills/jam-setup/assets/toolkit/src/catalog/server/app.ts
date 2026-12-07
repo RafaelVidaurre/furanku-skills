@@ -1,5 +1,5 @@
 // The routes of the catalog server. The page and HTTP agents call the same actions as the CLI;
-// media, evidence and declared project modules are the only files it hands out, each through the
+// media, submitted files and declared project modules are the only files it hands out, each through the
 // catalog's own confinement.
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
@@ -93,7 +93,7 @@ export const makeHandler = (catalog: Catalog["Service"], renderer: Renderer["Ser
   const frozen = (request: Request, media: { readonly bytes: Uint8Array; readonly mime: string | undefined; readonly sha256: string }): Response =>
     bytesResponse(request, media.bytes, { "content-type": media.mime ?? "application/octet-stream", etag: `"${media.sha256}"`, "cache-control": IMMUTABLE, "content-security-policy": MEDIA_CSP })
 
-  /** The three identifiers of an evidence address, each one path segment. */
+  /** The three identifiers of a submitted file's address, each one path segment. */
   const three = (rest: string): Effect.Effect<readonly [string, string, string] | null, ToolError> =>
     Effect.gen(function*() {
       const segments = rest.split("/")
@@ -134,10 +134,10 @@ export const makeHandler = (catalog: Catalog["Service"], renderer: Renderer["Ser
         const pinned = request.query.get("v") === asset.version
         return fileResponse(request, asset.file, asset.size, { "content-type": asset.mime, "cache-control": pinned ? IMMUTABLE : "no-cache", "content-security-policy": MEDIA_CSP })
       }
-      const evidence = under("/media/evidence/")
-      if (evidence !== null) {
-        const ids = yield* three(evidence)
-        return ids === null ? NOT_FOUND : frozen(request, yield* catalog.evidenceMedia(ids[0], ids[1], ids[2], request.query.get("leaf") ?? "", request.query.get("file")))
+      const snapshot = under("/media/snapshot/")
+      if (snapshot !== null) {
+        const ids = yield* three(snapshot)
+        return ids === null ? NOT_FOUND : frozen(request, yield* catalog.snapshotMedia(ids[0], ids[1], ids[2], request.query.get("leaf") ?? "", request.query.get("file")))
       }
       const before = under("/media/before/")
       if (before !== null) {

@@ -23,11 +23,14 @@ export function registerPreview(name, render) {
 const viewerComponents = () => Object.assign({}, ...registeredKinds().map((id) => mediaKind(id).components ?? {}));
 
 // Every declared input (members and base) must be available, and a project module must be the
-// expected revision; otherwise the preview is an explicit error that cannot be captured.
+// expected revision; otherwise the preview cannot be shown or captured. Inputs that are only not on
+// this machine (`absent`) are a notice; anything else is an error.
 export function PreviewHost({ module, moduleUrl, moduleError, ...ctx }) {
-  const missing = [...ctx.members.filter((m) => m.asset?.state !== 'ok').map((m) => `${m.unit} ${m.role ?? ''}`.trim() + ` (${m.asset?.error ?? m.asset?.state ?? 'missing'})`), ...(ctx.base && ctx.base.state !== 'ok' ? [`base (${ctx.base.error ?? ctx.base.state})`] : [])];
+  const unavailable = [...ctx.members.filter((m) => m.asset?.state !== 'ok').map((m) => [`${m.unit} ${m.role ?? ''}`.trim(), m.asset]), ...(ctx.base && ctx.base.state !== 'ok' ? [['base', ctx.base]] : [])];
+  const missing = unavailable.map(([name, asset]) => `${name} (${asset?.error ?? asset?.state ?? 'missing'})`);
   const blocked = moduleError ?? (missing.length ? `Preview inputs unavailable: ${missing.join('; ')}` : null);
-  return blocked ? html`<${UnavailableViewer} viewerId=${ctx.viewerId} shows=${ctx.shows} message=${blocked} />` : html`<${LoadedPreview} module=${module} moduleUrl=${moduleUrl} ...${ctx} />`;
+  const absent = !moduleError && unavailable.length > 0 && unavailable.every(([, asset]) => asset?.state === 'absent');
+  return blocked ? html`<${UnavailableViewer} viewerId=${ctx.viewerId} shows=${ctx.shows} asset=${absent ? { state: 'absent' } : undefined} message=${blocked} />` : html`<${LoadedPreview} module=${module} moduleUrl=${moduleUrl} ...${ctx} />`;
 }
 
 function LoadedPreview({ module, moduleUrl, ...ctx }) {

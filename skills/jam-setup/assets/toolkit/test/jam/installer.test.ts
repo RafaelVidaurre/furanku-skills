@@ -221,7 +221,10 @@ describe("upgrading from version 1", () => {
     assert.equal(read(root, "content/library.json"), JSON.stringify({ version: 1, units: [] }), "the installer rewrites no catalog file")
 
     write(root, "content/library.json", JSON.stringify({ version: 2, units: [] }))
+    // Format 2 kept copies of submitted files in Git; format 3 does not, so it needs the migration too.
     write(root, ".catalog/format.json", JSON.stringify({ format: 2 }))
+    assert.equal(install(root).json["catalogMigration"], "needs migration: run jam catalog migrate")
+    write(root, ".catalog/format.json", JSON.stringify({ format: 3 }))
     const migrated = install(root)
     assert.equal(migrated.json["catalogMigration"], "current")
     assert.ok(!(migrated.json["next"] as Array<string>).some((line) => line.includes("catalog migrate")))

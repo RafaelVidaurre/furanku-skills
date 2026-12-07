@@ -137,8 +137,8 @@ export function ImageCompare({ a, b, labels, mark, control }) {
   const aligned = both && dimA?.size && dimB?.size && dimA.size[0] === dimB.size[0] && dimA.size[1] === dimB.size[1];
   const left = dimA?.error ? { ...a, status: 'invalid', error: dimA.error } : { ...a, sourceSize: dimA?.sourceSize };
   const right = dimB?.error ? { ...b, status: 'invalid', error: dimB.error } : { ...b, sourceSize: dimB?.sourceSize };
-  // Unaligned or partial evidence defaults to side by side unless the reviewer chose otherwise here;
-  // aligned evidence opens in the remembered mode, else the divider.
+  // Unaligned or partial images default to side by side unless the reviewer chose otherwise here;
+  // aligned images open in the remembered mode, else the divider.
   const m = both ? control?.mode ?? mode ?? (aligned ? readPref(MODE_PREF, MODES.map(([k]) => k)) ?? 'divider' : 'side') : 'side';
   useEffect(() => { if (control?.divider != null) setDivider(Math.max(0, Math.min(100, control.divider))); if (control?.side) setShowB(control.side === 'b'); }, [control?.divider, control?.side]);
   const setMode = (x) => { setModeState(x); writePref(MODE_PREF, x); };

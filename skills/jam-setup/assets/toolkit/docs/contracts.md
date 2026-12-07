@@ -11,6 +11,7 @@ What a run records, what makes recorded work stop counting, and where files live
 | `jam.config.json`, `catalog.config.json`, `jam/` | Project policy, recipes, adapters, descriptors, plugins | Tracked |
 | `jam.local.json` | This machine's paths | Ignored |
 | `.catalog/` | Notes, organization, collections, review submissions and decisions (`.catalog/.local/` is ignored) | Tracked |
+| `<git common dir>/jam/catalog-snapshots/` | This machine's copies of submitted files Git does not hold, shared by the clone's worktrees and let go once no open review needs them (outside Git: `.catalog/.local/snapshots/`) | Outside the repository |
 
 Every stored path is project-relative with forward slashes. Records, request files and evidence never hold an absolute path, a credential or a signed download URL.
 

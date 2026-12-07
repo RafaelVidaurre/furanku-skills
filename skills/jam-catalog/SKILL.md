@@ -5,7 +5,7 @@ description: Browse, organise and review a game project's content through its lo
 
 # Content catalog
 
-The catalog shows what this checkout contains (uncommitted files included): units declared in the project's manifest, jam runs, the game engine's assets when the `engine` plugin is listed, and whatever project plugins add. Notes, categories, tags, collections, review submissions and decisions are files under `.catalog/` that travel with Git. The catalog never commits or pushes.
+The catalog shows what this checkout contains (uncommitted files included): units declared in the project's manifest, jam runs, the game engine's assets when the `engine` plugin is listed, and whatever project plugins add. Notes, categories, tags, collections, review submissions and decisions are files under `.catalog/` that travel with Git. A submitted file that is not committed stays on the machine that submitted it, so a reviewer elsewhere sees "the submitted file is not on this machine" until it is committed. The catalog never commits or pushes.
 
 `jam` below is `node tools/jam/jam.mjs`. The catalog needs nothing but the toolkit itself:
 
@@ -70,7 +70,7 @@ Look before you submit: capture each part the person will judge and open the ima
 | A model | The 3D viewer: the unit's model part, or a capture `{ "label", "file" }` of the model file, with the files it uses found beside it. The person orbits it, zooms, switches to clay or wireframe | Renders of it from several angles; an angle worth pointing out is a view of the model with a `camera` (check the framing with `jam catalog capture`) |
 | Old against new | The comparison viewer: a capture pair `{ "label", "before", "after" }` (`{ "revision", "path" }` for a file only in Git), or a view's `before`. The page shows them side by side, with a divider, a toggle, or linked 3D cameras | One picture with both sides drawn into it |
 | A model's animation | The 3D viewer playing it: a view of the model with `state.animation { "clip" }` for each clip the change touches | A screen recording of the clip |
-| A sprite animation | The sprite player: the sheet image with its link's `sheet`, or the Aseprite file itself; old against new is a view whose `before` is earlier evidence or `{ "path", "sheet" }`, played in step | A strip of frames in one image |
+| A sprite animation | The sprite player: the sheet image with its link's `sheet`, or the Aseprite file itself; old against new is a view whose `before` is an earlier submitted part or `{ "path", "sheet" }`, played in step | A strip of frames in one image |
 | What only the engine shows (lighting, the game camera, post-processing) | An engine capture with `"renderer"`, placed after the model | Standing in for the model |
 
 Which file formats each viewer reads is in `tools/jam/src/catalog/README.md` ("Media kinds and probes"); `jam catalog doctor` lists a file the page cannot show under `unreadable-media`. `review.submit` returns `advice` when a submission misses one of these. Submit again with `supersedes` (a view's caption, camera or state can be changed in place with `review.update`) before giving the person the link.
@@ -97,7 +97,7 @@ Each thing the person reads goes in its own field, written for them:
 | item `text` | Markdown: only what differs for this item |
 | view `caption` | What that view shows |
 
-`brief`, `changes` and `limits` appear once, on the review's overview; leave a field out when it has nothing to say. Every item is something the person decides: a note to read first goes in `brief`, never in an item. A line that would repeat in every item's `text` belongs in `brief` too. Leave out what the page already shows (author, branch, commit) and what they will not open (hashes, request ids, tool logs). When a change is easiest to judge against what came before, give a view a `before` (an earlier file, or earlier frozen evidence) so the page offers a side-by-side.
+`brief`, `changes` and `limits` appear once, on the review's overview; leave a field out when it has nothing to say. Every item is something the person decides: a note to read first goes in `brief`, never in an item. A line that would repeat in every item's `text` belongs in `brief` too. Leave out what the page already shows (author, branch, commit) and what they will not open (hashes, request ids, tool logs). When a change is easiest to judge against what came before, give a view a `before` (an earlier file, or a part as submitted earlier) so the page offers a side-by-side.
 
 What the catalog cannot render itself (an engine screenshot or clip, a file as it was at a commit) goes in an item's `captures`, each `{ "label", "file" }` or a pair `{ "label", "before", "after", "labels": [..] }`, with `"renderer"` naming what drew it and `"shows"` naming the part it shows (default: the item's only part, else the whole item); a file is a checkout path or `{ "revision", "path" }`. Each capture becomes a view. Work that is not catalog content (lighting, tooling, a proposal) is an item without `target`: a `title` with captures, `text`, or both. An item with only `text` is a proposal the person approves or rejects.
 

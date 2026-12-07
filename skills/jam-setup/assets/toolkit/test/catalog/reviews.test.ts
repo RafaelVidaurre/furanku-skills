@@ -6,7 +6,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
-import { agent, cleanup, git, glb, hasGitLfs, human, human2, makeProject, open, png, read, rejects, standardProject, tmp, W, write } from "./helpers.ts"
+import { agent, cleanup, git, glb, hasGitLfs, human, human2, makeProject, open, png, read, rejects, snapshotFile, standardProject, storedSnapshots, tmp, W, write } from "./helpers.ts"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any
@@ -132,69 +132,73 @@ test("T11 content changes keep verdicts, show them as changed, create no decisio
   cleanup(dir)
 })
 
-test("T12 comparison sides resolve independently: relinked, removed, changed and missing evidence never fall back to current", async () => {
+test("T12 comparison sides resolve independently: relinked, removed, changed and absent snapshots never fall back to current", async () => {
   const dir = await standardProject()
   const app = await open(dir)
   const run = W(app)
   const s1 = await run("review.submit", { items: [{ target: unit("armor/helm") }, { target: unit("armor/boots") }, { target: unit("armor/coat") }] })
   const r1 = await app.run("review.get", { submission: s1.submission.id })
   const [helm, boots, coat] = r1.items
-  // Identical complete evidence against current content.
-  let c = await app.run("evidence.compare", { a: { submission: r1.id, item: helm.id, part: "model" }, b: "current" })
+  // An identical complete snapshot against current content.
+  let c = await app.run("snapshot.compare", { a: { submission: r1.id, item: helm.id, part: "model" }, b: "current" })
   assert.equal(c.identical, true)
   // Changed model bytes.
   write(dir, "art/helm.glb", await glb({ size: 3, clips: ["Idle", "Alert"] }))
-  c = await app.run("evidence.compare", { a: { submission: r1.id, item: helm.id, part: "model" }, b: "current" })
+  c = await app.run("snapshot.compare", { a: { submission: r1.id, item: helm.id, part: "model" }, b: "current" })
   assert.equal(c.identical, false)
   assert.notEqual(c.rows[0].a.sha256, c.rows[0].b.sha256)
-  assert.match(c.rows[0].a.url, /^\/media\/evidence\//)
+  assert.match(c.rows[0].a.url, /^\/media\/snapshot\//)
   assert.match(c.rows[0].b.url, /^\/media\/asset\//)
   // The frozen side still yields the original bytes.
-  const original = await app.evidenceMedia(r1.id, helm.id, "model", "")
-  assert.equal(original.sha256, helm.parts.find((p: Any) => p.id === "model").evidence.sha256)
+  const original = await app.snapshotMedia(r1.id, helm.id, "model", "")
+  assert.equal(original.sha256, helm.parts.find((p: Any) => p.id === "model").snapshot.sha256)
   // Relinked role: the current side resolves the new asset, never the frozen path.
   write(dir, "art/boots2.png", png(5, 5, [1, 1, 1, 255]))
   write(dir, "content/armor_boots.json", { ...read(dir, "content/armor_boots.json"), links: [{ role: "icon", asset: "art/boots2.png" }, { role: "model", asset: "art/boots.glb" }] })
-  c = await app.run("evidence.compare", { a: { submission: r1.id, item: boots.id, part: "icon" }, b: "current" })
+  c = await app.run("snapshot.compare", { a: { submission: r1.id, item: boots.id, part: "icon" }, b: "current" })
   assert.equal(c.rows[0].a.path, "art/boots.png")
   assert.equal(c.rows[0].b.path, "art/boots2.png")
   assert.equal(c.identical, false)
   // Removed entry: current side is missing; frozen side stays available.
   unlinkSync(join(dir, "content/armor_coat.json"))
-  c = await app.run("evidence.compare", { a: { submission: r1.id, item: coat.id, part: "icon" }, b: "current" })
+  c = await app.run("snapshot.compare", { a: { submission: r1.id, item: coat.id, part: "icon" }, b: "current" })
   assert.equal(c.rows[0].a.status, "ok")
   assert.equal(c.rows[0].b.status, "missing")
   assert.equal(c.identical, false)
-  // Missing frozen bytes are never treated as equal to anything.
+  // A stored copy this machine does not have is absent, which is never treated as equal to anything.
   const s2 = await run("review.submit", { items: [{ target: unit("armor/helm") }] })
   const r2 = await app.run("review.get", { submission: s2.submission.id })
   const ev = r2.items[0].parts.find((p: Any) => p.id === "model").leaves[0]
-  assert.equal(ev.storage, "catalog", "dirty model is copied into catalog evidence")
-  unlinkSync(join(dir, `.catalog/evidence/${ev.sha256.slice(0, 2)}/${ev.sha256}.glb`))
-  c = await app.run("evidence.compare", { a: { submission: r2.id, item: r2.items[0].id, part: "model" }, b: "current" })
-  assert.equal(c.rows[0].a.status, "missing")
+  assert.equal(ev.storage, "local", "a dirty model is copied into this machine's snapshot store")
+  unlinkSync(snapshotFile(dir, `${ev.sha256}.glb`))
+  c = await app.run("snapshot.compare", { a: { submission: r2.id, item: r2.items[0].id, part: "model" }, b: "current" })
+  assert.equal(c.rows[0].a.status, "absent")
+  assert.equal(c.rows[0].a.error, "the submitted file is not on this machine")
   assert.equal(c.identical, false)
   const r2b = await app.run("review.get", { submission: r2.id })
-  assert.equal(r2b.items[0].parts.find((p: Any) => p.id === "model").leaves[0].status, "missing")
+  assert.equal(r2b.items[0].parts.find((p: Any) => p.id === "model").leaves[0].status, "absent")
+  assert.ok(!(await app.run("problems", {})).problems.some((p: Any) => String(p.subject).includes(r2.id)), "an absent snapshot is not a problem")
   // Corrupted frozen bytes are explicit.
   const s3 = await run("review.submit", { items: [{ target: unit("armor/helm") }] })
   const r3 = await app.run("review.get", { submission: s3.submission.id })
   const l3 = r3.items[0].parts.find((p: Any) => p.id === "model").leaves[0]
-  writeFileSync(join(dir, `.catalog/evidence/${l3.sha256.slice(0, 2)}/${l3.sha256}.glb`), "tampered")
-  c = await app.run("evidence.compare", { a: { submission: r3.id, item: r3.items[0].id, part: "model" }, b: "current" })
+  writeFileSync(snapshotFile(dir, `${l3.sha256}.glb`), "tampered")
+  c = await app.run("snapshot.compare", { a: { submission: r3.id, item: r3.items[0].id, part: "model" }, b: "current" })
   assert.equal(c.rows[0].a.status, "corrupt")
   // Two frozen sides with the same bytes are identical; the attributes diff is reported.
   const s4 = await run("review.submit", { items: [{ target: unit("armor/helm") }] })
   const r4 = await app.run("review.get", { submission: s4.submission.id })
-  c = await app.run("evidence.compare", { a: { submission: r1.id, item: helm.id, part: "icon" }, b: { submission: r4.id, item: r4.items[0].id, part: "icon" } })
+  c = await app.run("snapshot.compare", { a: { submission: r1.id, item: helm.id, part: "icon" }, b: { submission: r4.id, item: r4.items[0].id, part: "icon" } })
   assert.equal(c.identical, true)
-  c = await app.run("evidence.compare", { a: { submission: r1.id, item: helm.id, part: "attributes" }, b: "current" })
+  c = await app.run("snapshot.compare", { a: { submission: r1.id, item: helm.id, part: "attributes" }, b: "current" })
   assert.equal(c.rows[0].a.kind, "attributes")
   assert.equal(c.identical, true)
   cleanup(dir)
 })
 
-test("T13 uncommitted work is captured as repository evidence and reopens exactly in a fresh clone; missing LFS data is a precise failure", async (t) => {
+const pick = (value: Any, ...keys: Array<string>) => Object.fromEntries(keys.map((key) => [key, value[key]]))
+
+test("T13 uncommitted work is kept on this machine and reopens in a fresh clone once Git holds the same bytes; otherwise it is absent there, and missing LFS data is a precise failure", async (t) => {
   // The Git LFS program is optional on a developer machine; the old suite assumed it.
   if (!hasGitLfs()) return t.skip("git-lfs is not installed")
   const dir = await makeProject({ assets: { "art/a.png": png(4, 4, [5, 5, 5, 255]), "art/m.glb": await glb() }, units: [{ id: "armor/a", type: "armor", name: "A", attrs: { armor: 1 }, links: [{ role: "icon", asset: "art/a.png" }, { role: "model", asset: "art/m.glb" }] }], commit: false })
@@ -210,17 +214,20 @@ test("T13 uncommitted work is captured as repository evidence and reopens exactl
   const s = await W(app)("review.submit", { items: [{ target: unit("armor/a") }] })
   const rv = await app.run("review.get", { submission: s.submission.id })
   const leaf = (pid: string) => rv.items[0].parts.find((p: Any) => p.id === pid).leaves[0]
-  assert.equal(leaf("icon").storage, "catalog")
+  assert.equal(leaf("icon").storage, "local")
   assert.equal(leaf("model").storage, "git")
   assert.equal(leaf("attributes").attrs.armor, 2)
   assert.equal(rv.checkout.dirty > 0, true)
   const iconSha = leaf("icon").sha256
-  // Later source edits do not change the frozen evidence.
+  // Later source edits do not change the snapshot.
   write(dir, "art/new.png", png(7, 7, [255, 0, 0, 255]))
   write(dir, "content/armor_a.json", { ...read(dir, "content/armor_a.json"), attrs: { armor: 3 } })
-  assert.equal((await app.evidenceMedia(rv.id, rv.items[0].id, "icon", "")).sha256, iconSha)
+  assert.equal((await app.snapshotMedia(rv.id, rv.items[0].id, "icon", "")).sha256, iconSha)
+  // The submitted bytes are committed at their path: a clone reads them from HEAD.
+  write(dir, "art/new.png", png(7, 7, [9, 200, 9, 255]))
   git(dir, "add", "-A")
   git(dir, "commit", "-q", "-m", "work + catalog records")
+  assert.ok(!existsSync(join(dir, ".catalog/evidence")), "no copy of a submitted file is tracked")
   // Fresh clone with LFS objects available locally.
   const clone = join(tmp("cc-clone-"), "c")
   execFileSync("git", ["clone", "-q", dir, clone], { env: { ...process.env } })
@@ -229,10 +236,13 @@ test("T13 uncommitted work is captured as repository evidence and reopens exactl
   const cl = (pid: string) => crv.items[0].parts.find((p: Any) => p.id === pid).leaves[0]
   assert.equal(cl("icon").status, "ok")
   assert.equal(cl("icon").sha256, iconSha)
-  assert.equal((await ca.evidenceMedia(rv.id, rv.items[0].id, "icon", "")).sha256, iconSha)
+  assert.equal((await ca.snapshotMedia(rv.id, rv.items[0].id, "icon", "")).sha256, iconSha)
   assert.equal(cl("attributes").attrs.armor, 2)
   assert.equal(cl("model").status, "ok")
-  // Clone without LFS data: the model evidence fails precisely; history stays readable.
+  // Once HEAD holds other bytes there, a clone without this machine's copy reads the icon as absent.
+  write(dir, "art/new.png", png(7, 7, [255, 0, 0, 255]))
+  git(dir, "commit", "-q", "-am", "recolour")
+  // Clone without LFS data: the model snapshot fails precisely; history stays readable.
   const bare = join(tmp("cc-nolfs-"), "c")
   execFileSync("git", ["clone", "-q", dir, bare], { env: { ...process.env, GIT_LFS_SKIP_SMUDGE: "1" } })
   // `rm -rf` in the old test; removed through Node so the test does not need that program.
@@ -242,7 +252,8 @@ test("T13 uncommitted work is captured as repository evidence and reopens exactl
   const model = nrv.items[0].parts.find((p: Any) => p.id === "model").leaves[0]
   assert.equal(model.status, "missing")
   assert.match(model.error, /LFS object/)
-  assert.equal(nrv.items[0].parts.find((p: Any) => p.id === "icon").leaves[0].status, "ok")
+  assert.deepEqual(pick(nrv.items[0].parts.find((p: Any) => p.id === "icon").leaves[0], "status", "error"), { status: "absent", error: "the submitted file is not on this machine" })
+  assert.equal(nrv.items[0].parts.find((p: Any) => p.id === "attributes").leaves[0].attrs.armor, 2, "the definition is inline")
   cleanup(dir, clone, bare)
 })
 
@@ -394,7 +405,7 @@ test("Before/after views: a view compares its evidence with a frozen project fil
   const rv = await app.run("review.get", { submission: s1.submission.id })
   const [cmp, plain] = rv.items[0].views
   assert.equal(cmp.afterLabel, "v2")
-  assert.deepEqual({ ...cmp.before, url: !!cmp.before.url }, { label: "v1", from: null, kind: "image", path: "art/scratch/helm-icon-v1.png", sha256: sha(old), storage: "catalog", status: "ok", url: true })
+  assert.deepEqual({ ...cmp.before, url: !!cmp.before.url }, { label: "v1", from: null, kind: "image", path: "art/scratch/helm-icon-v1.png", sha256: sha(old), storage: "local", status: "ok", url: true })
   assert.equal(plain.before, undefined)
   // The before side is frozen: changing or deleting the file later does not change what reviewers see.
   write(dir, "art/scratch/helm-icon-v1.png", png(4, 4, [99, 99, 99, 255]))
@@ -407,7 +418,7 @@ test("Before/after views: a view compares its evidence with a frozen project fil
   assert.deepEqual(v2.before.from, { submission: rv.id, item: rv.items[0].id, part: "model" })
   assert.equal(v2.before.label, "Before")
   assert.equal(v2.afterLabel, "After")
-  assert.equal(v2.before.sha256, rv.items[0].parts.find((p: Any) => p.id === "model").evidence.sha256)
+  assert.equal(v2.before.sha256, rv.items[0].parts.find((p: Any) => p.id === "model").snapshot.sha256)
 
   // A collection member view compares its named leaf.
   const s3 = await run("review.submit", { items: [{ target: { kind: "collection", id: "outfit/iron" }, parts: ["member:armor/helm"], views: [{ part: "member:armor/helm", leaf: "armor/helm/icon", caption: "Helm icon in the outfit", before: { path: "art/boots.png" } }] }] })
@@ -433,11 +444,10 @@ test("Before/after views: a view compares its evidence with a frozen project fil
   cleanup(dir)
 })
 
-test("review.remove retires submissions with their decisions and notes, keeps what others depend on, and frees only unshared evidence", async () => {
+test("review.remove retires submissions with their decisions and notes, keeps what others depend on, and deletes only stored copies nothing else uses", async () => {
   const dir = await standardProject({ commit: false })
   const app = await open(dir)
   const run = W(app)
-  const evidenceFiles = (): Array<string> => (existsSync(join(dir, ".catalog/evidence")) ? readdirSync(join(dir, ".catalog/evidence"), { recursive: true }).map(String).filter((name) => name.includes(".")) : [])
   const first = (await run("review.submit", { items: [{ target: unit("armor/helm"), parts: ["model"] }] })).submission
   const firstReview = await app.run("review.get", { submission: first.id })
   await run("review.decide", { submission: first.id, item: firstReview.items[0].id, whole: "changes" })
@@ -448,28 +458,29 @@ test("review.remove retires submissions with their decisions and notes, keeps wh
     items: [{ target: unit("armor/helm"), parts: ["model"], views: [{ part: "model", caption: "Thicker rim", before: { submission: first.id, item: firstReview.items[0].id, part: "model" } }] }]
   })).submission
   const third = (await run("review.submit", { items: [{ target: unit("armor/boots"), parts: ["icon"] }] })).submission
-  const stored = evidenceFiles()
-  assert.ok(stored.length > 0, "uncommitted files were frozen into the evidence store")
+  const stored = storedSnapshots(dir)
+  assert.ok(stored.length > 0, "uncommitted files were copied into the snapshot store")
+  assert.ok(!existsSync(join(dir, ".catalog/evidence")))
 
   // A dry run says exactly what would go, and changes nothing.
   const plan = await run("review.remove", { submissions: [third.id], reason: "obsolete", dryRun: true })
   assert.deepEqual([plan.removed, plan.submissions.map((s: { id: string }) => s.id), plan.decisions, plan.notes], [false, [third.id], [], []])
-  assert.ok(plan.evidence.length > 0)
-  assert.deepEqual(evidenceFiles(), stored)
+  assert.ok(plan.snapshots.length > 0)
+  assert.deepEqual(storedSnapshots(dir), stored)
   // What stays may not lose what it depends on.
   const refused = await rejects(run("review.remove", { submissions: [first.id], reason: "archived" }), "conflict")
   assert.match(refused.message, new RegExp(`${second.id} depends on ${first.id}`))
-  // Removing the later round alone keeps the first round's evidence, which the first still uses.
+  // Removing the later round alone keeps the first round's model, which the first still uses.
   await run("review.remove", { submissions: [second.id], reason: "archived" })
   assert.equal((await app.run("review.list", { state: "all" })).total, 2)
-  // Removing the first takes its decision, its note and the evidence nothing else uses.
+  // Removing the first takes its decision, its note and the stored copies nothing else uses.
   const gone = await run("review.remove", { submissions: [first.id, third.id], reason: "archived" }, "cleanup-1")
   assert.equal(gone.removed, true)
   assert.equal(gone.decisions.length, 1)
   assert.equal(gone.notes.length, 1)
   assert.equal((await app.run("review.list", { state: "all" })).total, 0)
   assert.equal((await app.run("note.list", { state: "all" })).total, 0)
-  assert.deepEqual(evidenceFiles(), [], "no evidence is left that no record uses")
+  assert.deepEqual(storedSnapshots(dir), [], "no stored copy is left that no record uses")
   assert.equal((await app.run("problems", {})).problems.length, 0)
   // The same request again replays; an unknown id is named.
   assert.equal((await run("review.remove", { submissions: [first.id, third.id], reason: "archived" }, "cleanup-1")).replayed, true)

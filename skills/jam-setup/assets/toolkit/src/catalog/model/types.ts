@@ -110,7 +110,7 @@ export interface Link extends ImagePresentation {
   readonly key?: string
   /** What a person calls the file in this unit; shown instead of its name. */
   readonly label?: string
-  /** Per-link data from the source (take number, word timings); never review evidence. */
+  /** Per-link data from the source (take number, word timings); never part of what a review froze. */
   readonly meta?: Record<string, unknown>
 }
 
@@ -260,13 +260,16 @@ export interface CategoriesRecord {
   readonly revision: number
 }
 
-/** Where frozen bytes live: a content-addressed file under .catalog/evidence, or a Git blob. */
-export type EvidenceRef =
-  | { readonly store: string }
+/**
+ * Where a snapshot's bytes live: a stored copy on this machine, named `<sha256>[.<ext>]` (see
+ * `Snapshots`), or the Git blob of a file that was committed and unmodified when it was submitted.
+ */
+export type SnapshotRef =
+  | { readonly snapshot: string }
   | { readonly git: { readonly commit: string; readonly path: string; readonly blob: string } }
 
-/** Frozen evidence of one byte stream or one attribute set. */
-export interface LeafEvidence extends ImagePresentation {
+/** What a submission froze of one byte stream or one attribute set: what the person saw and decided on. */
+export interface LeafSnapshot extends ImagePresentation {
   readonly digest: string
   readonly kind?: string
   readonly attrs?: Record<string, unknown>
@@ -275,40 +278,45 @@ export interface LeafEvidence extends ImagePresentation {
   readonly mime?: string
   readonly size?: number
   readonly sha256?: string
-  readonly ref?: EvidenceRef
+  readonly ref?: SnapshotRef
   /** Who rendered a capture (for example a game engine); captures only. */
   readonly renderer?: string
   /** Files frozen with it because it needs them to be shown (a model's buffers and textures). */
-  readonly companions?: ReadonlyArray<CompanionEvidence>
+  readonly companions?: ReadonlyArray<CompanionSnapshot>
 }
 
-export interface CompanionEvidence {
+export interface CompanionSnapshot {
   /** What the viewer asks for. */
   readonly name: string
   readonly path: string
   readonly size: number
   readonly sha256: string
-  readonly ref: EvidenceRef
+  readonly ref: SnapshotRef
 }
 
-export interface DefinitionEvidence {
+/**
+ * A definition (a unit's or collection's fields, a work item's title and captures) as canonical
+ * JSON, kept in the record itself. `value` is absent only where format 2 stored it in a file that
+ * was gone when the catalog was migrated.
+ */
+export interface DefinitionSnapshot {
   readonly sha256: string
-  readonly ref: EvidenceRef
+  readonly value?: unknown
 }
 
-/** Evidence of a part: a leaf, a collection member (its own parts), or a combined preview. */
-export interface PartEvidence extends LeafEvidence {
+/** The snapshot of a part: a leaf, a collection member (its own parts), or a combined preview. */
+export interface PartSnapshot extends LeafSnapshot {
   readonly unit?: string
-  readonly definition?: DefinitionEvidence
-  readonly parts?: Readonly<Record<string, LeafEvidence>>
-  readonly members?: Readonly<Record<string, Readonly<Record<string, LeafEvidence>>>>
-  readonly base?: LeafEvidence | null
+  readonly definition?: DefinitionSnapshot
+  readonly parts?: Readonly<Record<string, LeafSnapshot>>
+  readonly members?: Readonly<Record<string, Readonly<Record<string, LeafSnapshot>>>>
+  readonly base?: LeafSnapshot | null
   readonly module?: string
   readonly moduleSha?: string
   readonly config?: Record<string, unknown>
   readonly roles?: ReadonlyArray<string>
   /** A before/after capture: two frozen files and their labels. */
-  readonly pair?: { readonly before: LeafEvidence; readonly after: LeafEvidence }
+  readonly pair?: { readonly before: LeafSnapshot; readonly after: LeafSnapshot }
   readonly labels?: ReadonlyArray<string>
 }
 
@@ -325,12 +333,12 @@ export interface FrozenPart {
    * of showing, never decided; captures recorded before it existed were decided as parts.
    */
   readonly shows?: string | null
-  readonly evidence: PartEvidence
+  readonly snapshot: PartSnapshot
 }
 
 export interface ViewBefore {
   readonly label: string
-  readonly evidence: LeafEvidence
+  readonly snapshot: LeafSnapshot
   readonly from?: { readonly submission: string; readonly item: string; readonly part: string; readonly leaf?: string }
 }
 
@@ -350,10 +358,10 @@ export interface SubmissionItem {
   /** Null for work that is not catalog content: the item holds captures and/or text only. */
   readonly target: Target | null
   readonly title: string
-  /** Shown above the item's evidence. */
+  /** Shown above what the item shows. */
   readonly text?: string
   readonly kind: "unit" | "collection" | "work"
-  readonly definition: DefinitionEvidence
+  readonly definition: DefinitionSnapshot
   readonly parts: ReadonlyArray<FrozenPart>
   readonly views: ReadonlyArray<FrozenView>
   readonly attributes?: unknown

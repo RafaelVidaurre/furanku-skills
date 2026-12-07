@@ -1,4 +1,4 @@
-// Captures: evidence rendered outside the catalog (a game engine's screenshot, a recorded clip, a
+// Captures: pictures rendered outside the catalog (a game engine's screenshot, a recorded clip, a
 // model as it was at a commit), frozen with one submission item. A capture is a file in the
 // checkout, a before/after pair of files, or a file at a commit; its bytes say what media it is.
 // A capture is a way of showing the item (an angle, a comparison, a sheet), never something to
@@ -10,11 +10,11 @@ import { optional, Text } from "../action.ts"
 import { fail, type ToolError } from "../../kernel/errors.ts"
 import { digest, extensionOf, isNonEmpty, portableProblem, sha256 } from "../../kernel/hash.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
-import { type Committed, Evidence } from "../Evidence.ts"
+import { type Committed, Snapshots } from "../Snapshots.ts"
 import { sniffWith } from "../MediaKinds.ts"
 import * as nodePath from "node:path"
 import { mediaDigest } from "../model/sheet.ts"
-import type { CompanionEvidence, EvidenceRef, FrozenPart, LeafEvidence } from "../model/types.ts"
+import type { CompanionSnapshot, FrozenPart, LeafSnapshot, SnapshotRef } from "../model/types.ts"
 import type { Companion, MediaKind } from "../plugin.ts"
 import { ensureLocal } from "../records/files.ts"
 import { LOCAL_DIR } from "../records/layout.ts"
@@ -54,7 +54,7 @@ interface CaptureSource {
   readonly mime: string
   /** A file of the checkout (frozen like any media file), or a committed one (referenced as its blob). */
   readonly checkout?: { readonly path: string; readonly full: string }
-  readonly committed?: Extract<EvidenceRef, { git: unknown }>
+  readonly committed?: Extract<SnapshotRef, { git: unknown }>
   /** Files it needs beside it (a model's buffers and textures), read from the same place. */
   readonly companions: ReadonlyArray<CaptureCompanion>
 }
@@ -65,7 +65,7 @@ interface CaptureCompanion {
   readonly bytes: Uint8Array
   readonly sha256: string
   readonly checkout?: { readonly full: string }
-  readonly committed?: Extract<EvidenceRef, { git: unknown }>
+  readonly committed?: Extract<SnapshotRef, { git: unknown }>
 }
 
 export interface PlannedCapture {
@@ -128,12 +128,12 @@ const validateFile = (kind: MediaKind, path: string, full: string, size: number)
   fromPlugin(`validate ${path}`, () => kind.validate!({ path, absolutePath: full, size })).pipe(Effect.catch((error) => Effect.succeed(error.message)))
 
 /** Read and check one file of a capture. */
-const readSource = (env: FreezeEnv, spec: FileSpec, what: string): Effect.Effect<CaptureSource, ToolError, ProjectFiles | Evidence> =>
+const readSource = (env: FreezeEnv, spec: FileSpec, what: string): Effect.Effect<CaptureSource, ToolError, ProjectFiles | Snapshots> =>
   Effect.gen(function*() {
     const files = yield* ProjectFiles
     if (typeof spec !== "string") {
-      const evidence = yield* Evidence
-      const committed = yield* evidence.committed(spec.revision, spec.path)
+      const snapshots = yield* Snapshots
+      const committed = yield* snapshots.committed(spec.revision, spec.path)
       const name = `${spec.path} at ${committed.ref.git.commit.slice(0, 12)}`
       // A kind reads a file, so a committed one is checked and asked for its companions from a machine-local copy.
       const local = <A>(use: (copy: string, full: string) => Effect.Effect<A, ToolError>): Effect.Effect<A, ToolError> =>
@@ -147,7 +147,7 @@ const readSource = (env: FreezeEnv, spec: FileSpec, what: string): Effect.Effect
       const sniffed = yield* kindOf(env, committed.bytes, name, (kind) => local((copy, full) => validateFile(kind, copy, full, committed.bytes.length)), what)
       const wanted = yield* local((copy, full) => companionsOf(sniffed.mediaKind, copy, full, committed.bytes.length))
       const companions = yield* findCompanions<Committed>(spec.path, wanted, (path) =>
-        evidence.committed(committed.ref.git.commit, path).pipe(Effect.map((found): Committed | null => found), Effect.catch(() => Effect.succeed(null))))
+        snapshots.committed(committed.ref.git.commit, path).pipe(Effect.map((found): Committed | null => found), Effect.catch(() => Effect.succeed(null))))
       return {
         name: spec.path.split("/").pop()!, bytes: committed.bytes, sha256: committed.sha256, kind: sniffed.kind, mime: sniffed.mime, committed: committed.ref,
         companions: companions.map(({ name: companion, path, value }) => ({ name: companion, path, bytes: value.bytes, sha256: value.sha256, committed: value.ref }))
@@ -156,7 +156,7 @@ const readSource = (env: FreezeEnv, spec: FileSpec, what: string): Effect.Effect
     const path = spec
     const problem = portableProblem(path)
     if (problem !== null) return yield* fail("invalid", `${what}: ${path} is not a file of this checkout (${problem})`)
-    if (METADATA.test(path)) return yield* fail("forbidden", `${what}: repository metadata is not evidence`)
+    if (METADATA.test(path)) return yield* fail("forbidden", `${what}: repository metadata cannot be submitted`)
     // The catalog's own folder (where viewer captures are saved) is read without following links.
     const access = { noFollow: path.startsWith(".catalog/") }
     const stat = yield* files.stat(path, access)
@@ -178,7 +178,7 @@ const readSource = (env: FreezeEnv, spec: FileSpec, what: string): Effect.Effect
   })
 
 /** Check every capture of an item request completely; nothing is written. */
-export const planCaptures = (env: FreezeEnv, specs: ReadonlyArray<CaptureSpec> | null | undefined): Effect.Effect<ReadonlyArray<PlannedCapture>, ToolError, ProjectFiles | Evidence> =>
+export const planCaptures = (env: FreezeEnv, specs: ReadonlyArray<CaptureSpec> | null | undefined): Effect.Effect<ReadonlyArray<PlannedCapture>, ToolError, ProjectFiles | Snapshots> =>
   Effect.gen(function*() {
     if (specs == null) return []
     if (specs.length > MAX_CAPTURES) return yield* fail("invalid", `an item holds at most ${MAX_CAPTURES} captures`)
@@ -215,21 +215,21 @@ export const captureKind = (capture: PlannedCapture, leaf: string | null | undef
   capture.file ? capture.file.kind : leaf === "before" || leaf === "after" ? capture.pair![leaf].kind : null
 
 /** Freeze a planned capture: committed files by their blob, everything else by its bytes. */
-export const freezeCapture = (env: FreezeEnv, capture: PlannedCapture, shows: string | null): Effect.Effect<FrozenPart, ToolError, Evidence> =>
+export const freezeCapture = (env: FreezeEnv, capture: PlannedCapture, shows: string | null): Effect.Effect<FrozenPart, ToolError, Snapshots> =>
   Effect.gen(function*() {
-    const evidence = yield* Evidence
+    const snapshots = yield* Snapshots
     const renderer = capture.renderer === null ? {} : { renderer: capture.renderer }
-    const leaf = (source: CaptureSource, asset: string): Effect.Effect<LeafEvidence, ToolError> =>
+    const leaf = (source: CaptureSource, asset: string): Effect.Effect<LeafSnapshot, ToolError> =>
       Effect.gen(function*() {
-        let ref: EvidenceRef | null = source.committed ?? null
+        let ref: SnapshotRef | null = source.committed ?? null
         if (ref === null) {
           const { full, path } = source.checkout!
-          ref = yield* evidence.freezeFile(path, full, source.sha256, extensionOf(path), env.checkout)
+          ref = yield* snapshots.freezeFile(path, full, source.sha256, extensionOf(path), env.checkout)
           if (ref === null) return yield* fail("conflict", `${path} changed while it was being captured; submit again`)
         }
-        const companions: Array<CompanionEvidence> = []
+        const companions: Array<CompanionSnapshot> = []
         for (const companion of source.companions) {
-          const frozen = companion.committed ?? (yield* evidence.freezeFile(companion.path, companion.checkout!.full, companion.sha256, extensionOf(companion.path), env.checkout))
+          const frozen = companion.committed ?? (yield* snapshots.freezeFile(companion.path, companion.checkout!.full, companion.sha256, extensionOf(companion.path), env.checkout))
           if (frozen === null) return yield* fail("conflict", `${companion.path} changed while it was being captured; submit again`)
           companions.push({ name: companion.name, path: companion.path, size: companion.bytes.length, sha256: companion.sha256, ref: frozen })
         }
@@ -239,8 +239,8 @@ export const freezeCapture = (env: FreezeEnv, capture: PlannedCapture, shows: st
           path: source.committed?.git.path ?? source.checkout!.path, ref, ...renderer, ...(companions.length > 0 ? { companions } : {})
         }
       })
-    if (capture.file) return { id: capture.id, label: capture.label, shows, ...renderer, evidence: yield* leaf(capture.file, capture.id) }
+    if (capture.file) return { id: capture.id, label: capture.label, shows, ...renderer, snapshot: yield* leaf(capture.file, capture.id) }
     const { after, before, labels } = capture.pair!
     const pair = { before: yield* leaf(before, `${capture.id}/before`), after: yield* leaf(after, `${capture.id}/after`) }
-    return { id: capture.id, label: capture.label, shows, ...renderer, evidence: { digest: digest({ before: pair.before.digest, after: pair.after.digest }), pair, labels, ...renderer } }
+    return { id: capture.id, label: capture.label, shows, ...renderer, snapshot: { digest: digest({ before: pair.before.digest, after: pair.after.digest }), pair, labels, ...renderer } }
   })

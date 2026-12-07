@@ -5,8 +5,9 @@ import * as Effect from "effect/Effect"
 import type { ActionServices, ReadEnv, WriteEnv } from "./action.ts"
 import { Git } from "../kernel/Git.ts"
 import { ProjectFiles } from "../kernel/ProjectFiles.ts"
-import { lfsPointer } from "./Evidence.ts"
+import { lfsPointer, Snapshots } from "./Snapshots.ts"
 import { factsOf, type Projection } from "./Projection.ts"
+import { Records } from "./Records.ts"
 import type { Owned } from "./Plugins.ts"
 import type { Check, CheckProblem, RunAction } from "./plugin.ts"
 import { problemsOf } from "./queries/inbox.ts"
@@ -160,6 +161,28 @@ const storageFieldCheck = (p: Projection): ReadonlyArray<CheckProblem> => {
   return problems
 }
 
+const sizeOf = (bytes: number): string =>
+  bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : bytes < 1024 ** 3 ? `${(bytes / 1024 ** 2).toFixed(1)} MB` : `${(bytes / 1024 ** 3).toFixed(2)} GB`
+
+/**
+ * Copies of submitted files on this machine that nothing waits on any more: worth knowing, never a
+ * problem. Releasing them is the repair; a copy this machine does not have is not reported at all.
+ */
+const releasableCheck = (env: ReadEnv): Checking =>
+  Effect.gen(function*() {
+    const snapshots = yield* Snapshots
+    const records = yield* Records
+    const report = yield* snapshots.release(Effect.succeed(env.projection), { dryRun: true }).pipe(Effect.catch(() => Effect.succeed({ released: [], bytes: 0 })))
+    if (report.released.length === 0) return []
+    const count = report.released.length
+    return [{
+      subject: "snapshots",
+      severity: "info",
+      message: `${count} ${count === 1 ? "copy" : "copies"} of submitted files (${sizeOf(report.bytes)}) on this machine can be released: no open review uses them`,
+      fix: { label: "release them", apply: () => Effect.asVoid(records.withLock("reviews", snapshots.release(env.refresh))) }
+    }]
+  })
+
 interface CheckRun {
   readonly name: string
   readonly label: string
@@ -179,7 +202,8 @@ const runChecks = (env: ReadEnv): Effect.Effect<Array<CheckRun>, never, ActionSe
       { name: "display", label: "Cards of one type drawn alike", plugin: "catalog", problems: displayCheck(p) },
       { name: "filters", label: "Filters that narrow nothing", plugin: "catalog", problems: filterCheck(p) },
       { name: "fields", label: "Technical values among gameplay fields", plugin: "catalog", problems: storageFieldCheck(p) },
-      { name: "waiting-reviews", label: "Reviews waiting on a person", plugin: "catalog", problems: waitingCheck(p) }
+      { name: "waiting-reviews", label: "Reviews waiting on a person", plugin: "catalog", problems: waitingCheck(p) },
+      { name: "snapshots", label: "Copies of submitted files no review needs", plugin: "catalog", problems: yield* releasableCheck(env) }
     ]
     const fromPlugins = yield* Effect.forEach(p.plugins.checks, (owned: Owned<Check>) =>
       fromPlugin(`check ${owned.value.name}`, () => owned.value.run({ ...owned.context, run: ((action: string, input?: unknown) => toPromise(env.runRead(action, input))) as RunAction })).pipe(

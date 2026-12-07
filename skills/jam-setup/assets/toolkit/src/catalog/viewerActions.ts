@@ -7,9 +7,9 @@ import { type ActionInfo, infoOf, optional, refOf, Text } from "./action.ts"
 
 const Session = optional(Text).annotate({ description: "A name for the viewer session (default: default)" })
 
-/** One frozen part of a submission item, as `evidence.compare` names it. */
+/** One part of a submission item as submitted, as `snapshot.compare` names it. */
 export const FrozenRef = Schema.Struct({ submission: Text, item: Text, part: Text })
-/** Frozen evidence against current content (`b` absent or "current") or against other frozen evidence. */
+/** A part as submitted against current content (`b` absent or "current") or against another submitted part. */
 export const Comparison = Schema.Struct({
   a: FrozenRef,
   b: optional(Schema.Union([Schema.Literal("current"), FrozenRef])).annotate({ description: "Absent or \"current\" for current content" })
@@ -23,7 +23,7 @@ export const ViewerTarget = Schema.Struct({
   part: TargetRef.fields.part.annotate({ description: "A part id, or inspector:<key> for one of a unit's inspectors" }),
   member: optional(Text).annotate({ description: "A member unit, shown in its collection" }),
   view: optional(Text).annotate({ description: "A view of the submission item (vw_…)" }),
-  compare: optional(Comparison).annotate({ description: "A comparison, as evidence.compare takes it" })
+  compare: optional(Comparison).annotate({ description: "A comparison, as snapshot.compare takes it" })
 })
 export type ViewerTarget = typeof ViewerTarget.Type
 
@@ -116,9 +116,9 @@ export interface ViewerAction {
 
 export const VIEWER_ACTIONS = [
   { name: "viewer.open", description: "Open a unit, collection, asset or submission item in a headless viewer session", input: ViewerOpen, output: ViewerShown },
-  { name: "viewer.state", description: "Current viewer selection, readiness, evidence identity, camera and supported controls", input: ViewerSession, output: ViewerStateOutput },
+  { name: "viewer.state", description: "Current viewer selection, readiness, the identity of what is shown, camera and supported controls", input: ViewerSession, output: ViewerStateOutput },
   { name: "viewer.control", description: "Select a part, view or comparison, or command the inspector showing, or apply camera, surface mode, animation, mesh isolation, zoom, playback or comparison controls", input: ViewerControl, output: ViewerShown },
-  { name: "viewer.capture", description: "Capture the ready viewer as PNG; returns the file and the evidence identity shown", input: ViewerSession, output: ViewerCaptureOutput },
+  { name: "viewer.capture", description: "Capture the ready viewer as PNG; returns the file and the identity of what it shows", input: ViewerSession, output: ViewerCaptureOutput },
   { name: "viewer.close", description: "Close a viewer session", input: ViewerSession, output: ViewerCloseOutput }
 ] as const satisfies ReadonlyArray<ViewerAction>
 

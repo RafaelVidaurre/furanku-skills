@@ -46,7 +46,8 @@ export const RENAMED: Readonly<Record<string, string>> = {
   unlock: "lock.remove",
   "collections.membership": "collection.membership",
   "organize.set": "organization.set",
-  "organize.bulk": "organization.setMany"
+  "organize.bulk": "organization.setMany",
+  "evidence.compare": "snapshot.compare"
 }
 
 /** The fix of a `not_found` for an action name. */
@@ -58,8 +59,8 @@ export const unknownActionFix = (name: string): string =>
  * make a project action look built-in, so its actions are refused.
  */
 export const RESERVED_PLUGIN_NAMES: ReadonlyArray<string> = [
-  "asset", "catalog", "category", "checkout", "collection", "decision", "doctor", "evidence", "inbox", "lock",
-  "note", "organization", "problems", "project", "review", "schema", "summary", "tag", "unit", "viewer"
+  "asset", "catalog", "category", "checkout", "collection", "decision", "doctor", "inbox", "lock",
+  "note", "organization", "problems", "project", "review", "schema", "snapshot", "summary", "tag", "unit", "viewer"
 ]
 
 /**

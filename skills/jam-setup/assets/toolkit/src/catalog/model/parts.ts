@@ -56,7 +56,7 @@ export const collectionParts = (
   return parts
 }
 
-/** A capture part: externally rendered evidence frozen with one submission item. */
+/** A capture part: a picture or clip rendered outside the catalog, submitted with one item. */
 export const CAPTURE_PART = /^capture:[1-9][0-9]*$/
 /** The part an item is decided as when nothing more specific is named. */
 export const ITEM_PART = "item"
@@ -69,7 +69,7 @@ export const workPartId = (id: string): string => `${ITEM_PART}:${id}`
  * Parts that belong to one submission item and to no content: captures and the parts an item is
  * decided as (`item`, `item:<id>`). They have no current version, so they never count as content that changed.
  */
-export const isItemEvidence = (partId: string): boolean => CAPTURE_PART.test(partId) || WORK_PART.test(partId)
+export const isItemOwnPart = (partId: string): boolean => CAPTURE_PART.test(partId) || WORK_PART.test(partId)
 
 /** The role a part belongs to, for deciding whether it is reference material. */
 export const partRole = (part: { readonly id: string; readonly role?: string | null | undefined }): string =>

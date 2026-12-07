@@ -13,10 +13,13 @@ export const Msg = ({ status, error, onRetry, name }) => html`
   ${status === 'loading' && html`<div class="viewer-msg" aria-live="polite"><span class="spin" aria-label="Loading"></span></div>`}
   ${status === 'error' && html`<div class="viewer-msg err" role="alert"><span>${error ?? `Failed to load ${name ?? ''}`}</span>${onRetry && html`<button class="btn xs" onClick=${onRetry}>Retry</button>`}</div>`}`;
 
+// A submitted file that is not on this machine (`absent`) is a plain notice, not an error.
 export function UnavailableViewer({ asset, viewerId, shows, message }) {
   const error = message ?? asset?.error ?? 'Not available';
   useViewer(viewerId, () => ({ kind: asset?.kind ?? null, status: 'error', error, state: asset?.state ?? null, shows, controls: [] }), () => false);
-  return html`<div class="viewer"><div class="viewer-msg err" role="alert">${error}</div></div>`;
+  return asset?.state === 'absent'
+    ? html`<div class="viewer"><div class="viewer-msg" role="status">${error}</div></div>`
+    : html`<div class="viewer"><div class="viewer-msg err" role="alert">${error}</div></div>`;
 }
 
 function LoadingViewer({ viewerId, shows, kind }) {
@@ -25,7 +28,7 @@ function LoadingViewer({ viewerId, shows, kind }) {
 }
 
 // Shows one piece of media with the viewer its kind registered. `media` is an asset reference or
-// frozen evidence: { kind, url, state?, error?, id?, path?, sha256?, version? }. Everything else
+// a submitted file: { kind, url, state?, error?, id?, path?, sha256?, version? }. Everything else
 // is passed to the kind's viewer: viewerId and shows (so people and agents share its state),
 // label, onStatus, context (the unit, type and link it is shown for), and a kind's own options
 // such as a camera.

@@ -658,7 +658,7 @@ describe("before/after review views", () => {
     assert.equal(st.viewer.kind, "compare")
     assert.equal(st.viewer.status, "ready")
     assert.equal(st.viewer.shows.view, icon.id)
-    assert.deepEqual(st.viewer.sides.map((x: Any) => x.sha256), [icon.before.sha256, item.parts.find((x: Any) => x.id === "icon").evidence.sha256])
+    assert.deepEqual(st.viewer.sides.map((x: Any) => x.sha256), [icon.before.sha256, item.parts.find((x: Any) => x.id === "icon").snapshot.sha256])
     assert.equal(st.selection.before.label, "Blue")
     assert.equal(await p.getAttribute('.stage [role="radiogroup"][aria-label="Comparison mode"] [aria-checked="true"]', "aria-label"), "Divider", "same-size images open on the divider")
     assert.deepEqual(await p.locator(".stage .slider-caps .cmp-cap b").allTextContents(), ["Blue", "Gold"])

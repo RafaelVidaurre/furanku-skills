@@ -1,10 +1,10 @@
-# Catalog migration: format 1 to format 2
+# Catalog migration: to format 3
 
-For a project whose catalog files, plugins or scripts were made with a toolkit before catalog format 2. `jam` below is `node tools/jam/jam.mjs`; paths in the plugin tables are relative to a project plugin under `jam/catalog/`.
+For a project whose catalog files, plugins or scripts were made with an older toolkit: format 1 (before catalog format 2) or format 2 (when copies of submitted files were kept in Git under `.catalog/evidence/`). One `jam catalog migrate` moves either straight to format 3. A format 2 project needs only [Running the migration](#running-the-migration) and [Snapshots (format 2 to 3)](#snapshots-format-2-to-3); every other section is for format 1 projects. `jam` below is `node tools/jam/jam.mjs`; paths in the plugin tables are relative to a project plugin under `jam/catalog/`.
 
 ## What changed, and why
 
-The catalog's API now uses one word for each thing on every surface: actions follow one naming rule, a type's views are **inspectors**, a reviewer's verdict record is a **decision**, the worktree the catalog reads is the **checkout**, a submission's message is its **brief**. Nothing old is accepted, so a caller never has to guess which of two names applies. Instead an old file is recognised and named, with the fix `run: jam catalog migrate`: old records (`.catalog/ was written by an older toolkit (format 1)`) or an old `catalog.config.json` fail every action `unsupported`, and an old manifest is listed under `problems`.
+The catalog's API now uses one word for each thing on every surface: actions follow one naming rule, a type's views are **inspectors**, a reviewer's verdict record is a **decision**, the worktree the catalog reads is the **checkout**, a submission's message is its **brief**. Nothing old is accepted, so a caller never has to guess which of two names applies. Instead an old file is recognised and named, with the fix `run: jam catalog migrate`: old records (`.catalog/ was written by an older toolkit (format 1)`, or `format 2`) or an old `catalog.config.json` fail every action `unsupported`, and an old manifest is listed under `problems`.
 
 `jam catalog migrate` moves the files. Project code (plugins, browser modules, scripts that call actions) is moved by hand with the tables below.
 
@@ -12,14 +12,14 @@ The catalog's API now uses one word for each thing on every surface: actions fol
 
 1. **Ask the person** who owns the project before migrating: it rewrites tracked files. An agent runs it only once they agree.
 2. **Commit or stash** `.catalog/`, `catalog.config.json`, the manifest and its `unitFiles` folders. The migration refuses (`conflict`, exit 1) while `git status` lists a change, untracked included, to any file it would rewrite, move or delete, naming those files, and refuses outside a Git checkout. `--force` skips that check; use it only when the person has said so.
-3. **Preview:** `jam catalog migrate --dry-run` writes nothing and prints one line per change (`rewrite`, `move`, `create` or `delete`, with the reason) and one per warning. `--json` prints `{ format: { from, to }, changes: [{ file, action, to?, why }], warnings, dryRun }`.
+3. **Preview:** `jam catalog migrate --dry-run` writes nothing and prints one line per change (`rewrite`, `move`, `create` or `delete`, with the reason) and one per warning. `--json` prints `{ format: { from, to }, changes: [{ file, action, to?, why }], warnings, notes, dryRun }`; `notes` say what to do after it (commit the deletion of `.catalog/evidence/`).
 4. **Migrate:** `jam catalog migrate`. It plans every file and validates every result against the current schemas before the first write; a file it cannot read (a symbolic link included), or whose result would be invalid or would still hold an old key, refuses the whole migration (`malformed`, exit 1, nothing written), also with `--dry-run`, and the report in the error's `details` names it. Writing is all or nothing: files are written beside their targets and then moved into place, and if one step fails every earlier step is undone and the error names the file that failed.
 5. **Act on each warning** with the tables below: a warning names something the migration does not rewrite.
 6. **Check:** `jam catalog run problems` lists nothing that names an older toolkit, a retired field or `jam catalog migrate`, and a second `jam catalog migrate` says `Nothing to migrate`.
 
-Done when both checks in step 6 hold and the person has the list of rewritten files to commit.
+Done when both checks in step 6 hold and the person has the list of rewritten files to commit, the deletion of `.catalog/evidence/` included.
 
-**What it touches:** every record under `.catalog/` (see [Record files](#record-files)), `catalog.config.json`, the manifest the configuration names (option `file` of the `manifest` plugin, default `catalog.manifest.json`) and every `*.json` file in the manifest's `unitFiles` folders. It adds `.catalog/format.json` and deletes the machine-local request journal `.catalog/.local/requests/`, so a request id recorded before the migration cannot be replayed after it (reusing one fails `conflict`). It touches nothing else.
+**What it touches:** every record under `.catalog/` (see [Record files](#record-files)), `catalog.config.json`, the manifest the configuration names (option `file` of the `manifest` plugin, default `catalog.manifest.json`) and every `*.json` file in the manifest's `unitFiles` folders. It writes `.catalog/format.json`, copies every file under `.catalog/evidence/` into this machine's snapshot store and deletes that folder (see [Snapshots](#snapshots-format-2-to-3)), and deletes the machine-local request journal `.catalog/.local/requests/`, so a request id recorded before the migration cannot be replayed after it (reusing one fails `conflict`). It touches nothing else.
 
 **What it cannot do**, each by hand:
 
@@ -78,7 +78,7 @@ Every other action keeps its name. A plugin's actions are now named `<plugin nam
 | Collections and organization rows | `owner: "adapter"` | `owner: "project"` |
 | `unit.get` | `views` | `inspectors` |
 | `unit.search` facet and filter | `visual` (`missing:<role>`, …) | `role` (same values) |
-| `viewer.open` `target.compare`, `viewer.control` `select.compare` | `"<sub>~<item>~<part>[~<sub>~<item>~<part>]"` | `{ a: { submission, item, part }, b?: "current" | { submission, item, part } }`, as `evidence.compare` takes it (no `b`: current content) |
+| `viewer.open` `target.compare`, `viewer.control` `select.compare` | `"<sub>~<item>~<part>[~<sub>~<item>~<part>]"` | `{ a: { submission, item, part }, b?: "current" | { submission, item, part } }`, as `snapshot.compare` takes it (no `b`: current content) |
 | `viewer.control` | `view: { … }` | `inspector: { … }` |
 | Viewer state of an inspector | `kind: "view"`, `view: <key>` | `kind: "inspector"`, `inspector: <key>` |
 | Part selection (`viewer.open` `target.part`, `viewer.control` `select.part`) | `view:<key>` | `inspector:<key>` |
@@ -126,9 +126,9 @@ The `manifest` plugin reads only manifest version 2. A version 1 manifest is lis
 
 ## Record files
 
-`.catalog/` is format 2, marked by the tracked file `.catalog/format.json`, `{ "format": 2 }`. The catalog writes it with its first record; the migration creates it.
+`.catalog/` is format 3, marked by the tracked file `.catalog/format.json`, `{ "format": 3 }`. The catalog writes it with its first record; the migration creates or rewrites it.
 
-| Before (format 1) | Now (format 2) |
+| Before (format 1) | Now |
 | --- | --- |
 | no marker | `.catalog/format.json` |
 | `labels/<kind>/<key>.json` (label record) | `organization/<kind>/<key>.json` (organization record), same fields |
@@ -139,7 +139,23 @@ The `manifest` plugin reads only manifest version 2. A version 1 manifest is lis
 | `requestBinding.context`, `lastRequestBinding.context` | `.checkout` |
 | `requestBinding.action` holding an old action name | the new name |
 
-Notes, collections, `categories.json`, evidence, and every id other than a decision's are unchanged.
+Notes, collections, `categories.json` and every id other than a decision's are unchanged. A format 1 submission also gets the format 3 changes below.
+
+## Snapshots (format 2 to 3)
+
+A submitted file that Git did not hold (dirty, untracked) was copied into `.catalog/evidence/` and committed, so every review grew the repository for good. Format 3 keeps those copies outside the repository, in this machine's snapshot store (`<git common dir>/jam/catalog-snapshots/`, shared by the clone's worktrees; outside Git, `.catalog/.local/snapshots/`), and lets each go once no open review needs it. A file submitted on another machine reads as "the submitted file is not on this machine", which is a notice, not a fault.
+
+| Before (format 2) | Now (format 3) |
+| --- | --- |
+| `.catalog/format.json` `{ "format": 2 }` | `{ "format": 3 }` |
+| A part's `evidence`, a view's `before.evidence` | `snapshot` |
+| `ref: { "store": ".catalog/evidence/<aa>/<sha256>.<ext>" }` | `ref: { "snapshot": "<sha256>.<ext>" }`; Git refs `{ "git": { commit, path, blob } }` are unchanged |
+| A definition `{ sha256, ref }` (its JSON in `.catalog/evidence/`) | `{ sha256, value }`, the JSON inline. When its copy is missing or does not match, only `{ sha256 }` is kept and a warning names the submission |
+| `.catalog/evidence/**` | each file whose bytes match its name is copied into the snapshot store (a mismatching or unexpected file is named in a warning and not kept); then the folder is deleted |
+| `evidence.compare`, `GET /media/evidence/…` | `snapshot.compare`, `GET /media/snapshot/…` |
+| `review.remove` result `evidence` | `snapshots` (stored copy names) |
+
+Commit the deletion of `.catalog/evidence/` with the rewritten records. The space those files already take in Git history comes back only by rewriting history, which the toolkit never does: everyone who has a clone has to agree, and each re-clones or resets afterwards. If the person decides to, they remove the path from every commit with a history tool (for example `git filter-repo --path .catalog/evidence --invert-paths`), force-push every branch and tag, and expire the old objects on the server. Snapshots referenced as Git blobs keep reading after such a rewrite, since their blobs are unchanged. Copies the migration kept are on the machine that ran it; other machines read them from Git once the files are committed, and otherwise show them as not on this machine.
 
 ## Page routes and addresses
 
@@ -165,7 +181,7 @@ The migration warns about each project plugin module and leaves it as it is. Sea
 | `Plugin.views`, `Plugin.previews` | `Plugin.browserModules`: one map of inspector, panel and collection preview modules |
 | `PluginAction.kind` | `access: "read" | "write"`; an optional `output` schema is published and types what `run` returns |
 | One `ActionContext`, `actor` null for reads | a read gets a `ReadActionContext` (no `actor` or `requestId`); a write gets a `WriteActionContext`, whose `actor` is never null |
-| A plugin action named freely (`outline`) | `<plugin name>.<operation>` (`storybook.outline`); another name still runs and is listed as a problem. A plugin named after a catalog namespace (`asset`, `catalog`, `category`, `checkout`, `collection`, `decision`, `doctor`, `evidence`, `inbox`, `lock`, `note`, `organization`, `problems`, `project`, `review`, `schema`, `summary`, `tag`, `unit`, `viewer`) has its actions refused |
+| A plugin action named freely (`outline`) | `<plugin name>.<operation>` (`storybook.outline`); another name still runs and is listed as a problem. A plugin named after a catalog namespace (`asset`, `catalog`, `category`, `checkout`, `collection`, `decision`, `doctor`, `inbox`, `lock`, `note`, `organization`, `problems`, `project`, `review`, `schema`, `snapshot`, `summary`, `tag`, `unit`, `viewer`) has its actions refused |
 | `RoleInput.kinds`, `Probe.kinds` | `mediaKinds` |
 | `TypeInput.views`, `UnitInput.views` | `inspectors` |
 | `ProblemInput.source` | `subject` |

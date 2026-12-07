@@ -16,7 +16,7 @@ export interface MediaKind {
   /**
    * Other files this one needs to be shown, such as a model's buffers and textures. The catalog
    * looks for each beside the file, serves it with the file under the name the viewer asks for,
-   * and freezes it with the file in review evidence, so a change to it is a change to the file.
+   * and freezes it with the file when the file is submitted, so a change to it is a change to the file.
    */
   companions?(file: { readonly path: string; readonly absolutePath: string; readonly size: number }): PluginResult<ReadonlyArray<Companion>>
   /**
@@ -48,7 +48,7 @@ export interface ProbeFile {
 /**
  * Measures facts of a media file. Results are cached by probe name, version and the file's
  * SHA-256, so a file is measured once per version of the probe; raise `version` to measure again.
- * Facts are shown beside content as derived values and are never part of review evidence.
+ * Facts are shown beside content as derived values and are never part of what a review froze.
  */
 export interface Probe {
   readonly name: string

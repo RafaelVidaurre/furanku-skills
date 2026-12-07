@@ -7,7 +7,7 @@ import type { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import type { Facts } from "../Facts.ts"
 import { ensureHashed } from "../hashes.ts"
 import type { MediaKinds } from "../MediaKinds.ts"
-import { isItemEvidence, linkPartId, unitParts } from "../model/parts.ts"
+import { isItemOwnPart, linkPartId, unitParts } from "../model/parts.ts"
 import type { Actor, Link, Target } from "../model/types.ts"
 import { decisionOrder, decisionVerdicts } from "../model/verdicts.ts"
 import { factsOf, type Projection, targetKey, typeOf } from "../Projection.ts"
@@ -16,7 +16,7 @@ import { unique } from "../support.ts"
 import { noteView } from "./notes.ts"
 import { allTags, organizationOf } from "./organization.ts"
 import { currentDigest, openItemsFor, partAssets, previewSpec, reviewOf, summaryOf } from "./review.ts"
-import { assetRef, browserModuleOf, evidenceUrl, formatValue, missingRoles, moduleUrl, roleLabel, thumbOf, unitSummary } from "./summaries.ts"
+import { assetRef, browserModuleOf, snapshotUrl, formatValue, missingRoles, moduleUrl, roleLabel, thumbOf, unitSummary } from "./summaries.ts"
 
 type FactsService = Facts["Service"]
 const newestFirst = <A extends { readonly at: string }>(list: Array<A>): Array<A> => list.sort((a, b) => b.at.localeCompare(a.at))
@@ -26,8 +26,8 @@ const historyFor = (p: Projection, target: Target) =>
   [...(p.decisionsByTarget.get(targetKey(target)) ?? [])].sort(decisionOrder).reverse().map((decision) => {
     const { item, submission } = p.items.get(decision.item)!
     // A capture has no current version, so it never reads as content that changed.
-    const changedParts = Object.keys(decisionVerdicts(decision)).filter((part) => !isItemEvidence(part)).filter((part) => {
-      const frozen = item.parts.find((candidate) => candidate.id === part)?.evidence
+    const changedParts = Object.keys(decisionVerdicts(decision)).filter((part) => !isItemOwnPart(part)).filter((part) => {
+      const frozen = item.parts.find((candidate) => candidate.id === part)?.snapshot
       return !!frozen && frozen.digest !== currentDigest(p, target, part)
     })
     return { ...summaryOf(p, decision), title: submission.title, partLabels: Object.fromEntries(item.parts.map((part) => [part.id, part.label])), changedParts }
@@ -180,23 +180,23 @@ export const assetGet = (p: Projection, facts: FactsService, id: string): Effect
         thumb: thumbOf(p, unit)
       }]
     })
-    // Versions: the current file plus every distinct frozen version that review evidence refers to.
+    // Versions: the current file plus every distinct version a submission froze.
     const versions = new Map<string, Version>()
     const verdicts: Array<{ at: string; by: Actor } & Record<string, unknown>> = []
     for (const { item, submission } of p.items.values()) {
       for (const part of item.parts) {
         // Captures are files of a submission, not versions of a catalog asset.
-        if (isItemEvidence(part.id)) continue
-        const direct = part.evidence.asset === id
+        if (isItemOwnPart(part.id)) continue
+        const direct = part.snapshot.asset === id
         const refs = direct
-          ? [{ evidence: part.evidence, leaf: "" }]
-          : Object.entries(part.evidence.parts ?? {}).filter(([, leaf]) => leaf.asset === id).map(([key, leaf]) => ({ evidence: leaf, leaf: `${part.evidence.unit}/${key}` }))
-        for (const { evidence, leaf } of refs) {
-          const sha = evidence.sha256
+          ? [{ snapshot: part.snapshot, leaf: "" }]
+          : Object.entries(part.snapshot.parts ?? {}).filter(([, leaf]) => leaf.asset === id).map(([key, leaf]) => ({ snapshot: leaf, leaf: `${part.snapshot.unit}/${key}` }))
+        for (const { snapshot, leaf } of refs) {
+          const sha = snapshot.sha256
           if (sha === undefined) continue
-          const version = versions.get(sha) ?? { sha256: sha, size: evidence.size, firstSeen: submission.at, submissions: [] }
+          const version = versions.get(sha) ?? { sha256: sha, size: snapshot.size, firstSeen: submission.at, submissions: [] }
           versions.set(sha, version)
-          version.submissions.push({ submission: submission.id, ref: shortRef(submission.id), item: item.id, part: part.id, leaf, url: evidenceUrl(submission.id, item.id, part.id, leaf) })
+          version.submissions.push({ submission: submission.id, ref: shortRef(submission.id), item: item.id, part: part.id, leaf, url: snapshotUrl(submission.id, item.id, part.id, leaf) })
           if (!direct) continue
           for (const decision of p.decisionsByItem.get(item.id) ?? []) {
             const verdict = decisionVerdicts(decision)[part.id]

@@ -9,13 +9,13 @@ import { modelClips } from "../plugins/models.ts"
 const BEFORE_AFTER = /\bbefore\b.*\bafter\b|\bafter\b.*\bbefore\b|\bold\b.*\bnew\b|\bvs\.?\b|\bversus\b|\bcompared? (?:with|to)\b/i
 const ANGLE = /\b(?:yaw|pitch|front|back|side|left|right|top|three[- ]quarter|3\/4|turntable|orbit|angle|view from)\b|-?\d+\s*°/i
 
-interface PartLike { readonly id: string; readonly label?: string; readonly evidence?: unknown }
+interface PartLike { readonly id: string; readonly label?: string; readonly snapshot?: unknown }
 interface ViewLike { readonly part?: string; readonly state?: unknown; readonly before?: unknown }
 interface ItemLike { readonly title?: string; readonly target?: { readonly kind: string; readonly id: string } | null; readonly parts?: ReadonlyArray<PartLike>; readonly views?: ReadonlyArray<ViewLike> }
 
-const kindOf = (evidence: unknown): string | null =>
-  isRecord(evidence) ? (typeof evidence["kind"] === "string" ? evidence["kind"] : isRecord(evidence["pair"]) ? "pair" : null) : null
-const pathOf = (evidence: unknown): string | null => (isRecord(evidence) && typeof evidence["path"] === "string" ? evidence["path"] : null)
+const kindOf = (snapshot: unknown): string | null =>
+  isRecord(snapshot) ? (typeof snapshot["kind"] === "string" ? snapshot["kind"] : isRecord(snapshot["pair"]) ? "pair" : null) : null
+const pathOf = (snapshot: unknown): string | null => (isRecord(snapshot) && typeof snapshot["path"] === "string" ? snapshot["path"] : null)
 
 /** The animation clip names of a model in the checkout, or null when it cannot be read. */
 const clipsOf = (root: string, path: string): Promise<ReadonlyArray<string> | null> => modelClips(join(root, path))
@@ -34,8 +34,8 @@ export const submissionAdvice = async (
     const name = item.title ?? item.target?.id ?? "an item"
     const parts = item.parts ?? []
     const views = item.views ?? []
-    const images = parts.filter((part) => kindOf(part.evidence) === "image")
-    const models = parts.filter((part) => kindOf(part.evidence) === "model")
+    const images = parts.filter((part) => kindOf(part.snapshot) === "image")
+    const models = parts.filter((part) => kindOf(part.snapshot) === "model")
     // One picture holding both sides: the page has a before/after comparison for this.
     for (const part of images) {
       if (part.label && BEFORE_AFTER.test(part.label)) {
@@ -53,7 +53,7 @@ export const submissionAdvice = async (
     }
     // A model with clips whose animations no view shows.
     for (const part of models) {
-      const path = pathOf(part.evidence)
+      const path = pathOf(part.snapshot)
       const clips = path === null ? null : await clipsOf(root, path)
       if (clips === null || clips.length === 0) continue
       const shown = views.some((view) => view.part === part.id && isRecord(view.state) && isRecord(view.state["animation"]))

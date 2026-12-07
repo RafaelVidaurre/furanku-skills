@@ -43,7 +43,7 @@ export interface PartReview {
   readonly reviewable: boolean
   readonly verdict: string | null
   readonly decision: DecisionSummary | null
-  /** The frozen evidence the deciding decision saw differs from the current content. */
+  /** What the deciding decision saw differs from the current content. */
   readonly changed: boolean
 }
 

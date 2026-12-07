@@ -18,19 +18,19 @@ import { assetFiles } from "./assetFiles.ts"
 import { type BrowserModule, moduleDigests, readBrowserModule } from "./browserModules.ts"
 import { Changes, concerns } from "./Changes.ts"
 import { CatalogConfig, CatalogSetup, type ResolvedConfig, type Setup } from "./CatalogConfig.ts"
-import { Evidence } from "./Evidence.ts"
 import { Facts } from "./Facts.ts"
 import { decidedAssets, ensureHashed } from "./hashes.ts"
 import { MediaKinds, readHead, sniffWith } from "./MediaKinds.ts"
 import type { Actor, RequestBinding } from "./model/types.ts"
 import { Plugins, type PluginSet } from "./Plugins.ts"
 import { buildProjection, factsOf, type Projection } from "./Projection.ts"
-import { beforeMedia, evidenceMedia, type Media } from "./queries/evidence.ts"
+import { beforeMedia, type Media, snapshotMedia } from "./queries/snapshots.ts"
 import { Records } from "./Records.ts"
 import { hasRoutes, linked } from "./routes.ts"
 import { type ServerRecord, ServerState } from "./ServerState.ts"
 import { ReviewPolicy } from "./ReviewPolicy.ts"
 import { Snapshot } from "./Snapshot.ts"
+import { type ReleaseReport, Snapshots } from "./Snapshots.ts"
 
 export type { ActionInput, ActionMap, ActionName, ActionOutput } from "./actionMap.ts"
 
@@ -90,10 +90,10 @@ export class Catalog extends Context.Service<Catalog, {
   /** The current file of an asset, for serving. Fails `forbidden` or `unavailable` when it must not or cannot be served. */
   assetFile(id: string, companion?: string | null): Effect.Effect<AssetFile, ToolError>
   /**
-   * Bytes of frozen evidence, verified against the recorded digest. `leaf` is empty for a simple
+   * Bytes of a submitted file, verified against the recorded digest. `leaf` is empty for a simple
    * part; `file` names a companion frozen with it (a model's texture).
    */
-  evidenceMedia(submission: string, item: string, part: string, leaf?: string, file?: string | null): Effect.Effect<Media, ToolError>
+  snapshotMedia(submission: string, item: string, part: string, leaf?: string, file?: string | null): Effect.Effect<Media, ToolError>
   /** Bytes of the frozen before side of a submission view, or of a companion frozen with it. */
   beforeMedia(submission: string, item: string, view: string, file?: string | null): Effect.Effect<Media, ToolError>
   /** A browser module a plugin declares by name (inspectors, panels, previews): trusted project code for the page. */
@@ -102,6 +102,11 @@ export class Catalog extends Context.Service<Catalog, {
   kindModule(kind: string): Effect.Effect<BrowserModule, ToolError>
   /** The server of this checkout, when one is running (see `ServerState`). */
   readonly server: Effect.Effect<ServerRecord | null>
+  /**
+   * Delete this machine's copies of submitted files that no open submission needs (see
+   * `Snapshots.release`), under the reviews lock. A server does this when it starts.
+   */
+  readonly releaseSnapshots: Effect.Effect<ReleaseReport, ToolError>
   /** Write a machine-local file such as a capture (`captures/<name>.png`); returns its project path. */
   writeLocal(relative: string, bytes: Uint8Array): Effect.Effect<string, ToolError>
   /**
@@ -121,7 +126,7 @@ export class Catalog extends Context.Service<Catalog, {
       const snapshots = yield* Snapshot
       const policies = yield* ReviewPolicy
       const records = yield* Records
-      const evidence = yield* Evidence
+      const stored = yield* Snapshots
       const facts = yield* Facts
       const media = yield* MediaKinds
       const git = yield* Git
@@ -335,11 +340,14 @@ export class Catalog extends Context.Service<Catalog, {
         defaultActor,
         config: Effect.map(configs.current, (state) => state.config),
         assetFile,
-        evidenceMedia: (submission, item, part, leaf = "", file = null) => withProjection((projection) => evidenceMedia(projection, evidence, submission, item, part, leaf, file)),
-        beforeMedia: (submission, item, view, file = null) => withProjection((projection) => beforeMedia(projection, evidence, submission, item, view, file)),
+        snapshotMedia: (submission, item, part, leaf = "", file = null) => withProjection((projection) => snapshotMedia(projection, stored, submission, item, part, leaf, file)),
+        beforeMedia: (submission, item, view, file = null) => withProjection((projection) => beforeMedia(projection, stored, submission, item, view, file)),
         browserModule: (name) => Effect.flatMap(current, (set) => browserModule(set, name)),
         kindModule: (kind) => Effect.flatMap(current, (set) => kindModule(set, kind)),
         server: servers.known,
+        // The lock is taken only when there is something to let go: taking it writes a lock file.
+        releaseSnapshots: Effect.flatMap(stored.release(withProjection(Effect.succeed), { dryRun: true }), (planned) =>
+          planned.released.length === 0 ? Effect.succeed(planned) : records.withLock("reviews", stored.release(withProjection(Effect.succeed)))),
         writeLocal: records.writeLocal,
         follow: changes.watch
       }
@@ -368,7 +376,7 @@ export class Catalog extends Context.Service<Catalog, {
    */
   static readonly layer: Layer.Layer<Catalog | CatalogDiagnostics, never, ProjectFiles | Git | Ids> = Catalog.layerNoDeps.pipe(
     Layer.provide(Layer.mergeAll(ReviewPolicy.layerNoDeps, Actions.layer)),
-    Layer.provide(Layer.mergeAll(Plugins.layerNoDeps, Snapshot.layerNoDeps, Evidence.layerNoDeps)),
+    Layer.provide(Layer.mergeAll(Plugins.layerNoDeps, Snapshot.layerNoDeps, Snapshots.layerNoDeps)),
     Layer.provide(Layer.mergeAll(MediaKinds.layerNoDeps, Records.layerNoDeps, Facts.layerNoDeps, CatalogConfig.layerNoDeps, ServerState.layerNoDeps)),
     Layer.provide(Changes.layerNoDeps)
   )

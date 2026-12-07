@@ -145,10 +145,10 @@ test("a model's companions are frozen with its review: a changed texture marks t
   write(dir, "art/ship/tex/hull paint.png", png(2, 2, [0, 0, 200, 255]))
   assert.equal((await reviewed()).changed, true)
   app = await open(dir)
-  const frozen = await app.evidenceMedia(submission.id, item.id, part.id, "", "tex/hull%20paint.png")
+  const frozen = await app.snapshotMedia(submission.id, item.id, part.id, "", "tex/hull%20paint.png")
   assert.deepEqual(Buffer.from(frozen.bytes), Buffer.from(texture))
   assert.equal(frozen.mime, "image/png")
-  await assert.rejects(app.evidenceMedia(submission.id, item.id, part.id, "", "nothing.png"), (error: Any) => error.code === "not_found")
+  await assert.rejects(app.snapshotMedia(submission.id, item.id, part.id, "", "nothing.png"), (error: Any) => error.code === "not_found")
 
   // Restoring the texture restores the reviewed content.
   write(dir, "art/ship/tex/hull paint.png", texture)

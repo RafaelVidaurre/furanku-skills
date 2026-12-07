@@ -157,7 +157,7 @@ export const reviewOf = (p: Projection, target: Target): TargetReview => {
   const out = parts.map((part) => {
     const hit = resolved[part.id]
     if (!hit) return { ...part, verdict: null, decision: null, changed: false }
-    const frozen = p.items.get(hit.decision.item)?.item.parts.find((candidate) => candidate.id === part.id)?.evidence
+    const frozen = p.items.get(hit.decision.item)?.item.parts.find((candidate) => candidate.id === part.id)?.snapshot
     return { ...part, verdict: hit.verdict, decision: summaryOf(p, hit.decision), changed: !!frozen && frozen.digest !== currentDigest(p, target, part.id) }
   })
   const value: TargetReview = { parts: out, summary: summarize(out.filter((part) => part.reviewable)) }

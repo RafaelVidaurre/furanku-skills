@@ -12,8 +12,8 @@ import { reviewOf } from "./review.ts"
  * without the file ever being hashed for a list.
  */
 export const assetUrl = (id: string, version: string): string => `/media/asset/${encodeURIComponent(id)}?v=${version}`
-export const evidenceUrl = (submission: string, item: string, part: string, leaf: string): string =>
-  `/media/evidence/${encodeURIComponent(submission)}/${encodeURIComponent(item)}/${encodeURIComponent(part)}${leaf ? `?leaf=${encodeURIComponent(leaf)}` : ""}`
+export const snapshotUrl = (submission: string, item: string, part: string, leaf: string): string =>
+  `/media/snapshot/${encodeURIComponent(submission)}/${encodeURIComponent(item)}/${encodeURIComponent(part)}${leaf ? `?leaf=${encodeURIComponent(leaf)}` : ""}`
 
 export const assetRef = (p: Projection, asset: Asset) => {
   const facts = factsOf(p, asset.id)

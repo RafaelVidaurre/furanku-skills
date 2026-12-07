@@ -39,7 +39,7 @@ try {
     const set = await review("Ironclad Set")
     const helm = await review("Ironclad Helm first pass")
     const crest = await review("Helm crest")
-    // A comparison in the address is the JSON evidence.compare takes; absent b is current content.
+    // A comparison in the address is the JSON snapshot.compare takes; absent b is current content.
     const compare = (part: string) => `cmp=${encodeURIComponent(JSON.stringify({ a: { submission: helm.id, item: helm.items[0].id, part } }))}`
     const views: ReadonlyArray<readonly [name: string, hash: string]> = [
       ["01-main-grid", "#/main"],

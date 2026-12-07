@@ -153,7 +153,7 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
 
       const verdict: ReviewDesk["Service"]["verdict"] = (submission) =>
         Effect.gen(function*() {
-          // The list answers "has anyone decided anything" without reading frozen evidence.
+          // The list answers "has anyone decided anything" without reading the submitted files.
           const list = yield* catalog.run("review.list", { q: submission.slice(-6), pageSize: 200 })
           const found = list.submissions.find((candidate) => candidate.id === submission)
           if (found === undefined) return yield* fail("not_found", `review ${submission} is not in this checkout's catalog`)

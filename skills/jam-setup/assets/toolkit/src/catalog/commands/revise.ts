@@ -1,5 +1,5 @@
-// Correcting a submission after it was made: its words and its framing, never its frozen
-// evidence (different files are a new submission that supersedes this one). A correction is
+// Correcting a submission after it was made: its words and its framing, never the files it
+// froze (different files are a new submission that supersedes this one). A correction is
 // allowed only while nobody has decided on what it changes, so a verdict always answers what the
 // person saw. Withdrawing takes a submission out of everyone's queue and keeps it readable.
 import * as Effect from "effect/Effect"
@@ -14,6 +14,7 @@ import { submissionView } from "../queries/reviews.ts"
 import { Records } from "../Records.ts"
 import { SUBMISSION_TEXT, validCamera, validViewState } from "../records/schemas.ts"
 import { Linked, SubmissionView, Written } from "../results.ts"
+import { releaseAfter } from "./release.ts"
 
 const CLEAR = "Send \"\" to clear it"
 const Vec3 = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite])
@@ -138,7 +139,7 @@ const stamp = (record: SubmissionRecord, actor: Actor, at: string, requestId: st
 export const reviseActions = [
   write(
     "review.update",
-    "Correct a submission's words and framing: title, ask, brief, changes, limits, and per item its title, text and views' caption, camera and state. Allowed for its submitter or a person, only while nobody has decided on what the edit changes. Frozen evidence never changes: different files are a new submission with supersedes",
+    "Correct a submission's words and framing: title, ask, brief, changes, limits, and per item its title, text and views' caption, camera and state. Allowed for its submitter or a person, only while nobody has decided on what the edit changes. The submitted files never change: different files are a new submission with supersedes",
     UpdateInput,
     Revised,
     "reviews",
@@ -171,6 +172,7 @@ export const reviseActions = [
         const at = yield* nowIso
         const next = stamp({ ...current, withdrawn: { by: env.actor, at, reason: input.reason.trim() } }, env.actor, at, env.requestId, env.requestBinding)
         const [updated] = yield* (yield* Records).apply([{ type: "update", kind: "submission", record: next, expectedRevision: input.expectedRevision }])
+        yield* releaseAfter(env, [current.id])
         return { submission: submissionView(p, updated as SubmissionRecord) }
       })
   )

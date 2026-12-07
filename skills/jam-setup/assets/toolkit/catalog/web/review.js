@@ -171,7 +171,7 @@ export function ReviewsView({ route }) {
   </div>`;
 }
 
-// ---------- Submission: items, evidence views, part verdicts, observations ----------
+// ---------- Submission: items, views of the submitted files, part verdicts, observations ----------
 function WorkflowProgress({ submission, revision }) {
   const [flows, setFlows] = useState([]);
   useEffect(() => {
@@ -214,7 +214,7 @@ export function SubmissionView({ route }) {
   const itemRoute = (id) => ({ section: 'reviews', kind: 's', id: subId, member: id, query: new URLSearchParams([...route.query].filter(([k]) => ['state', 'q'].includes(k))) });
   const goItem = (id) => { location.hash = href(itemRoute(id)).slice(1); };
   const setView = (id) => replace(withQuery(parseHash(), { view: id }));
-  setSelectionProvider(() => ({ kind: 'submission', submission: subId, item: itemId, view: view?.id ?? viewId ?? null, part: view?.part ?? null, loading: !sub && !error, unavailable: !!(unavailable || error), error: unavailable ?? error?.message ?? null, evidence: view && item ? leafOf(item, view) : null, before: view?.before ? { label: view.before.label, path: view.before.path, sha256: view.before.sha256, status: view.before.status, from: view.before.from } : null }));
+  setSelectionProvider(() => ({ kind: 'submission', submission: subId, item: itemId, view: view?.id ?? viewId ?? null, part: view?.part ?? null, loading: !sub && !error, unavailable: !!(unavailable || error), error: unavailable ?? error?.message ?? null, snapshot: view && item ? leafOf(item, view) : null, before: view?.before ? { label: view.before.label, path: view.before.path, sha256: view.before.sha256, status: view.before.status, from: view.before.from } : null }));
   setSelectHandler((s) => {
     const target = s.item ? sub?.items.find((i) => i.id === s.item) : item;
     if (s.item && !target) throw refusal('not_found', 'no such item');
@@ -359,7 +359,7 @@ function ReviewPager({ subId, route }) {
   </nav>`;
 }
 
-// A capture: evidence rendered outside the catalog, its own part. A pair shows its two images compared.
+// A capture: an image rendered outside the catalog, its own part. A pair shows its two images compared.
 const isCapture = (part) => !!part && part.id.startsWith('capture:');
 const isPair = (item, view) => !!view && !view.leaf && !!item.parts.find((x) => x.id === view.part)?.pairLabels;
 
@@ -373,8 +373,8 @@ function leafOf(item, view) {
   return l ? { part: p.id, leaf: l.key, kind: l.kind, path: l.path, sha256: l.sha256, status: l.status, error: l.error ?? null, storage: l.storage } : null;
 }
 
-// Frozen evidence for one view: its own bytes, declared camera and viewer state.
-function EvidenceStage({ sub, item, view, viewError }) {
+// One view of the files as submitted: their own bytes, declared camera and viewer state.
+function SnapshotStage({ sub, item, view, viewError }) {
   const p = view && item.parts.find((x) => x.id === view.part);
   useActiveViewer('stage', true);
   if (viewError) return html`<${UnavailableViewer} viewerId="stage" shows=${{ submission: sub.id, item: item.id }} message=${viewError} />`;
@@ -403,7 +403,7 @@ function EvidenceStage({ sub, item, view, viewError }) {
     const row = { key: view.id, label: view.caption, a: b, b: l, identical: b.status === 'ok' && l.status === 'ok' && b.sha256 === l.sha256 && samePresentation };
     return html`<div class="stage-cmp"><${CompareRows} key=${view.id} rows=${[row]} labels=${[b.label, view.afterLabel]} viewerId="stage" shows=${{ ...src, before: { path: b.path, sha256: b.sha256 } }} camera=${view.camera} state=${view.state} /></div>`;
   }
-  if (l.status !== 'ok') return html`<${UnavailableViewer} viewerId="stage" shows=${src} asset=${{ kind: l.kind }} message=${`${l.status === 'corrupt' ? 'Saved file has changed: ' : 'Preview unavailable: '}${l.error}`} />`;
+  if (l.status !== 'ok') return html`<${UnavailableViewer} viewerId="stage" shows=${src} asset=${{ kind: l.kind, state: l.status }} message=${l.status === 'absent' ? l.error : `${l.status === 'corrupt' ? 'Submitted file has changed: ' : 'Preview unavailable: '}${l.error}`} />`;
   // Each view is its own viewer: its camera and state are those the submitter declared.
   return html`<${MediaViewer} key=${view.id} media=${{ kind: l.kind, url: l.url, files: l.files, path: l.path, sha256: l.sha256, sheet: l.sheet, crop: l.crop }} viewerId="stage" shows=${src} initialCamera=${view.camera} initialState=${view.state} label=${view.caption} />`;
 }
@@ -525,8 +525,8 @@ function ItemView({ sub, item, view, viewError, setView, idx, goItem }) {
   const previewed = view?.shows ?? view?.part;
   const showPart = (id) => {
     if (previewed === id) return;
-    const evidence = viewFor(id);
-    if (evidence) setView(evidence.id);
+    const shown = viewFor(id);
+    if (shown) setView(shown.id);
   };
   const selectPart = (id) => {
     const element = id === 'attributes' ? attributesRef.current : stageRef.current;
@@ -548,7 +548,7 @@ function ItemView({ sub, item, view, viewError, setView, idx, goItem }) {
         ${item.text && html`<div class="item-text"><${Markdown} text=${item.text} label="About this item" /></div>`}
         ${item.views.length > 0 && html`<div ref=${fullRef} class=${`stage${full ? ' stage-full dialog full' : ''}`} role=${full ? 'dialog' : undefined} aria-modal=${full ? 'true' : undefined} aria-label=${full ? 'Full screen' : undefined}><${StageFullscreen.Provider} value=${{ full, setFull }}>
           ${full && html`<header class="dialog-h"><span class="caption">${view ? viewLabel(view) : ''}</span><span class="push"></span><button class="icon-btn" onClick=${() => setFull(false)} aria-label="Close full screen" autofocus><${Icon} name="x" /></button></header>`}
-          <div id="review-preview" ref=${stageRef} tabindex="-1" aria-label="Preview" class=${`stage-view${view?.before || isPair(item, view) ? ' compare-view' : ''}${pixelView ? ' pixel-art' : ''}`} data-viewer-root data-active="true"><${EvidenceStage} sub=${sub} item=${item} view=${view} viewError=${viewError} /></div>
+          <div id="review-preview" ref=${stageRef} tabindex="-1" aria-label="Preview" class=${`stage-view${view?.before || isPair(item, view) ? ' compare-view' : ''}${pixelView ? ' pixel-art' : ''}`} data-viewer-root data-active="true"><${SnapshotStage} sub=${sub} item=${item} view=${view} viewError=${viewError} /></div>
           ${full && html`<nav class="full-nav" aria-label="Views">${viewPager('btn full-step', 18)}</nav>`}
           ${primaryViews.length > 0 && html`<div class="strip" role="tablist" aria-label="Views">${primaryViews.map((v) => html`<button key=${v.id} role="tab" aria-selected=${v === view} tabindex=${v === view ? 0 : -1} class=${`tile view-tile${v === view ? ' on' : ''}`} onClick=${() => v !== view && setView(v.id)}>${v.before && html`<span class="view-cmp" title=${`${v.before.label} / ${v.afterLabel} comparison`}><${Icon} name="split" size=${11} /></span>`}${viewLabel(v)}</button>`)}</div>`}
           ${view && html`<div class="asset-line caption-bar" ...${swipe}>

@@ -53,7 +53,7 @@ const activeState = () => {
   return { id, ...state, error: state.error ?? null, shows: state.shows ?? null, controls: state.controls ?? [] };
 };
 
-// Open a comparison (what evidence.compare takes) over the current page: the address's `cmp`.
+// Open a comparison (what snapshot.compare takes) over the current page: the address's `cmp`.
 function openComparison(compare) {
   const i = location.hash.indexOf('?');
   const query = new URLSearchParams(i < 0 ? '' : location.hash.slice(i + 1));

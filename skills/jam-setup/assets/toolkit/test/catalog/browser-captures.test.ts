@@ -121,7 +121,7 @@ test("captures and work items in the review page; pixel art keeps hard texels an
     assert.equal(capture.shows.view, work.views[0].id)
     await s.viewer("viewer.close", { session: "c" })
 
-    // A comparison is the object evidence.compare takes: the page address carries its JSON, and an
+    // A comparison is the object snapshot.compare takes: the page address carries its JSON, and an
     // agent opens or selects one with the same object (absent b: current content).
     const icon = { submission: submission.id, item: helm.id, part: "icon" }
     const cmpOf = (route: string) => new URLSearchParams(route.split("?")[1] ?? "").get("cmp")

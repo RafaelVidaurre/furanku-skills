@@ -267,6 +267,7 @@ export function Thumb({ asset, size = 40, label, fill, pixel }) {
   useMediaKinds();
   const style = fill ? '' : `width:${size}px;height:${size}px`;
   if (!asset) return html`<span class=${`thumb empty${fill ? ' fill' : ''}`} style=${style}>${label ?? ''}</span>`;
+  if (asset.state === 'absent') return html`<span class=${`thumb plain${fill ? ' fill' : ''}`} style=${style} title=${asset.error ?? asset.state}><${Icon} name="file" size=${Math.min(18, size / 2 || 18)} /></span>`;
   if (asset.state && asset.state !== 'ok') return html`<span class=${`thumb err${fill ? ' fill' : ''}`} style=${style} title=${asset.error ?? asset.state}><${Icon} name="warn" size=${Math.min(18, size / 2 || 18)} /></span>`;
   const kind = mediaKind(asset.kind);
   if (!kind?.thumbnail) return html`<span class=${`thumb plain${fill ? ' fill' : ''}`} style=${style} title=${kindLabel(asset.kind)}><${Icon} path=${kind?.icon} name="file" size=${Math.min(22, size / 2 || 22)} /></span>`;

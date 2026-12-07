@@ -1,4 +1,4 @@
-// Comparing two versions of the same thing: frozen evidence against current content, or against
+// Comparing two versions of the same thing: a submitted file against current content, or against
 // another frozen part, or a view's before side. How two pieces of media are compared is up to
 // their kind (media-kinds.js); attributes are compared here as a table.
 import { html, useState, useRef, useEffect, Icon, useDialog, shortHash, baseName, call, href, withQuery, ErrorLine } from './core.js';
@@ -6,9 +6,12 @@ import { refusal, useViewer, useActiveViewer } from './controller.js';
 import { mediaKind, useMediaKinds } from './media-kinds.js';
 
 export const sideLabel = (side, label) => html`<div class="cmp-cap"><b>${label}</b>${side.status === 'ok' && side.path ? html` <span class="mono">${baseName(side.path)}</span> <span class="mono muted">${shortHash(side.sha256)}</span>` : ''}</div>`;
-export const SideError = ({ side }) => html`<div class="viewer"><div class="viewer-msg err" role="alert">${side.status === 'missing' ? 'Missing: ' : side.status === 'corrupt' ? 'Changed bytes: ' : ''}${side.error ?? side.status}</div></div>`;
+// A side not on this machine (`absent`) is a plain notice; any other unreadable side is an error.
+export const SideError = ({ side }) => side.status === 'absent'
+  ? html`<div class="viewer"><div class="viewer-msg" role="status">${side.error ?? side.status}</div></div>`
+  : html`<div class="viewer"><div class="viewer-msg err" role="alert">${side.status === 'missing' ? 'Missing: ' : side.status === 'corrupt' ? 'Changed bytes: ' : ''}${side.error ?? side.status}</div></div>`;
 
-// Rows come from the evidence.compare action or a submission view's before side; each side was
+// Rows come from the snapshot.compare action or a submission view's before side; each side was
 // resolved independently. `shows` identifies the comparison to agents; camera and state apply to
 // both sides where the kind has them.
 export function CompareRows({ rows, labels, viewerId = 'compare', shows, camera, state }) {
@@ -63,13 +66,13 @@ function AttrDiff({ a, b, labels }) {
   const keys = [...new Set([...Object.keys(A), ...Object.keys(B)])];
   const f = (v) => (v == null ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
   return html`<table class="attr-diff"><thead><tr><th></th><th>${labels[0]}</th><th>${labels[1]}</th></tr></thead><tbody>
-    ${a.status !== 'ok' && html`<tr><td colspan="3" class="c-bad">${labels[0]}: ${a.error}</td></tr>`}
-    ${b.status !== 'ok' && html`<tr><td colspan="3" class="c-bad">${labels[1]}: ${b.error}</td></tr>`}
+    ${a.status !== 'ok' && html`<tr><td colspan="3" class=${a.status === 'absent' ? 'muted' : 'c-bad'}>${labels[0]}: ${a.error}</td></tr>`}
+    ${b.status !== 'ok' && html`<tr><td colspan="3" class=${b.status === 'absent' ? 'muted' : 'c-bad'}>${labels[1]}: ${b.error}</td></tr>`}
     ${keys.map((k) => { const d = JSON.stringify(A[k]) !== JSON.stringify(B[k]); return html`<tr class=${d ? 'diff' : ''}><td>${k}</td><td>${f(A[k])}</td><td>${f(B[k])}</td></tr>`; })}
   </tbody></table>`;
 }
 
-// Overlay driven by `cmp=<comparison>` in the URL: the JSON of what evidence.compare takes,
+// Overlay driven by `cmp=<comparison>` in the URL: the JSON of what snapshot.compare takes,
 // `{ a: { submission, item, part }, b?: "current" | { submission, item, part } }`.
 export function CompareOverlay({ route }) {
   const spec = route.query.get('cmp');
@@ -81,7 +84,7 @@ export function CompareOverlay({ route }) {
     setRes(null); setError(null);
     let comparison;
     try { comparison = JSON.parse(spec); } catch { setError(new Error('The comparison in this address is not valid JSON')); return; }
-    call('evidence.compare', comparison).then(setRes, setError);
+    call('snapshot.compare', comparison).then(setRes, setError);
   }, [spec]);
   useActiveViewer('compare', !!spec, 1);
   // Until the comparison's rows arrive, the overlay itself is the viewer agents read.

@@ -2,13 +2,13 @@
 // a problem; nothing is repaired or guessed. Structure is declared as schemas (also published as
 // JSON Schema); rules that tie fields together are filters with a message naming what is wrong.
 import * as Schema from "effect/Schema"
-import { isRecord } from "../../kernel/hash.ts"
+import { canonical, isRecord, sha256 } from "../../kernel/hash.ts"
 import type { RecordKind } from "../model/types.ts"
 import { CAPTURE_PART, ITEM_PART, WORK_PART } from "../model/parts.ts"
 import { isImageCrop } from "../model/image.ts"
 import { isSheet, mediaDigest } from "../model/sheet.ts"
 import { VERDICTS } from "../model/verdicts.ts"
-import { EVIDENCE_PATH } from "./layout.ts"
+import { SNAPSHOT_NAME } from "./layout.ts"
 
 export const TAG = /^[a-z0-9][a-z0-9:._/+-]{0,63}$/u
 export const CATEGORY = /^[^/\s][^/]{0,63}(\/[^/\s][^/]{0,63}){0,7}$/u
@@ -44,14 +44,14 @@ const VerdictValue = Schema.Literals(VERDICTS)
 // bound to (see priorRequest). New writes always record both.
 const requestPair = (id: unknown, binding: unknown): boolean => binding == null || id != null
 
-// ---- Evidence: references must be complete, so a read can always verify what it returns.
+// ---- Snapshots: references must be complete, so a read can always verify what it returns.
 
-/** A store path named by the digest, or a Git blob with its commit and path. */
+/** A stored snapshot named by the digest, or a Git blob with its commit and path. */
 export const validRef = (ref: unknown, sha: unknown): boolean => {
   if (!isRecord(ref) || !isHex(sha)) return false
-  if (ref["store"] !== undefined) {
-    const match = EVIDENCE_PATH.exec(String(ref["store"]))
-    return Object.keys(ref).length === 1 && typeof ref["store"] === "string" && !!match && match[2] === sha && match[1] === sha.slice(0, 2)
+  if (ref["snapshot"] !== undefined) {
+    const name = ref["snapshot"]
+    return Object.keys(ref).length === 1 && typeof name === "string" && SNAPSHOT_NAME.exec(name)?.[1] === sha
   }
   const git = ref["git"]
   if (git !== undefined) {
@@ -83,31 +83,33 @@ const validCompanion = (companion: unknown): boolean =>
   isHex(companion["sha256"]) && validRef(companion["ref"], companion["sha256"])
 
 /** A capture: one frozen file, or a before/after pair with its two labels. */
-const validCapture = (part: Record<string, unknown>, evidence: Record<string, unknown>): boolean => {
-  if (!optionalText(part["renderer"], 100) || !optionalText(evidence["renderer"], 100)) return false
-  if (evidence["pair"] === undefined) return validLeaf(evidence) && evidence["kind"] !== "attributes"
-  const pair = evidence["pair"]
-  const labels = evidence["labels"]
+const validCapture = (part: Record<string, unknown>, snapshot: Record<string, unknown>): boolean => {
+  if (!optionalText(part["renderer"], 100) || !optionalText(snapshot["renderer"], 100)) return false
+  if (snapshot["pair"] === undefined) return validLeaf(snapshot) && snapshot["kind"] !== "attributes"
+  const pair = snapshot["pair"]
+  const labels = snapshot["labels"]
   return isRecord(pair) && validLeaf(pair["before"]) && validLeaf(pair["after"]) &&
     Array.isArray(labels) && labels.length === 2 && labels.every((label) => isText(label, 100))
 }
 
+/** A definition kept inline: its canonical JSON hashes to the recorded digest. */
 const validDefinition = (definition: unknown): boolean =>
-  isRecord(definition) && isHex(definition["sha256"]) && validRef(definition["ref"], definition["sha256"])
+  isRecord(definition) && isHex(definition["sha256"]) && Object.keys(definition).every((key) => key === "sha256" || key === "value") &&
+  (definition["value"] === undefined || sha256(canonical(definition["value"])) === definition["sha256"])
 const leafMap = (map: unknown): boolean => isRecord(map) && Object.entries(map).every(([key, leaf]) => isText(key, 600) && validLeaf(leaf))
 
-const validPartEvidence = (part: { readonly id: string; readonly evidence: unknown }): boolean => {
-  const evidence = part.evidence
-  if (!isRecord(evidence) || !isHex(evidence["digest"])) return false
-  if (CAPTURE_PART.test(part.id)) return validCapture(part as unknown as Record<string, unknown>, evidence)
+const validPartSnapshot = (part: { readonly id: string; readonly snapshot: unknown }): boolean => {
+  const snapshot = part.snapshot
+  if (!isRecord(snapshot) || !isHex(snapshot["digest"])) return false
+  if (CAPTURE_PART.test(part.id)) return validCapture(part as unknown as Record<string, unknown>, snapshot)
   if (part.id === "preview") {
-    const roles = evidence["roles"]
-    return isRecord(evidence["members"]) && Object.entries(evidence["members"]).every(([unit, leaves]) => isText(unit, 500) && leafMap(leaves)) &&
-      (evidence["base"] == null || validLeaf(evidence["base"])) && (evidence["module"] == null || isText(evidence["module"], 100)) &&
-      (evidence["config"] == null || isRecord(evidence["config"])) && (roles == null || (Array.isArray(roles) && roles.every((role) => isText(role, 100))))
+    const roles = snapshot["roles"]
+    return isRecord(snapshot["members"]) && Object.entries(snapshot["members"]).every(([unit, leaves]) => isText(unit, 500) && leafMap(leaves)) &&
+      (snapshot["base"] == null || validLeaf(snapshot["base"])) && (snapshot["module"] == null || isText(snapshot["module"], 100)) &&
+      (snapshot["config"] == null || isRecord(snapshot["config"])) && (roles == null || (Array.isArray(roles) && roles.every((role) => isText(role, 100))))
   }
-  if (part.id.startsWith("member:")) return isText(evidence["unit"], 500) && validDefinition(evidence["definition"]) && leafMap(evidence["parts"])
-  return validLeaf(evidence)
+  if (part.id.startsWith("member:")) return isText(snapshot["unit"], 500) && validDefinition(snapshot["definition"]) && leafMap(snapshot["parts"])
+  return validLeaf(snapshot)
 }
 
 export const validCamera = (camera: unknown): boolean =>
@@ -137,8 +139,8 @@ const validBefore = (view: Record<string, unknown>): boolean => {
   const before = view["before"]
   if (before == null) return view["afterLabel"] == null
   if (!isRecord(before) || !isText(before["label"], 100) || !isText(view["afterLabel"], 100)) return false
-  const evidence = before["evidence"]
-  if (!validLeaf(evidence) || (evidence as { kind?: unknown }).kind === "attributes") return false
+  const snapshot = before["snapshot"]
+  if (!validLeaf(snapshot) || (snapshot as { kind?: unknown }).kind === "attributes") return false
   const from = before["from"]
   return from == null || (isRecord(from) && /^sub_[a-z0-9]+$/.test(String(from["submission"] ?? "")) && /^it_[a-z0-9]+$/.test(String(from["item"] ?? "")) &&
     isText(from["part"], 600) && optionalText(from["leaf"], 1200))
@@ -197,7 +199,7 @@ export const CollectionRecord = Schema.Struct({
 export const CategoriesRecord = Schema.Struct({ categories: Schema.Array(Category), revision: Revision })
   .annotate({ identifier: "CategoriesRecord", description: "Registered category paths" })
 
-const FrozenPart = Schema.Struct({ id: text(600), label: text(600), shows: nullable(text(600)), evidence: Schema.Unknown })
+const FrozenPart = Schema.Struct({ id: text(600), label: text(600), shows: nullable(text(600)), snapshot: Schema.Unknown })
 const SubmissionItem = Schema.Struct({
   id: Schema.String.check(Schema.isPattern(/^it_[a-z0-9]+$/u)),
   // Null for work that is not catalog content (lighting, tooling, a proposal).
@@ -212,9 +214,9 @@ const SubmissionItem = Schema.Struct({
   // The parts are options: the person picks one of them, or none.
   choose: Schema.optionalKey(Schema.Literal("one"))
 }).check(Schema.makeFilter((item) => {
-  if (!validDefinition(item.definition)) return "item definition evidence is invalid"
-  if (!item.parts.every(validPartEvidence)) return `item ${item.id} parts or evidence are invalid`
-  // Work holds only its own evidence: captures, or the one part `item` of a text-only item.
+  if (!validDefinition(item.definition)) return "item definition is invalid"
+  if (!item.parts.every(validPartSnapshot)) return `item ${item.id} parts or their snapshots are invalid`
+  // Work holds only what it shows itself: captures, or the one part `item` of a text-only item.
   if (item.target === null && !item.parts.every((part) => CAPTURE_PART.test(part.id) || WORK_PART.test(part.id))) return `item ${item.id} has no target, so it holds only captures and the parts ${ITEM_PART} or ${ITEM_PART}:<id>`
   // A capture shows one of the item's parts (or the whole item); only captures show anything.
   for (const part of item.parts) {
@@ -259,7 +261,7 @@ export const SubmissionRecord = Schema.Struct({
   lastRequestId: nullable(text(300)),
   lastRequestBinding: nullable(Binding)
 }).check(Schema.makeFilter((submission) => (requestPair(submission.requestId, submission.requestBinding) && requestPair(submission.lastRequestId, submission.lastRequestBinding)) || "request binding is invalid"))
-  .annotate({ identifier: "SubmissionRecord", description: "A review submission: items with frozen parts, evidence and views" })
+  .annotate({ identifier: "SubmissionRecord", description: "A review submission: items with their parts as submitted, and views" })
 
 export const DecisionRecord = Schema.Struct({
   id: Schema.String.check(Schema.isPattern(/^dc_[a-z0-9]+$/u)),

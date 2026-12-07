@@ -72,7 +72,7 @@ const query = (target: ViewerTarget): string => {
   const params = new URLSearchParams()
   if (target.part) params.set("part", target.part)
   if (target.view) params.set("view", target.view)
-  // The page's address carries a comparison as the object evidence.compare takes.
+  // The page's address carries a comparison as the object snapshot.compare takes.
   if (target.compare) params.set("cmp", JSON.stringify(target.compare))
   const text = params.toString()
   return text === "" ? "" : `?${text}`
@@ -91,7 +91,7 @@ const identityProblem = (target: Record<string, unknown> | null, state: ViewerSt
   }
   if (target["kind"] === "submission") {
     if (selection.submission !== target["id"] || selection.item !== target["item"]) return "submission item"
-    if (target["view"] && (selection.view !== target["view"] || shows.view !== target["view"])) return "evidence view"
+    if (target["view"] && (selection.view !== target["view"] || shows.view !== target["view"])) return "submission view"
   }
   if (target["kind"] === "collection" && selection.kind === "collection" && selection.id !== target["id"]) return "collection"
   if (target["kind"] === "asset" && selection.id !== target["id"]) return "asset"

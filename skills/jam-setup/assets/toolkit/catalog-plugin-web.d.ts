@@ -38,7 +38,7 @@ export interface ViewerState {
   readonly [key: string]: unknown
 }
 
-/** One piece of media a viewer shows: an asset's current bytes or frozen evidence. */
+/** One piece of media a viewer shows: an asset's current bytes or a file as submitted. */
 interface MediaRef {
   readonly kind: string
   readonly url: string
@@ -48,7 +48,7 @@ interface MediaRef {
   readonly version?: string
   /** A still image region in source pixels. */
   readonly crop?: readonly [number, number, number, number]
-  /** `ok`, or why it cannot be shown (`missing`, `invalid`, …); with `error`. */
+  /** `ok`, or why it cannot be shown (`missing`, `invalid`, `absent` when the submitted file is not on this machine, …); with `error`. */
   readonly state?: string
   readonly error?: string | null
 }

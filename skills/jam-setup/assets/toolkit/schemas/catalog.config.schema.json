@@ -73,6 +73,12 @@
                 ]
               },
               "description": "Verdicts reviewers may give"
+            },
+            "keepSnapshotsDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "Days this machine keeps its copies of submitted files after every review using them is decided or withdrawn (default 30; 0: as soon as decided). Copies Git holds go sooner"
             }
           },
           "additionalProperties": false

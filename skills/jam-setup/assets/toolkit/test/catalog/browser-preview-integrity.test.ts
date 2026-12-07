@@ -11,7 +11,7 @@ import { after, before, describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
 import type { Browser } from "playwright"
 import { definePlugin } from "../../src/catalog/plugin.ts"
-import { type App, cleanup, git, glb, human, makeProject, W, write } from "./helpers.ts"
+import { type App, cleanup, git, glb, human, makeProject, snapshotFile, W, write } from "./helpers.ts"
 import { browserOrSkip, newPage, screenshots, startServer, type TestServer } from "./server.ts"
 
 type Any = any // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -84,22 +84,23 @@ after(async () => {
 })
 
 describe("preview dependency integrity", () => {
-  it("a frozen built-in preview whose base evidence is missing is an explicit error and cannot be captured", async (t) => {
+  it("a frozen built-in preview whose base is not on this machine says so as a notice and cannot be captured", async (t) => {
     if ("skip" in found) return t.skip(found.skip)
-    write(dir, "art/body.glb", await glb({ size: 4.5 })) // dirty: the base is stored as catalog evidence
+    write(dir, "art/body.glb", await glb({ size: 4.5 })) // dirty: the base is copied into the snapshot store
     const s = await W(app, human)("review.submit", { items: [{ target: col("set/ab"), parts: ["preview"] }] })
     const rv = await app.run("review.get", { submission: s.submission.id })
     const item = rv.items[0]
     const baseLeaf = item.parts[0].leaves.find((l: Any) => l.key === "base")
-    assert.equal(baseLeaf.storage, "catalog")
+    assert.equal(baseLeaf.storage, "local")
     const target = { kind: "submission", id: rv.id, item: item.id, view: item.views[0].id }
     let v = await viewState(`#/reviews/s/${rv.id}/${item.id}`, "frozen-preview-with-base")
     assert.equal(v.st.viewer.status, "ready")
     assert.equal(v.st.viewer.files.ghosts.length, 1)
-    unlinkSync(join(dir, `.catalog/evidence/${baseLeaf.sha256.slice(0, 2)}/${baseLeaf.sha256}.glb`))
-    v = await viewState(`#/reviews/s/${rv.id}/${item.id}`, "frozen-preview-base-evidence-missing")
+    unlinkSync(snapshotFile(dir, `${baseLeaf.sha256}.glb`))
+    v = await viewState(`#/reviews/s/${rv.id}/${item.id}`, "frozen-preview-base-absent")
     assert.equal(v.st.viewer.status, "error")
-    assert.match(v.text, /Preview inputs unavailable: base/)
+    assert.equal(v.st.viewer.state, "absent")
+    assert.match(v.text, /Preview inputs unavailable: base \(the submitted file is not on this machine\)/)
     await captureRefused(target)
   })
 
@@ -170,9 +171,28 @@ describe("preview dependency integrity", () => {
     assert.match(v.text, /declared but its file is missing/)
     await captureRefused({ kind: "collection", id: "row/ab" })
     // Comparison rows still resolve each declared input independently.
-    const c = await app.run("evidence.compare", { a: { submission: rv.id, item: rv.items[0].id, part: "preview" }, b: "current" })
+    const c = await app.run("snapshot.compare", { a: { submission: rv.id, item: rv.items[0].id, part: "preview" }, b: "current" })
     assert.deepEqual(c.rows.map((x: Any) => x.key).sort(), ["armor/a/model", "armor/b/model", "base"])
     assert.ok(c.rows.every((x: Any) => x.a.status === "ok"))
     git(dir, "checkout", "--", "previews/lineup.mjs")
+  })
+
+  it("a submitted file that is not on this machine is a plain notice on the page, not an error", async (t) => {
+    if ("skip" in found) return t.skip(found.skip)
+    write(dir, "art/a.glb", await glb({ size: 1.5 })) // dirty: copied into the snapshot store
+    const s = await W(app, human)("review.submit", { items: [{ target: { kind: "unit", id: "armor/a" }, parts: ["model"] }] })
+    const item = (await app.run("review.get", { submission: s.submission.id })).items[0]
+    unlinkSync(snapshotFile(dir, `${item.parts[0].leaves[0].sha256}.glb`))
+    const p = await newPage(browser, { viewport: { width: 1280, height: 860 } })
+    await p.goto(`${base}#/reviews/s/${s.submission.id}/${item.id}`)
+    await p.evaluate(() => window.catalogViewer.settled(15000))
+    const st = await p.evaluate(() => window.catalogViewer.state())
+    assert.deepEqual([st.viewer.state, st.viewer.error], ["absent", "the submitted file is not on this machine"])
+    assert.equal(await p.locator(".stage-view .viewer-msg[role=status]").textContent(), "the submitted file is not on this machine")
+    assert.equal(await p.locator(".stage-view .viewer-msg.err").count(), 0)
+    await shot(p, "submitted-file-absent")
+    await p.close()
+    assert.deepEqual(p.errors, [])
+    git(dir, "checkout", "--", "art/a.glb")
   })
 })
