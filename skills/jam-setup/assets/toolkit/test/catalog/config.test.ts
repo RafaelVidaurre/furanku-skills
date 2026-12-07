@@ -20,7 +20,7 @@ const deref = (document: Any, node: Any): Any => (typeof node?.$ref === "string"
 test("version 3 lists plugins as names or entries with their own options; older versions are sent to the migration", async () => {
   const config = await resolve({ version: 3, plugins: ["manifest", { plugin: "./catalog/game.ts", options: { depth: 2 } }, { plugin: "jam" }], review: { resolver: "strictest", referenceRoles: ["concept"] } })
   assert.deepEqual(config.plugins, [{ ref: "manifest", options: {} }, { ref: "./catalog/game.ts", options: { depth: 2 } }, { ref: "jam", options: {} }])
-  assert.deepEqual(config.review, { resolver: "strictest", referenceRoles: ["concept"], verdicts: ["approved", "changes", "rejected"], keepSnapshotsDays: 30 })
+  assert.deepEqual(config.review, { resolver: "strictest", referenceRoles: ["concept"], verdicts: ["approved", "changes", "rejected"], keepSnapshotsDays: 7 })
   assert.equal((await resolve({ version: 3, review: { keepSnapshotsDays: 0 } })).review.keepSnapshotsDays, 0, "0 lets copies go as soon as their reviews are decided")
   assert.match((await refused({ version: 3, review: { keepSnapshotsDays: -1 } })).message, /review\.keepSnapshotsDays/)
   assert.deepEqual((await resolve({ version: 3 })).plugins, [{ ref: "manifest", options: {} }], "the manifest plugin is the default")

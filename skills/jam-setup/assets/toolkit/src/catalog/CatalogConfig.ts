@@ -21,7 +21,7 @@ const Review = Schema.Struct({
   referenceRoles: Schema.optionalKey(Schema.Array(NonEmpty)).annotate({ description: "Roles that are supporting material, not approval targets" }),
   verdicts: Schema.optionalKey(Schema.Array(Schema.Literals(["approved", "changes", "rejected"]))).annotate({ description: "Verdicts reviewers may give" }),
   keepSnapshotsDays: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
-    description: "Days this machine keeps its copies of submitted files after every review using them is decided or withdrawn (default 30; 0: as soon as decided). Copies Git holds go sooner"
+    description: "Days this machine keeps its copies of submitted files after every review using them is decided or withdrawn (default 7; 0: as soon as decided). Copies Git holds go sooner"
   })
 })
 
@@ -96,7 +96,7 @@ const fromFile = (file: typeof CatalogConfigFile.Type): ResolvedConfig => ({
     resolver: file.review?.resolver ?? "latest",
     referenceRoles: file.review?.referenceRoles,
     verdicts: file.review?.verdicts ?? ["approved", "changes", "rejected"],
-    keepSnapshotsDays: file.review?.keepSnapshotsDays ?? 30
+    keepSnapshotsDays: file.review?.keepSnapshotsDays ?? 7
   },
   display: { pixelArt: file.display?.pixelArt === true }
 })
