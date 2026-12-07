@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, it } from "node:test"
 import { tempProject } from "../support.ts"
@@ -63,6 +63,48 @@ describe("installing", () => {
     const after = install(root, "--check")
     assert.deepEqual([after.json["installed"], after.json["locallyModified"], after.json["configuration"]], ["current", ["jam.mjs"], "version 2"])
     assert.equal(read(root, "tools/jam/jam.mjs"), "// edited")
+  })
+
+  it("creates only the chosen workflow and its dependencies, then leaves the copies under project control", () => {
+    const toolkit = "custom tools/jam"
+    const root = tempProject({ files: { "jam.config.json": JSON.stringify({ ...CONFIG, toolkit }) } })
+    const first = install(root, "--workflows")
+    assert.equal(first.status, 0, first.stderr)
+    assert.equal(existsSync(join(root, ".overmaind")), false)
+    lendPackages(root, toolkit)
+    const jam = (...args: string[]) => spawnSync(process.execPath, [join(root, toolkit, "jam.mjs"), ...args, "--json"], {
+      cwd: root, encoding: "utf8", env: { ...process.env, JAM_ROOT: root, JAM_NO_INSTALL: "1" }
+    })
+    const listed = jam("workflow", "templates")
+    assert.equal(listed.status, 0, listed.stderr)
+    assert.ok(JSON.parse(listed.stdout).templates.some(({name}: {name: string}) => name === "voice-lines"))
+    const unknown = jam("workflow", "add", "3d-prop", "missing")
+    assert.notEqual(unknown.status, 0)
+    assert.match(unknown.stderr, /unknown workflow template/)
+    assert.equal(existsSync(join(root, ".overmaind")), false)
+
+    const added = jam("workflow", "add", "3d-prop")
+    assert.equal(added.status, 0, added.stderr)
+    const validation = jam("pipeline", "validate")
+    assert.equal(validation.status, 0, validation.stderr)
+    const { workflows, steps } = JSON.parse(validation.stdout)
+    assert.deepEqual(workflows, ["3d-prop", "concept-image", "engine-import"].map(name => `.overmaind/workflows/jam/${name}.md`))
+    assert.ok(steps.includes(".overmaind/steps/jam/open-run.md"))
+    assert.match(read(root, ".overmaind/steps/jam/open-run.md"), /"custom tools\/jam\/jam\.mjs"/)
+    assert.equal(existsSync(join(root, ".overmaind/workflows/jam/voice-lines.md")), false)
+
+    const prop = ".overmaind/workflows/jam/3d-prop.md"
+    const edit = read(root, prop).replace(/^# .+/, "# Our prop workflow")
+    write(root, prop, edit)
+    const again = jam("workflow", "add", "3d-prop")
+    assert.equal(again.status, 0, again.stderr)
+    assert.deepEqual(JSON.parse(again.stdout), {added: [], preserved: [prop]})
+    const child = ".overmaind/workflows/jam/concept-image.md"
+    rmSync(join(root, child))
+    const upgraded = install(root, "--workflows", "--force")
+    assert.equal(upgraded.status, 0, upgraded.stderr)
+    assert.equal(read(root, prop), edit)
+    assert.equal(existsSync(join(root, child)), false)
   })
 
   it("adopts files that already match the incoming release and protects other local changes", () => {

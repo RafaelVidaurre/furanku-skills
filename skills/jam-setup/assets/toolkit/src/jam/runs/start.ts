@@ -80,8 +80,8 @@ export const startRun = (input: StartInput): Effect.Effect<StartResult, ToolErro
     if (!contract && !input.legacyRecipe && !input.recipe.startsWith("builtin:")) {
       const marker = `${config.toolkit}/.jam-toolkit.json`
       const installed = (yield* files.exists(marker)) ? yield* files.readJson(marker) : null
-      if (isRecord(installed) && isRecord(installed.workflows)) {
-        return yield* fail("not_found", `No Jam workflow contract for ${input.recipe}`, {fix: "Use jam pipeline list, or give --legacy-recipe for a JSON recipe"})
+      if (isRecord(installed) && (installed.authoredWorkflows === true || isRecord(installed.workflows))) {
+        return yield* fail("not_found", `No Jam workflow contract for ${input.recipe}`, {fix: "Use jam pipeline list to see project workflows, jam workflow templates for starters, or --legacy-recipe for a JSON recipe"})
       }
     }
     const recipe = contract?.resolved ?? (yield* (yield* Recipes).get(input.recipe))

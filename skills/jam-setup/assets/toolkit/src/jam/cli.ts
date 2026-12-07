@@ -15,6 +15,7 @@ import { provider } from "./providers/commands.ts"
 import { recipe } from "./recipes/commands.ts"
 import { job, run } from "./runs/commands.ts"
 import { Toolkit } from "./Toolkit.ts"
+import { workflow } from "./workflows/commands.ts"
 
 const where = Command.make("where", {}, () =>
   Effect.gen(function*() {
@@ -60,7 +61,7 @@ const schemas = Command.make("schemas").pipe(
 
 // A function, because the reference describes the command list that contains the command printing it.
 function commands(): CommandGroup["commands"] {
-  return [where, setup, config, recipe, run, job, ...fileTools, provider, engine, audio, schemas, doctor]
+  return [where, setup, config, workflow, recipe, run, job, ...fileTools, provider, engine, audio, schemas, doctor]
 }
 
 export const group: CommandGroup = {

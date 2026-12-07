@@ -1,6 +1,6 @@
 {
   "name": "furanku-skills",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "description": "Public collection of agent skills; ships the furanku-skills CLI (init, agents-md, guidance-composer)",
   "license": "MIT",
   "bin": {

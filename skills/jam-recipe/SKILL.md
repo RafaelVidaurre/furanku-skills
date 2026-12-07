@@ -5,12 +5,12 @@ description: Make game content with Jam's authored Markdown workflows. Use when 
 
 # Jam workflows and runs
 
-Use the project's `toolkit` in `jam.config.json` for the launcher. The default `jam` command below is `node tools/jam/jam.mjs`. Use the jam-setup installer with `--workflows` to install missing definitions.
+Use the project's `toolkit` in `jam.config.json` for the launcher. The default `jam` command below is `node tools/jam/jam.mjs`.
 
 ## Start or resume
 
 1. Check `jam pipeline runs --json` for work already underway. Resume its root with `jam pipeline resume <root> --json`. Keep the root, visit and claim from the assignment.
-2. For new work, choose a definition in `.overmaind/workflows/jam/`. The shipped pipelines are `3d-model`, `3d-prop`, `3d-character`, `3d-animation`, `image-round`, `sound-effect`, `voice-lines` and `provider-test`. Read `jam pipeline show jam/<workflow> --json` for the named starts and their exact inputs.
+2. For new work, use `jam pipeline list` to find a project workflow. If the project wants a starter, use `jam workflow templates`, then `jam workflow add <template>` for the chosen workflow. Read `jam pipeline show jam/<workflow> --json` for the named starts and their exact inputs.
 3. Run `jam pipeline start jam/<workflow> --name "<subject>" --input '<JSON>' --json`. For example, an image round takes `{"subject":"harbour-study","brief":"Compare two shoreline silhouettes"}`. The opening visit creates the Jam attempt. Supplied files enter through the start that names the file, source and rights. After an interrupted start, find the existing root before retrying.
 4. Work the current assignment using its explicit inputs, craft guide and exact `subject:attempt`. Keep files under the attempt directory from `jam run where <attempt>`. Record outputs and evidence before reporting completion. Report the exact record ID from `records[].record` when the next visit reviews it. Publish visual records with `jam run publish <attempt> <step> --record <record> --json` and attach the receipt to the visit as its instructions direct.
 5. Advance with `jam pipeline done <root> <visit> --claim <claim> --result '<JSON>' --json`, adding the authored `--outcome` for a branch. For catalog review use `jam pipeline review <root> <visit> --claim <claim> --json`, share the URL, and wait with `jam pipeline review-watch <root> <visit> --json`. The catalog routes acceptance and revision through the caller's table.

@@ -62,6 +62,8 @@ export class ProjectFiles extends Context.Service<ProjectFiles, {
   /** Replace a file atomically, creating parent folders. */
   writeBytes(path: string, bytes: Uint8Array, options?: AccessOptions): Effect.Effect<void, ToolError>
   writeText(path: string, text: string, options?: AccessOptions): Effect.Effect<void, ToolError>
+  /** Create a complete text file atomically, returning false if the name already exists. */
+  createText(path: string, text: string, options?: AccessOptions): Effect.Effect<boolean, ToolError>
   /** Two-space JSON with a trailing newline. */
   writeJson(path: string, value: unknown, options?: AccessOptions): Effect.Effect<void, ToolError>
   remove(path: string, options?: AccessOptions): Effect.Effect<void, ToolError>
@@ -195,18 +197,26 @@ function make(rootInput: string): ProjectFiles["Service"] {
         catch: (cause) => toolError("malformed", `${path} is not valid JSON: ${(cause as Error).message}`)
       }))
 
-  const writeBytes = (path: string, bytes: Uint8Array, options?: AccessOptions): Effect.Effect<void, ToolError> =>
+  const write = (path: string, bytes: Uint8Array, replace: boolean, options?: AccessOptions): Effect.Effect<boolean, ToolError> =>
     Effect.flatMap(resolve(path, options), (full) =>
       io(`write ${path}`, async () => {
         await fsp.mkdir(nodePath.dirname(full), { recursive: true })
         const temporary = `${full}.${randomUUID()}.tmp`
         try {
           await fsp.writeFile(temporary, bytes, { flag: "wx" })
-          await fsp.rename(temporary, full)
+          if (replace) await fsp.rename(temporary, full)
+          else await fsp.link(temporary, full)
+          return true
+        } catch (cause) {
+          if (!replace && (cause as { code?: string } | null)?.code === "EEXIST") return false
+          throw cause
         } finally {
           await fsp.rm(temporary, { force: true })
         }
       }))
+
+  const writeBytes = (path: string, bytes: Uint8Array, options?: AccessOptions): Effect.Effect<void, ToolError> =>
+    Effect.asVoid(write(path, bytes, true, options))
 
   const writeText = (path: string, text: string, options?: AccessOptions): Effect.Effect<void, ToolError> =>
     writeBytes(path, Buffer.from(text, "utf8"), options)
@@ -371,6 +381,7 @@ function make(rootInput: string): ProjectFiles["Service"] {
     readJson,
     writeBytes,
     writeText,
+    createText: (path, text, options) => write(path, Buffer.from(text, "utf8"), false, options),
     writeJson,
     remove,
     copy,

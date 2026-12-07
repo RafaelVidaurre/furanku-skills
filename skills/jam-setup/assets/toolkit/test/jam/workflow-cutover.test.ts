@@ -27,8 +27,9 @@ test("installed workflows keep their exact evidence and route both catalog verdi
     assert.match(reply.stderr + reply.stdout, pattern)
   }
   const legacy = execute(join(TOOLKIT, "jam.mjs"), "run", "start", "provider-test", "old", "--brief-text", "pre-cutover", "--json")
-  assert.equal(install().workflows.managed, 21)
+  install()
   symlinkSync(join(TOOLKIT, "node_modules"), join(root, toolkit, "node_modules"), "dir")
+  jam("workflow", "add", "3d-model", "3d-prop", "3d-character", "3d-animation", "image-round", "provider-test", "sound-effect", "voice-lines")
   t.after(() => launch(executable, ["catalog", "stop"]))
   const library = pipe("validate")
   assert.deepEqual([library.valid, library.workflows.length, library.steps.length], [true, 10, 11])
@@ -118,13 +119,7 @@ test("installed workflows keep their exact evidence and route both catalog verdi
   assert.equal(advance(delivery, {delivered: delivered.delivered}).status, "finished")
   assert.equal(jam("run", "where", modelRun).delivered, true)
 
-  const file = ".overmaind/workflows/jam/3d-prop.md"
-  write(root, file, "# Project-owned replacement\n")
-  assert.deepEqual(install("--force").workflows.preserved, [file])
-  assert.equal(readFileSync(join(root, file), "utf8"), "# Project-owned replacement\n")
+  install("--force")
   assert.equal(jam("run", "status", "barrel:1").steps[0].state, "accepted")
   assert.equal(jam("run", "status", "barrel:2").steps[0].state, "revise")
-  assert.deepEqual(install("--dir", "moved toolkit").workflows.preserved, [file])
-  assert.match(readFileSync(join(root, ".overmaind/steps/jam/open-run.md"), "utf8"), /"moved toolkit\/jam\.mjs"/)
-  assert.equal(readFileSync(join(root, file), "utf8"), "# Project-owned replacement\n")
 })

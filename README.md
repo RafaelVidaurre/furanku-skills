@@ -272,7 +272,7 @@ First use walks you through approving which model tools may run on your machine.
 
 **Useful if:** you are making a game and want agents to take art, models, sound and voice from a brief to delivered files by a written workflow, with every paid job and every approval on record.
 
-**What it does:** the `jam-*` skills share one toolkit that `jam-setup` installs into your project (by default `tools/jam/`). New pipelines are authored in `.overmaind/workflows/jam/`, with shared steps in `.overmaind/steps/jam/`. The `jam` command runs the graph, checks each record, and tracks paid jobs. Reviewers approve or return an exact candidate in the local catalog. Project-owned Markdown survives upgrades, and existing JSON recipe attempts remain readable.
+**What it does:** the `jam-*` skills share one toolkit that `jam-setup` installs into your project (by default `tools/jam/`). Use `jam workflow templates` to browse starters and `jam workflow add 3d-prop` to copy the one you want. Edit your workflows and shared steps under `.overmaind/`. The `jam` command runs the graph, checks each record, and tracks paid jobs. Reviewers approve or return an exact candidate in the local catalog. Project-owned Markdown survives upgrades, and existing JSON recipe attempts remain readable.
 
 | Role | Skills |
 | --- | --- |

@@ -17,6 +17,7 @@ test("every start of the audio and diagnostic workflows reaches its joins with t
   }
   execute(join(TOOLKIT, "../../scripts/install.mjs"), "--project", root, "--no-deps", "--workflows")
   symlinkSync(join(TOOLKIT, "node_modules"), join(root, toolkit, "node_modules"), "dir")
+  execute(join(root, toolkit, "jam.mjs"), "workflow", "add", "3d-model", "3d-prop", "3d-character", "3d-animation", "image-round", "provider-test", "sound-effect", "voice-lines", "--json")
   const pipe = (...a: string[]) => execute(join(root, toolkit, "jam.mjs"), "pipeline", ...a, "--json")
   const done = (v: any, result: object, outcome?: string) =>
     pipe("done", v.root, v.visit, "--claim", v.claim, "--result", JSON.stringify(result), ...(outcome ? ["--outcome", outcome] : []))

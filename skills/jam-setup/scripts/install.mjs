@@ -2,13 +2,13 @@
 // Install or upgrade the jam toolkit in a project. By default only the toolkit itself: its folder and its
 // Node packages, which is all the catalog and the jam command need. The asset pipeline's needs (Python
 // imaging, Blender, ignore rules for jam's scratch files, the jam catalog plugin) are added with --workflows,
-// or when the project already uses Jam (it has jam.config.json).
+// or when the project already uses Jam (it has jam.config.json). Choose project definitions with jam workflow add.
 // It never changes how the repository stores files (Git LFS is lfs.mjs, run only on the person's say)
 // and never creates catalog files (`jam catalog init` does, when the person wants a catalog).
 // Usage: node install.mjs [--project <dir>] [--dir <toolkit folder>] [--check] [--no-deps] [--workflows] [--force]
 // Prints one JSON summary on stdout; exits 2 when a required npm install failed. Never authenticates, spends or commits.
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
@@ -107,40 +107,6 @@ function inspect(dir, files) {
 // Paths this bundle would newly take over that already hold someone else's content.
 function collisions(dir, files, marker) {
   return Object.entries(files).filter(([path, hash]) => !(path in (marker?.files ?? {})) && existsSync(join(dir, path)) && sha(readFileSync(join(dir, path))) !== hash).map(([path]) => path);
-}
-
-// Project Markdown remains editable. Only an unchanged copy previously installed here is upgraded.
-function installWorkflows(root, toolkit, previous) {
-  const owned = { ...previous };
-  const preserved = [];
-  for (const kind of ['workflows', 'steps']) {
-    const source = join(ASSETS, 'overmaind', kind, 'jam');
-    for (const name of readdirSync(source).filter(name => name.endsWith('.md')).sort()) {
-      const path = `.overmaind/${kind}/jam/${name}`;
-      const target = join(root, path);
-      let parent = root;
-      for (const part of path.split('/')) {
-        parent = join(parent, part);
-        if (lstatSync(parent, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Cannot install ${path} through a symbolic link`);
-      }
-      const text = readFileSync(join(source, name), 'utf8')
-        .replaceAll('tools/jam/jam.mjs,', () => JSON.stringify(toolkit + '/jam.mjs') + ',')
-        .replaceAll(/^( +guide: )tools\/jam\/(.+)$/gm, (_, key, tail) => key + JSON.stringify(toolkit + '/' + tail))
-        .replaceAll('`tools/jam/', () => '`' + toolkit + '/');
-      const hash = sha(text);
-      const current = existsSync(target) ? sha(readFileSync(target)) : null;
-      if (current !== null && (previous?.[path] === undefined || (current !== hash && current !== previous[path]))) {
-        preserved.push(path);
-        continue;
-      }
-      if (current !== hash) {
-        mkdirSync(dirname(target), { recursive: true });
-        writeFileSync(target, text, { flag: current === null ? 'wx' : 'w' });
-      }
-      owned[path] = hash;
-    }
-  }
-  return { owned, preserved };
 }
 
 function replaceBlock(file, start, end, lines) {
@@ -283,15 +249,7 @@ async function main() {
 
   // The asset pipeline is set up when asked, or kept up when the project already uses it.
   const pipeline = !!(o.workflows || o.recipes) || before !== null;
-  // Moving the toolkit keeps ownership of previously installed Markdown at its project paths.
-  let previousWorkflows = state.marker?.workflows;
-  if (!previousWorkflows && before?.version === 2 && before.toolkit !== toolkit) {
-    const oldMarker = join(root, toolkitDir(root, undefined, before), MARKER);
-    if (existsSync(oldMarker)) previousWorkflows = readJson(oldMarker).workflows;
-  }
-  const workflows = pipeline ? installWorkflows(root, toolkit, previousWorkflows) : null;
-  if (workflows) summary.workflows = { managed: Object.keys(workflows.owned).length, preserved: workflows.preserved };
-  writeJson(join(dir, MARKER), { source: 'furanku-skills jam-setup', digest: digestOf(files), files, ...(workflows ? { workflows: workflows.owned } : previousWorkflows ? { workflows: previousWorkflows } : {}) });
+  writeJson(join(dir, MARKER), { source: 'furanku-skills jam-setup', digest: digestOf(files), files, authoredWorkflows: true });
   summary.pipeline = o.workflows ? 'set up (--workflows)' : o.recipes ? 'set up (--recipes)' : pipeline ? `kept up (${CONFIG} exists)` : 'not set up: only the toolkit (add --workflows for the asset pipeline)';
   if (o['no-deps']) summary.dependencies = 'skipped (--no-deps)';
   else summary.dependencies = { jam: npmInstall(dir), ...(pipeline ? python(root, toolkit) : {}) };
@@ -332,13 +290,12 @@ async function main() {
   }
 
   const next = [];
-  if (workflows?.preserved.length) next.push(`Merge the shipped definitions with the project Markdown preserved at: ${workflows.preserved.join(', ')}`);
   if (failed) next.push('Fix the failed npm install: rerun this installer after addressing the reported error');
   if (pipeline && config === null) next.push(`Create ${CONFIG}: "node ${toolkit}/jam.mjs setup" prints the choices to decide with the user, then "node ${toolkit}/jam.mjs setup --from <choices.json>"; rerun this installer with --workflows afterwards if the content folders differ from the defaults`);
   if (config?.version === 1) next.push(`Upgrade ${CONFIG}: "node ${toolkit}/jam.mjs config migrate" (add --dry-run to preview)`);
   if (summary.catalogMigration === MIGRATE_CATALOG) next.push(`Migrate the catalog's files (catalog.config.json, its manifest and .catalog/) as ${toolkit}/docs/catalog-migration.md says: "node ${toolkit}/jam.mjs catalog migrate" (add --dry-run to preview)`);
   else if (hadCatalog && summary.catalogMigration !== 'current') next.push(`Check the catalog's files: ${summary.catalogMigration}`);
-  next.push(pipeline ? `Commit ${toolkit}/, .overmaind/, ${existsSync(join(root, 'jam')) ? 'jam/, ' : ''}and the .gitignore changes when the user wants them versioned` : `Commit ${toolkit}/ when the user wants it versioned`);
+  next.push(pipeline ? `Commit ${toolkit}/, ${existsSync(join(root, 'jam')) ? 'jam/, ' : ''}and the .gitignore changes when the user wants them versioned` : `Commit ${toolkit}/ when the user wants it versioned`);
   const fixes = [];
   if (typeof summary.dependencies === 'object' && String(summary.dependencies.imaging).startsWith('missing') && !summary.dependencies.python) fixes.push(fix('python', 'turnaround cropping and the side-view check; rerun the installer with --workflows afterwards'));
   if (pipeline && !summary.dcc.blender) fixes.push(fix('blender', 'only for local Blender steps (mesh finishing, rigging, format conversion); rerun the installer with --workflows afterwards'));

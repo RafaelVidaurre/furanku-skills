@@ -11,7 +11,7 @@ The installer prints one JSON object and exits 2 when the toolkit's npm packages
 | `installed` | `installed`, `upgraded` or `reinstalled (unchanged)` |
 | `dependencies.jam` | `installed`, or `failed: <reason>`: fix the reason and run the installer again |
 | `dependencies.imaging` | `available`, `installed in private venv`, or `missing: <reason>`. Needed only for cropping turnarounds |
-| `pipeline` | Whether the asset pipeline was set up: `set up (--recipes)`, `kept up` (the project has `jam.config.json`), or `not set up` (only the toolkit) |
+| `pipeline` | Whether the asset tools were prepared with `--workflows` or an existing `jam.config.json` |
 | `configuration` | `missing` (with the pipeline, run `jam setup`), `version 2`, or the result of migrating a version 1 file |
 | `roots` | With the pipeline: the scratch folder `.gitignore` covers. After choosing other folders in `jam setup`, run the installer again |
 | `catalogConfig` | With the pipeline: whether the jam plugin is listed in a version 3 `catalog.config.json` (`present`, `added the jam plugin`, `left as it is`), or that none exists yet (`jam catalog init` creates one) |
@@ -29,6 +29,12 @@ The installer stops with a message instead of a summary when:
 - **files the toolkit now ships already exist with other content:** the same choice.
 
 For each entry in `fixes`, say what the tool is for, recommend installing the ones the next task needs, run what the person approves, and run the installer again. An installer that needs administrator rights or a new terminal goes to the person as the exact command and what to do afterwards.
+
+## Choose workflows
+
+`jam workflow templates` lists the starters available from the toolkit. Use `jam workflow add 3d-prop` to copy a selected template with its required steps and child workflows into `.overmaind/`. These are project files you can edit and track in Git. Use `jam pipeline validate` after editing. Adding a template again keeps existing files.
+
+On upgrade, the toolkit leaves existing definitions in place, including copies created by older releases. Before removing an unwanted workflow, check `jam pipeline runs` for history and whether another workflow calls it. When moving the toolkit to another folder, update references to its launcher and guides in your project Markdown.
 
 ## This machine
 

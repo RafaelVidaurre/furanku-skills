@@ -16,7 +16,7 @@ A failure prints `error:` with the field and expected form and, when there is on
 
 ## Workflow pipelines
 
-The authored graphs live under `.overmaind/workflows/jam/` and use shared steps in `.overmaind/steps/jam/`. Inspect the named starts and required inputs with `jam pipeline show jam/<workflow> --json`. To start an image round, use `jam pipeline start jam/image-round --input '{"subject":"harbour-study","brief":"Compare two shoreline silhouettes"}' --json`. The opening visit creates an exact Jam attempt. Its evidence contract is frozen from the expanded workflow. Preview it with `jam run contract <workflow> --json`.
+List starters with `jam workflow templates`. Use `jam workflow add image-round` to copy a chosen starter and its dependencies into the project. The authored graphs live under `.overmaind/workflows/jam/` and use shared steps in `.overmaind/steps/jam/`. Inspect the named starts and required inputs with `jam pipeline show jam/<workflow> --json`. To start an image round, use `jam pipeline start jam/image-round --input '{"subject":"harbour-study","brief":"Compare two shoreline silhouettes"}' --json`. The opening visit creates an exact Jam attempt. Its evidence contract is frozen from the expanded workflow. Preview it with `jam run contract <workflow> --json`.
 
 Work the assigned visit and advance with `jam pipeline done <root> <visit> --claim <claim>`. To attach images and models, stage the exact candidate with `jam run publish <subject:attempt> <step> --record <record-id> --json`, then attach the returned receipt with `--publication <receipt> --relation made|supplied`. Return the exact record ID in the result. For a human review, `jam pipeline review <root> <visit> --claim <claim>` shares the catalog URL. `jam pipeline review-watch <root> <visit> --json` returns the next assignment after the person's verdict. The caller routes acceptance and revision.
 
@@ -34,6 +34,7 @@ Resume an existing workflow root with `jam pipeline resume <root>` or inspect a 
 | `jam where` | Show which project and checkout commands act on |
 | `jam setup` | Create jam.config.json from decided choices merged over the toolkit's defaults, or from the defaults alone |
 | `jam config` | Project configuration (jam.config.json) |
+| `jam workflow` | Choose Jam templates to add to your project |
 | `jam recipe` | Legacy JSON recipe definitions and migration tools |
 | `jam run` | Runs: start, see what is next, record steps, review, deliver |
 | `jam job` | The paid-operation ledger: open a job before submitting, then record what became of it |
@@ -156,6 +157,42 @@ Example:
 
 ```
 jam config set review.mode agent
+```
+
+## workflow
+
+Choose Jam templates to add to your project
+
+### workflow templates
+
+List available Jam workflow templates. Browse project workflows with jam pipeline list.
+
+```
+jam workflow templates
+```
+
+Example:
+
+```
+jam workflow templates
+```
+
+### workflow add
+
+Copy selected templates and their dependencies into editable project Markdown. Existing files are kept.
+
+```
+jam workflow add <template...>
+```
+
+| Argument | Meaning |
+|---|---|
+| `template` | Workflow template names from jam workflow templates |
+
+Example:
+
+```
+jam workflow add 3d-prop sound-effect
 ```
 
 ## recipe

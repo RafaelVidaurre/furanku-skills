@@ -26,7 +26,7 @@ node <this skill's folder>/scripts/install.mjs            # the toolkit: what th
 node <this skill's folder>/scripts/install.mjs --workflows  # also the asset pipeline
 ```
 
-Without `--workflows` it copies the toolkit folder and installs its Node packages, and changes nothing else in the project. With `--workflows`, or in a project that already has `jam.config.json`, it installs the workflows and reusable steps under `.overmaind/`, reports any preserved project Markdown under `workflows.preserved`, makes Python's imaging packages available, finds Blender, adds ignore rules for jam's scratch folder and `jam.local.json` to `.gitignore`, lists the jam plugin in an existing `catalog.config.json`, and ends with `jam doctor`. It never writes Git LFS rules, never creates catalog files (`jam catalog init` does, from the `jam-catalog` skill), and never signs in, spends or commits. The same command upgrades an installed toolkit.
+The installer copies the toolkit and installs its Node packages. With `--workflows`, or when the project already has `jam.config.json`, it also prepares Python imaging, finds Blender, updates the Jam ignore rules, and runs `jam doctor`. Use the same command to upgrade. Existing project workflows are kept as authored.
 
 | Flag | Use |
 | --- | --- |
@@ -38,6 +38,8 @@ Without `--workflows` it copies the toolkit folder and installs its Node package
 | `--force` | Replace toolkit files that were edited locally. Only on the person's say |
 
 It prints one JSON summary. Read `complete`, `fixes` and `next`; how to act on every field, and on the cases where it stops instead, is in `tools/jam/docs/setup.md#installer-summary`.
+
+When the project wants a workflow, use `jam workflow templates` to find it and `jam workflow add <template>` to copy it and its dependencies. Edit the copies under `.overmaind/`, then run `jam pipeline validate`. Existing files take precedence when adding a template again.
 
 Done when `complete` is true and each entry in `fixes` is either fixed or told to the person with what it blocks.
 
