@@ -1,6 +1,6 @@
 # Concept image for a 3D run
 
-Make the concept image of a 3D Jam run from its brief, or record one the person supplies, until a person accepts it.
+Makes the concept image of a 3D Jam run from its brief, or records one the person supplies, and loops until a person accepts it.
 
 ```flow
 internal: true
@@ -42,13 +42,11 @@ with:
   guide: $input.guide
 ```
 
-Report the recorded candidate as `{"record":"<records[0].record>"}`.
-
 An agent makes one concept image from the run's brief with `jam-concept`, following `guide`.
 
-Paid: open the job with `jam job open` before submitting; settle it with `jam job done` or `jam job failed`. When the person sent it back, work from their words.
+Paid: open the job with `jam job open` before submitting; settle it with `jam job done` or `jam job failed`. When the person sent the last one back, work from their reason.
 
-Record: `jam run record <run> concept --file concept=<png> --job <job> --note "<what was asked for>"`. Publish: `jam run publish <run> concept --record <record> --json`, and pass its receipt to `jam pipeline done` with `--relation made`.
+Record: `jam run record <run> concept --file concept=<png> --job <job> --note "<what was asked for>"`. Publish it with `jam run publish <run> concept --record <record> --json` and complete this visit with `--publication <receipt> --relation made`. Report `{"record": "<record>"}`.
 
 | Outcome | Next step |
 | --- | --- |
@@ -64,11 +62,9 @@ with:
   source: $input.source
 ```
 
-Report the recorded candidate as `{"record":"<records[0].record>"}`.
+An agent records the person's `image` as the run's concept; nothing is generated.
 
-An agent records `image` as the run's concept; nothing is generated.
-
-Write an origin note naming `source`, then `jam run record <run> concept --file concept=<image> --source "<source>" --source-evidence <note> --note "Supplied by the person"`. Publish it with `--relation supplied`.
+Write an origin note naming `source` in the attempt directory (`jam run where <run>`), then `jam run record <run> concept --file concept=<image> --source "<source>" --source-evidence <note> --note "Supplied by the person"`. Publish it with `jam run publish <run> concept --record <record> --json` and complete this visit with `--publication <receipt> --relation supplied`. Report `{"record": "<record>"}`.
 
 ## Review the concept
 

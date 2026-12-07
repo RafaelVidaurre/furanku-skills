@@ -136,7 +136,7 @@ with:
   guide: tools/jam/docs/recipes/character.md#mesh
 ```
 
-## Topology with joint loops
+## Topology to budget
 
 ```flow
 id: topology
@@ -199,7 +199,7 @@ An agent binds the run's textured model to `skeleton` with `jam-3d-rig`, or buil
 
 Paid routes go through `jam job open`. Measure each extreme pose with `jam-3d-retopo`'s `edge_stretch.py` against the rest pose.
 
-Record and self-review: `jam run record <run> rig --file model=<skinned glb> --file deformation=<pose sheet> --file landmarks=<json> --accept "<poses checked>" --note "<what was done>" --tool "<tool used>"`; Jam's `deformation-evidence` check must pass. Report `needs-loops` with `{"model": "<textured glb>", "joints": [...]}` when a joint fails.
+Record and self-review: `jam run record <run> rig --file model=<skinned glb> --file deformation=<pose sheet> --file landmarks=<json> --accept "<poses checked>" --note "<what was done>" --tool "<tool used>"`; Jam's `deformation-evidence` check must pass. Publish it with `jam run publish <run> rig --record <record> --json` and complete this visit with `--publication <receipt> --relation made`. Report `rigged` with `{"model": "<skinned glb>"}`, or `needs-loops` with `{"model": "<textured glb>", "joints": [...]}` when a joint fails, without recording.
 
 | Outcome | Next step |
 | --- | --- |
@@ -217,7 +217,7 @@ with:
 
 An agent adds edge loops around each joint in `from.joints` on the textured model in `from.model` with `jam-3d-retopo`, keeping the run budget's triangle limit.
 
-Record and self-review: `jam run record <run> topology --file model=<glb> --evidence topology-report=<json> --evidence joints=<close-ups of each joint> --accept "<loops added>" --note "<what was done>" --tool "<tool used>"`. Jam's `budget-geometry` check must pass. The changed topology invalidates the UVs and textures, which are made again from this model. Report `{"model": "<glb>"}`.
+Record and self-review: `jam run record <run> topology --file model=<glb> --evidence topology-report=<json> --evidence joints=<close-ups of each joint> --accept "<loops added>" --note "<what was done>" --tool "<tool used>"`. Jam's `budget-geometry` check must pass. Publish it with `jam run publish <run> topology --record <record> --json` and complete this visit with `--publication <receipt> --relation made`. The changed topology invalidates the UVs and textures, which are made again from this model. Report `{"model": "<glb>"}`.
 
 | Outcome | Next step |
 | --- | --- |
@@ -255,9 +255,9 @@ run: ["engine", "conform-skeleton"]
 produces: [{"role": "model", "kind": "model", "max": 1}]
 ```
 
-The toolkit reworks the rig onto the engine's own skeleton: `jam engine conform-skeleton --run <run>`.
+An agent reworks the rig onto the engine's own skeleton with `jam engine conform-skeleton --run <run>`, which records the conform step.
 
-An agent checks the conformed model in the posed stills, then self-reviews: `jam run review <run> conform --accept --reason "<what was checked>"`.
+Check the conformed model in the posed stills, then self-review: `jam run review <run> conform --accept --reason "<what was checked>"`.
 
 | Outcome | Next step |
 | --- | --- |
@@ -326,14 +326,14 @@ outcomes:
   rig: Weights or bones are wrong.
 ```
 
-An agent reads the person's words in `feedback` and picks the earliest stage that must change.
+An agent reads the person's reason in `feedback.reason` and picks the earliest stage that must change, among the stages `jam run status <run>` shows this run has recorded.
 
-Report that stage with `{"model": "<glb the stage starts from>"}`.
+Report that stage as the outcome with `{"model": "<the accepted glb that stage starts from>"}`.
 
 | Outcome | Next step |
 | --- | --- |
 | mesh | [Generated mesh](#mesh) |
-| topology | [Topology with joint loops](#topology) |
+| topology | [Topology to budget](#topology) |
 | uv | [UV layout](#uv) |
 | texture | [Textures and materials](#texture) |
 | rig | [Rig and skin](#rig) |

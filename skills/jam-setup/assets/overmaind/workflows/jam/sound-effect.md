@@ -53,6 +53,7 @@ with:
   subject: $input.subject
   run: $first.run
   brief: $input.brief
+  prior: $last
 ```
 
 ```jam-record
@@ -66,7 +67,7 @@ run: ["audio", "sfx", "generate"]
 
 An agent writes one physical event, dry and naming its materials, as the prompt with `jam-sfx`, checks the cost with `--dry-run`, then generates: `jam audio sfx generate <subject> --run <run> --prompt "<prompt>" --takes <1 to 5>`, adding `--loop`, `--stereo` or `--tighten` as the sound needs.
 
-Return the take numbers and files from this generation. The command opens the paid jobs and records this step. Done when `jam audio sfx show <subject>` lists playable takes; a near-silent result needs a revised prompt.
+When `prior.reason` says what the current takes cannot give, write the prompt from it. The command opens the paid jobs and records this step. Done when `jam audio sfx show <subject>` lists playable takes; a near-silent result needs a revised prompt. Report `{"takes": [...]}` with the take numbers and files this generation made.
 
 | Outcome | Next step |
 | --- | --- |
@@ -97,23 +98,22 @@ with:
   license: $input.license
 ```
 
-Write an origin note in this attempt’s directory and report its path, the source and the returned take number and file. The toolkit keeps `file` as the original and processes it as a take: `jam audio sfx add <subject> --file <file> --source "<source>" --license "<license>"`.
+An agent adds the person's `file` as a take of `subject`, kept as its original: `jam audio sfx add <subject> --file <file> --source "<source>" --license "<license>"`.
+
+Write an origin note naming `source` and `license` as `origin.md` in the attempt directory (`jam run where <run>`). Report `{"takes": [...], "origin": "<note path>"}` with the take number and file the command printed.
 
 ## Shape and record the sound
 
 ```flow
 id: shape
 with:
-  supplied: $steps.add
-  generated: $steps.generate
   subject: $input.subject
   run: $first.run
+  prior: $last
 outcomes:
   recorded: The files that are the sound are recorded.
   new-take: The feedback needs a take the current ones cannot give.
 ```
-
-On the recorded outcome, include the exact record ID as `record` in the visit result.
 
 ```jam-record
 id: process
@@ -124,9 +124,11 @@ checks: ["loudness"]
 review: human
 ```
 
-Choose takes by the exact files and numbers from `generated` or `supplied`. An agent settles which files are the sound with `jam-sfx`: `jam audio sfx split` or `variants` when it should vary, `trim` and `tighten` on feedback.
+An agent settles which of the takes `jam audio sfx show <subject>` lists are the sound, with `jam-sfx`: `jam audio sfx split` or `variants` when it should vary, `trim` and `tighten` on feedback.
 
-Record: `jam run record <run> process --file <wav> --tool "jam audio" --note "<which takes or variants, and what for>"`, one `--file` per take or variant, using the exact supplied take and origin note from `supplied` with `--source` and `--source-evidence` for a supplied sound. Jam's `loudness` check must pass. Report `{"record":"<record>","kind":"audio"}`, using `audio-variants` for variants played at random.
+`prior` is what the step before reported: the takes just generated or added, or the person's verdict with their `reason` when they sent the sound back.
+
+Record: `jam run record <run> process --file <wav> --tool "jam audio" --note "<which takes or variants, and what for>"`, one `--file` per take or variant. When the run started from a supplied sound, `origin.md` in the attempt directory is its origin note: add `--source "<source>" --source-evidence <origin.md>`. Jam's `loudness` check must pass. Report `recorded` with `{"record": "<record>", "kind": "audio"}`, using `audio-variants` for variants played at random, or `new-take` with `{"reason": "<what the new take needs>"}`.
 
 | Outcome | Next step |
 | --- | --- |

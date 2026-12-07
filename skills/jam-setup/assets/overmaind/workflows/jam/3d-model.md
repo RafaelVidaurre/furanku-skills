@@ -90,6 +90,8 @@ outcomes:
   texture: The model enters at texturing.
 ```
 
+The toolkit opens one Jam attempt that starts at the stage `entry` names, and passes `model` with its `source` on to that stage.
+
 | Outcome | Next step |
 | --- | --- |
 | topology | [Topology to budget](#topology) |
@@ -238,9 +240,9 @@ outcomes:
   texture: Only the surface is wrong.
 ```
 
-An agent reads the person's words in `feedback` and picks the earliest stage that must change.
+An agent reads the person's reason in `feedback.reason` and picks the earliest stage that must change, among the stages `jam run status <run>` shows this run has recorded.
 
-Report that stage with `{"model": "<glb the stage starts from>"}`.
+Report that stage as the outcome with `{"model": "<the accepted glb that stage starts from>"}`.
 
 | Outcome | Next step |
 | --- | --- |

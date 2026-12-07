@@ -1,6 +1,8 @@
 # Open the Jam run
 
-Open the Jam ledger for this workflow. The check returns its exact `run` as `subject:attempt`. Retrying the opening recovers the same attempt.
+The toolkit opens one Jam attempt for the workflow from the brief, or recovers the same attempt when the opening is retried.
+
+It reports `{"run": "<subject>:<attempt>", "notes": [...]}`, where `notes` carries reminders about the attempt's style and budget.
 
 ```flow
 icon: rocket

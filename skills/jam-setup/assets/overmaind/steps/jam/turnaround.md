@@ -1,12 +1,10 @@
 # Five-view turnaround
 
-Draws the approved concept from five angles so it can be modelled.
-
-An agent makes front, left, back, right and three-quarter views of the run's accepted concept with `jam-turnaround`, following `guide`.
+An agent draws the run's accepted concept from front, left, back, right and three-quarter with `jam-turnaround`, following the craft notes in `guide`, so it can be modelled.
 
 Paid: open the job with `jam job open` before submitting; settle it with `jam job done` or `jam job failed`. A subject whose sides match may reuse a side view; record it with `--symmetric`. When the current record was returned with a reviewer's words, work from them.
 
-Record: `jam run record <run> turnaround --file view:front=<png> --file view:left=<png> --file view:back=<png> --file view:right=<png> --file view:three-quarter=<png> --job <job> --note "<what was made>"`. Jam's `turnaround-views` check must pass. Publish: `jam run publish <run> turnaround --record <record> --json`, and pass its receipt to `jam pipeline done` with `--relation made`.
+Record: `jam run record <run> turnaround --file view:front=<png> --file view:left=<png> --file view:back=<png> --file view:right=<png> --file view:three-quarter=<png> --job <job> --note "<what was made>"`. Jam's `turnaround-views` check must pass. Publish it with `jam run publish <run> turnaround --record <record> --json` and complete this visit with `--publication <receipt> --relation made`.
 
 Report the exact record ID from `records[].record` as `{"record":"<record>"}`.
 

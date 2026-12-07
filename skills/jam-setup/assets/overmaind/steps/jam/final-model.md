@@ -1,10 +1,8 @@
 # Record the final model
 
-Records the finished 3D model with the reports and pictures that show it is ready.
+An agent records the run's finished model as one GLB in metres, +Y up, front +Z, with the reports and stills the guide in `guide` lists.
 
-An agent records the run's current model as one GLB in metres, +Y up, front +Z, with the reports and stills `guide` lists.
-
-Record: `jam run record <run> delivery --file model=<glb> --evidence <label>=<file> --note "<what is delivered>" --tool "<tool used>"`. Jam's `budget-geometry`, `budget-texture` and `delivery-closure` checks must pass. Publish: `jam run publish <run> delivery --record <record> --json`, and pass its receipt to `jam pipeline done` with `--relation made`.
+Record: `jam run record <run> delivery --file model=<glb> --evidence <label>=<file> --note "<what is delivered>" --tool "<tool used>"`. Jam's `budget-geometry`, `budget-texture` and `delivery-closure` checks must pass. Publish it with `jam run publish <run> delivery --record <record> --json` and complete this visit with `--publication <receipt> --relation made`.
 
 Report the exact record ID from `records[].record` as `{"record":"<record>"}`.
 

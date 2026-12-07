@@ -1,8 +1,8 @@
 # Record the step as skipped
 
-Marks a step as not needed for this run and records why.
+An agent records a Jam step as not needed for this run, with the reason.
 
-An agent records `step` of run `run` as skipped, with the reason `why` gives: `jam run skip <run> <step> --reason "<reason>"`.
+Record `step` with the reason `why` gives: `jam run skip <run> <step> --reason "<reason>"`.
 
 Done when `jam run status <run>` shows `step` skipped.
 

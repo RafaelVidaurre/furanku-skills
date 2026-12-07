@@ -230,7 +230,7 @@ checks: ["budget-geometry"]
 
 An agent adds a handful of boxes or convex hulls that cover what should stop a body or a hand, following `jam engine facts collision` and `jam-engine`.
 
-Record and self-review: `jam run record <run> collision --file model=<glb> --accept "<what the shapes cover>" --note "<what was done>" --tool "<tool used>"`; Jam's `budget-geometry` check must pass. For a prop nothing touches, record the skip instead: `jam run skip <run> collision --reason "<why>"`.
+Record and self-review: `jam run record <run> collision --file model=<glb> --accept "<what the shapes cover>" --note "<what was done>" --tool "<tool used>"`; Jam's `budget-geometry` check must pass. Publish it with `jam run publish <run> collision --record <record> --json` and complete this visit with `--publication <receipt> --relation made`. For a prop nothing touches, record the skip instead: `jam run skip <run> collision --reason "<why>"`.
 
 | Outcome | Next step |
 | --- | --- |
@@ -273,7 +273,7 @@ outcomes:
 
 An agent stands the prop in `scene` and renders it: `jam blender --factory-startup toolkit:scene-test.py -- <scene> <work>/scene`.
 
-Report `fits` when its size is believable against the figure and its neighbours, nothing floats or sinks, and its materials match theirs; keep the still for the final record. Report `wrong-size` with `{"model": "<current glb>"}`, and `no-scene` when `scene` is null.
+Report `fits` when its size is believable against the figure and its neighbours, nothing floats or sinks, and its materials match theirs; keep the still for the final record. Report `wrong-size` with `{"model": "<current glb>"}`, and `no-scene` without rendering when `scene` is null.
 
 | Outcome | Next step |
 | --- | --- |
@@ -322,9 +322,9 @@ outcomes:
   texture: Only the surface is wrong.
 ```
 
-An agent reads the person's words in `feedback` and picks the earliest stage that must change.
+An agent reads the person's reason in `feedback.reason` and picks the earliest stage that must change, among the stages `jam run status <run>` shows this run has recorded.
 
-Report that stage with `{"model": "<glb the stage starts from>"}`.
+Report that stage as the outcome with `{"model": "<the accepted glb that stage starts from>"}`.
 
 | Outcome | Next step |
 | --- | --- |

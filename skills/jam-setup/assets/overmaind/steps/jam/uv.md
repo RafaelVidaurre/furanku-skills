@@ -1,12 +1,12 @@
 # UV layout
 
-Unwraps the model's surface flat so it can be textured.
+An agent lays out the UVs of the model it is given with `jam-3d-uv`, following the guide, so it can be textured.
 
-An agent lays out the UVs of the model in `from` with `jam-3d-uv`, following `guide`.
+Work on the model in `from` and follow `guide`.
 
 A supplied model (`from.source` set) is recorded with `--source "<source>" --source-evidence <origin note>`.
 
-Record and self-review: `jam run record <run> uv --file model=<glb> --evidence uv-report=<json> --evidence uv-layout=<png> --evidence uv-checker=<png> --note "<what was done>" --tool "<tool used>" --accept "<what you checked>"`. Publish: `jam run publish <run> uv --record <record> --json`, and pass its receipt to `jam pipeline done` with `--relation made`. Report `{"model": "<glb>"}`.
+Record and self-review: `jam run record <run> uv --file model=<glb> --evidence uv-report=<json> --evidence uv-layout=<png> --evidence uv-checker=<png> --note "<what was done>" --tool "<tool used>" --accept "<what you checked>"`. Publish it with `jam run publish <run> uv --record <record> --json` and complete this visit with `--publication <receipt> --relation made`. Report `{"model": "<glb>"}`.
 
 ```flow
 icon: doc

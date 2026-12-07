@@ -53,11 +53,14 @@ id: voices
 with:
   run: $first.run
   script: $input.script
+  prior: $last
 ```
 
 A person chooses a voice for each speaker in `script` who has none and marks each line's text reviewed; an agent applies their choices.
 
-`jam audio voice status --script <script>` lists what is missing. Offer voices from `jam audio voice voices`, then `jam audio voice assign <speaker> --voice <id>`. Wait with `--approval` while the person decides. Done when every line has a voice and reviewed text.
+`jam audio voice status --script <script>` lists what is missing. Offer voices from `jam audio voice voices`, then `jam audio voice assign <speaker> --voice <id>`. While the person decides, mark this visit with `jam pipeline wait <root> <visit> --claim <claim> --approval --reason "<what they choose>"`. Done when every line has a voice and reviewed text.
+
+`prior.lines` names the lines a person wants spoken again when the lines were sent back. Report `{"lines": [...]}` with those lines, or an empty list.
 
 ## Speak the lines
 
@@ -66,6 +69,7 @@ id: speak
 with:
   run: $first.run
   script: $input.script
+  lines: $last.lines
 ```
 
 ```jam-record
@@ -77,9 +81,9 @@ review: none
 run: ["audio", "voice", "speak"]
 ```
 
-The toolkit voices every missing or stale reviewed line, paid through the run's ledger: `jam audio voice speak --run <run> --script <script> --reviewed`. Check the cost with `--dry-run` first.
+An agent voices the lines of `script`, paid through the run's ledger: `jam audio voice speak --run <run> --script <script> --reviewed` voices every missing or stale reviewed line, and naming `lines` before the flags voices those lines again. Check the cost with `--dry-run` first.
 
-Return the exact line and take numbers from `spoken` after the command records the takes on this attempt.
+The command records the takes on this attempt. Report `{"takes": [...]}` with the line and take numbers it printed.
 
 | Outcome | Next step |
 | --- | --- |
@@ -109,23 +113,22 @@ with:
   license: $input.license
 ```
 
-Write the supplied rights and source in an origin note under the exact attempt directory. Gather each returned line and take number, and report them with the origin note path. Add each recording as a take of its line: `jam audio voice process <line> --file <file> --source "<source>" --license "<license>"`.
+An agent adds each recording in `recordings` as a take of its line: `jam audio voice process <line> --file <file> --source "<source>" --license "<license>"`.
+
+Write an origin note naming `source` and `license` as `origin.md` in the attempt directory (`jam run where <run>`). Report `{"takes": [...], "origin": "<note path>"}` with each line and the take number the command printed.
 
 ## Settle one take per line
 
 ```flow
 id: settle
 with:
-  supplied: $steps.add
-  generated: $steps.speak
   script: $input.script
   run: $first.run
+  prior: $last
 outcomes:
   recorded: Every line has a take at the voice target that says its text.
   respeak: A line's performance must be spoken again.
 ```
-
-On the recorded outcome, include the exact record ID as `record` in the visit result.
 
 ```jam-record
 id: process
@@ -136,14 +139,16 @@ checks: ["loudness", "transcript-match"]
 review: human
 ```
 
-For each line and take in `generated`, run `jam audio voice process <line> --take <n> --run <run>` to apply the voice target and check the transcript. For supplied recordings, use each `supplied` line and take number with `jam audio voice process <line> --take <n> --run <run> --source "<origin>" --source-evidence <origin-note>`. Report the final accumulated process record. Jam's `loudness` and `transcript-match` checks must pass.
+An agent settles one take per line of `script` at the voice target and checks it says its text, recording the lines on the run: `jam audio voice process <line> --take <n> --run <run>` for each line and take.
 
-Pick another take with `--take <n>`. Without the transcript check, play the takes to the person and add `--by-ear "<where they answered>: <their words>"`.
+`prior` is what the step before reported: the takes just spoken or added, or the person's verdict with their `reason` when they sent the lines back. Pick another take of a line with `--take <n>`. When the run started from recordings, `origin.md` in the attempt directory is their origin note: add `--source "<source>" --source-evidence <origin.md>`. Without the transcript check, play the takes to the person and add `--by-ear "<where they answered>: <their words>"`. Jam's `loudness` and `transcript-match` checks must pass.
+
+Report `recorded` with `{"record": "<the latest process record>"}`, or `respeak` with `{"lines": [...]}` naming the lines whose performance must be spoken again.
 
 | Outcome | Next step |
 | --- | --- |
 | recorded | [Listen to the lines](#review) |
-| respeak | [Speak the lines](#speak) |
+| respeak | [Voices and reviewed text](#voices) |
 
 ## Listen to the lines
 

@@ -1,6 +1,6 @@
-# Engine import, when the adapter takes the kind
+# Engine import
 
-Import a run's accepted files into the engine when the project's engine adapter imports that kind, and record the step as skipped when it does not.
+Imports a run's accepted files into the engine when the project's engine adapter imports that kind, and records the import as skipped when it does not.
 
 ```flow
 internal: true
@@ -48,9 +48,9 @@ with:
   target: $input.target
 ```
 
-The toolkit imports the run's accepted files: `jam engine import --kind <kind> --run <run>`, adding `--target <target>` when `target` is set.
+An agent imports the run's accepted files through the engine adapter: `jam engine import --kind <kind> --run <run>`, adding `--target <target>` when `target` is set.
 
-Done when the command prints the engine's asset ids and records the import step. A size, pivot or axis mismatch it reports is fixed in the adapter's facts, not in the files.
+Done when the command prints the engine's asset ids and records the import step; report the receipt it prints. A size, pivot or axis mismatch it reports is fixed in the adapter's facts, not in the files.
 
 | Outcome | Next step |
 | --- | --- |

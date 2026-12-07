@@ -43,8 +43,6 @@ with:
   rig: $input.rig
 ```
 
-On the recorded outcome, include the exact record ID as `record` in the visit result.
-
 ```jam-record
 id: define
 title: Clip spec
@@ -55,7 +53,7 @@ review: human
 
 An agent writes the clip spec, `clip.json`, for `rig` with `jam-3d-animate`, against `tools/jam/schemas/animation-clip.schema.json` and the thresholds the person sets. When the person sent it back, work from their words.
 
-Record: `jam run record <run> define --file spec=<clip.json> --note "<what the clip does>" --tool "<tool used>"`. Jam's `clip-spec` check must pass.
+Record: `jam run record <run> define --file spec=<clip.json> --note "<what the clip does>" --tool "<tool used>"`. Jam's `clip-spec` check must pass. Report `{"record": "<record>"}`.
 
 ## Review the clip spec
 
@@ -85,8 +83,6 @@ outcomes:
   not-needed: The motion comes from a library clip or footage; the step is recorded as skipped.
 ```
 
-On the recorded outcome, include the exact record ID as `record` in the visit result.
-
 ```jam-record
 id: keyposes
 title: Key poses on the project rig
@@ -98,7 +94,7 @@ review: human
 
 An agent poses `rig` at each key pose the spec names, in the file its `keyPoses.file` names, with `jam-3d-animate`.
 
-Record: `jam run record <run> keyposes --file keyposes=<glb> --note "<poses>" --tool "<tool used>"`. For a library clip or footage, record the skip instead: `jam run skip <run> keyposes --reason "<source of the motion>"`.
+Record: `jam run record <run> keyposes --file keyposes=<glb> --note "<poses>" --tool "<tool used>"`. Publish it with `jam run publish <run> keyposes --record <record> --json` and complete this visit with `--publication <receipt> --relation made`. Report `posed` with `{"record": "<record>"}`. For a library clip or footage, record the skip instead with `jam run skip <run> keyposes --reason "<source of the motion>"` and report `not-needed`.
 
 | Outcome | Next step |
 | --- | --- |
@@ -141,7 +137,7 @@ paid: true
 produces: [{"role": "clip", "kind": "any", "max": 1}]
 ```
 
-An agent makes the motion with `jam-3d-animate` by the route the person allows: keyed by hand on `rig`, an existing clip, or a motion provider from `jam provider list --capability motion`.
+An agent makes the motion for `rig` with `jam-3d-animate` by the route the person allows: keyed by hand on `rig`, an existing clip, or a motion provider from `jam provider list --capability motion`.
 
 Provider jobs go through `jam job open`. Record the clip as the route returned it: `jam run record <run> motion --file clip=<file> --job <job> --accept "<what you checked>" --note "<what was done>"`, or `--tool` for local work. When it is already on `rig`, also run `jam run skip <run> retarget --reason "made on the project rig"`.
 
@@ -169,7 +165,7 @@ produces: [{"role": "clip", "kind": "model", "max": 1}]
 
 An agent moves the clip onto `rig` through the two skeleton maps with `jam-3d-retarget`.
 
-Record and self-review: `jam run record <run> retarget --file clip=<glb> --evidence retarget-report=<json> --evidence poses=<png> --accept "<unmapped bones and what you checked>" --note "<what was done>" --tool "<tool used>"`.
+Record and self-review: `jam run record <run> retarget --file clip=<glb> --evidence retarget-report=<json> --evidence poses=<png> --accept "<unmapped bones and what you checked>" --note "<what was done>" --tool "<tool used>"`. Publish it with `jam run publish <run> retarget --record <record> --json` and complete this visit with `--publication <receipt> --relation made`.
 
 ## Clip check on the rig
 
@@ -184,8 +180,6 @@ outcomes:
   fix-retarget: The retarget caused the failure.
 ```
 
-On the recorded outcome, include the exact record ID as `record` in the visit result.
-
 ```jam-record
 id: check
 title: Clip check on the project rig
@@ -197,7 +191,7 @@ review: human
 
 An agent judges the clip on `rig` with `jam-3d-animate` and writes the clip report, a pose sheet and, when a renderer is available, a video.
 
-Record: `jam run record <run> check --file clip=<glb> --file evidence=<report> --file evidence=<sheet> --note "<what was done>" --tool "<tool used>"`. Jam's `clip-report` check must pass; names the report left `unmeasured` or `unjudged` are acknowledged only after the person has judged them.
+Record: `jam run record <run> check --file clip=<glb> --file evidence=<report> --file evidence=<sheet> --note "<what was done>" --tool "<tool used>"`. Jam's `clip-report` check must pass; names the report left `unmeasured` or `unjudged` are acknowledged only after the person has judged them. Publish it with `jam run publish <run> check --record <record> --json` and complete this visit with `--publication <receipt> --relation made`. Report `passed` with `{"record": "<record>"}`, or the stage that caused a failure without recording.
 
 | Outcome | Next step |
 | --- | --- |
@@ -240,8 +234,6 @@ with:
   run: $first.run
 ```
 
-On the recorded outcome, include the exact record ID as `record` in the visit result.
-
 ```jam-record
 id: delivery
 title: Final clip and sign-off
@@ -251,7 +243,9 @@ checks: ["clip-report", "delivery-closure"]
 review: human
 ```
 
-An agent records the accepted clip for sign-off: `jam run record <run> delivery --file clip=<glb> --note "<what is delivered>" --tool "<tool used>"`. Jam's `clip-report` and `delivery-closure` checks must pass.
+An agent records the accepted clip for sign-off.
+
+Record: `jam run record <run> delivery --file clip=<glb> --note "<what is delivered>" --tool "<tool used>"`. Jam's `clip-report` and `delivery-closure` checks must pass. Publish it with `jam run publish <run> delivery --record <record> --json` and complete this visit with `--publication <receipt> --relation made`. Report `{"record": "<record>"}`.
 
 ## Sign off the clip
 

@@ -1,6 +1,6 @@
-# 2D image round, not delivered
+# Image round
 
-A set of images that answers one visual question, such as a style direction or a design study, kept on record with the person's choice. Nothing is delivered and the images are not content.
+A set of images that answers one visual question, such as a style direction or a design study, and the direction the person chooses from them. The images and the choice stay on record as reference.
 
 ```flow
 icon: image
@@ -39,19 +39,17 @@ with:
   brief: $input.brief
 ```
 
-Report the exact record ID as `{"record":"<records[0].record>"}`.
+An agent makes the number of images `brief` asks for on its route, or gathers supplied and found images, following `jam-style` and `tools/jam/docs/style-exploration.md#a-round`.
 
 ```jam-record
 id: concept
-title: Concept image
+title: Round images
 paid: true
 produces: [{"role": "concept", "kind": "image", "min": 1}]
 review: human
 ```
 
-Ask the reviewer to name their chosen direction in the acceptance comment or request a revision with what should change. An agent makes the number of images `brief` asks for on its route, or gathers supplied and found images, following `jam-style` and `tools/jam/docs/style-exploration.md#a-round`.
-
-Paid routes go through `jam job open`. Inspect every image before showing it. Record: `jam run record <run> concept --file <png> --evidence prompts=<md> --note "<the question and what varies>" --tool "<tool used>"`, one `--file` per image, with `--tool` for local work or `--job` for a paid result.
+Paid routes go through `jam job open`. When the person sent the last round back, work from their reason. Inspect every image before showing it. Record: `jam run record <run> concept --file <png> --evidence prompts=<md> --note "<the question, what varies, and: name the direction you choose when you accept, or say what should change>" --tool "<tool used>"`, one `--file` per image, with `--tool` for local work or `--job` for a paid result. Publish it with `jam run publish <run> concept --record <record> --json` and complete this visit with `--publication <receipt> --relation made`. Report `{"record": "<record>"}`.
 
 ## The person chooses
 
@@ -78,4 +76,6 @@ with:
   verdict: $last
 ```
 
-Use the reviewer's words in `verdict.reason` and the images in that submission to report `{"chosen":[...],"rejected":[...],"words":"<their words>"}`. Ask the reviewer to clarify any selection they left open.
+An agent writes down the direction the person chose from their words in `verdict.reason` and the images of that record.
+
+Ask the person to clarify a choice they left open. Report `{"chosen": [...], "rejected": [...], "words": "<their words>"}`.
