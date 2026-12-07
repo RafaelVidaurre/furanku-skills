@@ -1,6 +1,6 @@
 {
   "name": "jam-toolkit",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "private": true,
   "type": "module",
   "description": "Jam toolkit: recipes, runs, spending ledger, providers, engine adapters and the content catalog.",
@@ -20,11 +20,12 @@
     "@effect/platform-node": "4.1.4",
     "@gltf-transform/core": "4.5.1",
     "@gltf-transform/extensions": "4.5.1",
+    "diff": "8.0.4",
     "dompurify": "3.4.17",
     "effect": "4.1.4",
     "htm": "3.1.1",
     "marked": "18.2.0",
-    "overmaind": "https://github.com/RafaelVidaurre/overmAInd/releases/download/v0.9.0/overmaind-0.9.0.tgz",
+    "overmaind": "https://github.com/RafaelVidaurre/overmAInd/releases/download/v0.10.0/overmaind-0.10.0.tgz",
     "playwright": "1.65.0",
     "preact": "11.2.0",
     "three": "0.187.0"

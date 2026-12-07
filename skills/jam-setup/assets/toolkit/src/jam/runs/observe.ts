@@ -10,6 +10,7 @@ import { isRecord } from "../../kernel/hash.ts"
 import { describeNext } from "./next.ts"
 import { reviewedStatus } from "./review.ts"
 import { Runs } from "./Runs.ts"
+import { latestRecord } from "./schema.ts"
 import { isSettled, type Next } from "./status.ts"
 
 export const observe = Command.make("observe", {}, () => Effect.gen(function*() {
@@ -35,6 +36,13 @@ export const observe = Command.make("observe", {}, () => Effect.gen(function*() 
   }
   const step = status.steps.find(candidate => candidate.step === input.step)
   if (!step) return yield* fail("conflict", `Recipe ${input.recipe} has no step ${String(input.step)}`)
+  if (input.recoverImage === true) {
+    const record = latestRecord(context.ref.run, step.step)
+    if (record?.provenance?.kind === "imported" && !isSettled(step.state) && step.state !== "review") {
+      return yield* report("restore", { ...step, files: record.files.map(file => file.path), source: record.provenance.source })
+    }
+    return yield* report("continue", step)
+  }
   if (isSettled(step.state)) {
     // The settled record's files go with it, so the next step can name what it builds on.
     const record = opened.ref.run.steps[step.step]?.records.find(candidate => candidate.id === step.record)

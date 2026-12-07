@@ -1,22 +1,24 @@
 // `jam recipe …`.
+import { createPatch } from "diff"
 import * as Argument from "effect/cli/Argument"
 import * as Command from "effect/cli/Command"
 import * as Flag from "effect/cli/Flag"
 import * as Effect from "effect/Effect"
 import { Output } from "../../kernel/cli.ts"
-import { attempt, fail, type ToolError } from "../../kernel/errors.ts"
+import { attempt, attemptPromise, fail, type ToolError } from "../../kernel/errors.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { Checks } from "../checks/Checks.ts"
 import { described, flag, maybe, text } from "../cliSupport.ts"
 import type { Problem } from "../common.ts"
 import { Config } from "../config/Config.ts"
 import { BUILTIN_PREFIX } from "../layout.ts"
+import { jam } from "../runs/handoff.ts"
 import { enablePublications } from "../runs/publication.ts"
 import { Runs } from "../runs/Runs.ts"
 import { conditionFacts } from "../runs/status.ts"
 import { lines, table } from "../text.ts"
 import { Toolkit } from "../Toolkit.ts"
-import { firstWorkflow, firstWorkflowMarkdown, isStockStepWorkflow, STEP_WORKFLOW, stepWorkflowMarkdown, workflowMarkdown } from "./workflow.ts"
+import { firstWorkflow, firstWorkflowMarkdown, isStockStepWorkflow, isWorkflowTemplate, markWorkflowTemplate, STEP_WORKFLOW, stepWorkflowMarkdown, workflowMarkdown } from "./workflow.ts"
 import { captureRecipe } from "./capture.ts"
 import { evaluateCondition } from "./conditions.ts"
 import { resolveGuide } from "./guides.ts"
@@ -162,47 +164,77 @@ const capture = Command.make("capture", { run: Argument.String("run").pipe(Argum
 const workflow = Command.make("workflow", {
   id: recipeArg,
   print: flag("print", "Print a fresh graph for comparison without changing the project's Markdown"),
+  refresh: flag("refresh", "Update generated workflows. With --print, preview the changes without writing"),
   refreshStep: flag("refresh-step", "Update the shared stage workflow when it still matches a shipped template"),
-}, ({ id, print, refreshStep }) => Effect.gen(function*() {
+}, ({ id, print, refresh, refreshStep }) => Effect.scoped(Effect.gen(function*() {
   const recipe = yield* (yield* Recipes).get(id)
   const config = yield* (yield* Config).load
   const files = yield* ProjectFiles
   const output = yield* Output
-  const markdown = yield* attempt("build workflow", () => workflowMarkdown(recipe, config.toolkit), "invalid")
-  const stepMarkdown = stepWorkflowMarkdown(config.toolkit)
-  if (print) return yield* output.emit({ markdown, stepMarkdown }, markdown)
-  yield* enablePublications(config)
   const path = `.overmaind/workflows/jam/${recipe.id}.md`
-  yield* files.makeDirectory(".overmaind/workflows/jam")
-  const write = (target: string, text: string) => Effect.scoped(Effect.gen(function*() {
-    yield* files.lock(target + ".lock")
-    if (!(yield* files.exists(target))) {
-      yield* files.writeText(target, text)
-      return "created" as const
+  const { markdown, stepMarkdown, first, firstMarkdown } = yield* attempt("build workflow", () => {
+    const first = firstWorkflow(recipe)
+    return {
+      markdown: markWorkflowTemplate(workflowMarkdown(recipe, config.toolkit)),
+      stepMarkdown: markWorkflowTemplate(stepWorkflowMarkdown(config.toolkit)),
+      first,
+      firstMarkdown: first ? markWorkflowTemplate(firstWorkflowMarkdown(first.step, config.toolkit)) : null,
     }
-    if (!refreshStep || target !== STEP_WORKFLOW) return "kept" as const
-    const existing = yield* files.readText(target)
-    if (existing === text) return "kept" as const
-    if (!isStockStepWorkflow(existing, config.toolkit)) {
-      return yield* fail("conflict", `${target} contains project edits`, {
-        fix: `compare it with stepMarkdown from jam recipe workflow ${recipe.id} --print --json and merge the desired changes`
-      })
-    }
-    yield* files.writeText(target, text)
-    return "updated" as const
+  }, "invalid")
+  const templates = [
+    { path: STEP_WORKFLOW, text: stepMarkdown, legacy: undefined },
+    ...(first && firstMarkdown ? [{ path: first.path, text: firstMarkdown, legacy: refresh ? [firstWorkflowMarkdown(first.step, config.toolkit, true)] : undefined }] : []),
+    { path, text: markdown, legacy: refresh ? (["4.2", "4.4"] as const).map(version => workflowMarkdown(recipe, config.toolkit, version)) : undefined },
+  ]
+  if (new Set(templates.map(template => template.path)).size < templates.length) {
+    return yield* fail("conflict", `Recipe ${recipe.id} has the same name as a shared Jam workflow. Choose a different recipe id.`)
+  }
+  if (print && !refresh) return yield* output.emit({ markdown, stepMarkdown, first: first?.path ?? null, firstMarkdown }, markdown)
+  if (!print) {
+    // The existing per-file locks also coordinate with earlier Jam toolkits.
+    for (const target of templates.map(template => template.path).sort()) yield* files.lock(target + ".lock")
+  }
+  const plan = yield* Effect.forEach(templates, template => Effect.gen(function*() {
+    if (!(yield* files.exists(template.path))) return { ...template, action: "create" as const, diff: undefined }
+    if (!refresh && (!refreshStep || template.path !== STEP_WORKFLOW)) return { ...template, action: "keep" as const, diff: undefined }
+    const existing = yield* files.readText(template.path)
+    if (existing.replaceAll("\r\n", "\n") === template.text) return { ...template, action: "keep" as const, diff: undefined }
+    const stock = isWorkflowTemplate(existing, template.legacy)
+      || (template.path === STEP_WORKFLOW && isStockStepWorkflow(existing, config.toolkit))
+    const action = stock ? "update" as const : "conflict" as const
+    const diff = print || !stock ? createPatch(template.path, existing, template.text, "current", "generated") : undefined
+    return { ...template, action, diff }
   }))
-  const shared = yield* write(STEP_WORKFLOW, stepMarkdown)
-  const stepUpdated = shared === "updated"
-  // A first image (the concept) has its own workflow, shared by every recipe that starts with it.
-  const first = firstWorkflow(recipe)
-  const firstCreated = first !== undefined && (yield* write(first.path, firstWorkflowMarkdown(first.step, config.toolkit))) === "created"
-  const created = (yield* write(path, markdown)) === "created"
-  const made = [shared === "created" ? STEP_WORKFLOW : null, firstCreated ? first!.path : null].filter((made) => made !== null)
+  const changes = plan.map(({ path, action, diff }) => ({ path, action, ...(diff ? { diff } : {}) }))
+  if (print) return yield* output.emit({ changes }, changes.map(change => change.diff ?? `${change.action} ${change.path}`).join("\n"))
+  const conflicts = changes.filter(change => change.action === "conflict")
+  if (conflicts.length > 0) {
+    if (!output.json) for (const conflict of conflicts) if (conflict.diff) yield* output.note(conflict.diff)
+    return yield* fail("conflict", `${conflicts.map(conflict => conflict.path).join(", ")} contains project edits or an unrecognized template`, {
+      fix: `review the diff from jam recipe workflow ${recipe.id} --refresh --print and merge the changes you want`,
+      details: { changes },
+    })
+  }
+  if (refresh && plan.some(change => change.action === "update")) {
+    const runs = yield* attemptPromise("check for open workflows", () => jam<Array<{ id: string; finished: string | null }>>(files.root, ["pipeline", "runs"]), "unavailable")
+    const open = runs.filter(run => run.finished === null)
+    if (open.length > 0) return yield* fail("conflict", "Finish open overmAInd runs before refreshing existing workflow files", {
+      fix: `use jam pipeline runs --json to inspect them, or add --print to preview this update`,
+      details: { runs: open.map(run => run.id) },
+    })
+  }
+  yield* enablePublications(config)
+  // Shared workflows are written first. Their existing input and output contracts remain compatible.
+  for (const change of plan) if (change.action !== "keep") yield* files.writeText(change.path, change.text)
+  const actionOf = (target: string) => plan.find(change => change.path === target)?.action
+  const created = actionOf(path) === "create"
+  const stepUpdated = actionOf(STEP_WORKFLOW) === "update"
+  const firstCreated = first !== undefined && actionOf(first.path) === "create"
   yield* output.emit(
-    { path, created, step: STEP_WORKFLOW, stepCreated: shared === "created", stepUpdated, first: first?.path ?? null, firstCreated },
-    `${created ? "Created" : "Using existing"} ${path}${stepUpdated ? `\nUpdated ${STEP_WORKFLOW}` : ""}${made.map((file) => `\nCreated ${file}`).join("")}`
+    { path, created, step: STEP_WORKFLOW, stepCreated: actionOf(STEP_WORKFLOW) === "create", stepUpdated, first: first?.path ?? null, firstCreated, changes },
+    plan.map(change => `${change.action === "create" ? "Created" : change.action === "update" ? "Updated" : "Using existing"} ${change.path}`).join("\n")
   )
-})).pipe(described("Prepare an editable overmAInd workflow from a resolved Jam recipe.", "jam recipe workflow prop"))
+}))).pipe(described("Prepare an editable overmAInd workflow from a resolved Jam recipe.", "jam recipe workflow prop"))
 
 export const recipe = Command.make("recipe").pipe(
   Command.withDescription("Recipes: the written, checkable workflows runs follow"),

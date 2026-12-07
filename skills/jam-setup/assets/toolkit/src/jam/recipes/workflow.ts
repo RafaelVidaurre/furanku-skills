@@ -36,6 +36,14 @@ const OBSERVED = {
   recheck: "A step this one builds on is no longer accepted.",
 }
 
+// What happens after a recheck: the run returns to the first stage, and every
+// stage reads its Jam record again.
+const RECHECK = "Every stage is checked again from the first; stages that are still accepted pass straight through. A supplied image is kept unless it needs your attention."
+const STAGE_OUTCOMES = {
+  settled: "Jam has accepted or skipped this stage, or it is not needed.",
+  recheck: `A stage this one builds on is no longer accepted. ${RECHECK}`,
+}
+
 const RESOLVE = (toolkit: string) =>
   `A paid submission in this run has no known result or charge. Settle it before anything is submitted again, so nothing is paid for twice. The \`evidence\` input names the job. Look it up with the provider and record what happened: \`node ${toolkit}/jam.mjs job done <run> <job> --actual <charge> --evidence <reference>\` when it ran, or \`jam job cancelled\` or \`jam job lost\` as the provider's records show. A replacement may be submitted only after the existing job is resolved.\n\nIf the outcome cannot be found yet, put this visit on wait with a reason that names the job, the provider and what a person must confirm, including whether the job ran and what it charged.`
 
@@ -43,10 +51,11 @@ const RESOLVE = (toolkit: string) =>
 export function stepWorkflowMarkdown(toolkit: string) {
   const perform = posix.relative(DIR, `${toolkit}/workflows/perform-and-publish.md`)
   return [
-    "# Produce and review a recipe output",
-    "Check the recipe stage’s recorded output. Produce or revise it when work is needed, request the configured review when a candidate is ready, and return the accepted record to the calling workflow.",
+    "# Jam recipe stage",
+    "Checks the recorded work for one Jam stage, requests production or review when needed, and returns the accepted output.",
     [
       "```flow",
+      "internal: true",
       described("inputs", {
         run: "The Jam attempt, as subject:attempt.",
         recipe: "The recipe that attempt follows.",
@@ -88,6 +97,7 @@ const shippedHelpers = new Set([
   "3872cdeec4c08e6252f7e1a82d34aa4cd1ee0a4bc8c4fbd6ed8d834c4de87095",
   "3c743ae4dd21662c59804ca171a9b62fa350abce8aeebbd4c9ce1d57740cde90",
   "a044001fb294b1ee9156fe7479dba4cf0de4afc5cf893126d439028464085ec7",
+  "29dc61c27a8ac9491fa53be845b1037d2850b5dd918a953464927d22a6a7c51d",
 ])
 
 function relocateHelper(text: string, from: string, to: string) {
@@ -101,6 +111,21 @@ export function isStockStepWorkflow(text: string, toolkit: string) {
   const clean = text.replaceAll("\r\n", "\n")
   const canonical = relocateHelper(clean, toolkit, "tools/jam")
   return shippedHelpers.has(sha256(canonical)) && relocateHelper(canonical, "tools/jam", toolkit) === clean
+}
+
+// Record the exact generated content so future releases can recognize any
+// intact template, including graphs generated from project recipes.
+const stamp = /(?<=^\x60\x60\x60flow\n)# jam-template: ([0-9a-f]{64})\n/m
+const normalized = (text: string) => text.replaceAll("\r\n", "\n")
+
+export function markWorkflowTemplate(text: string) {
+  return text.replace("\x60\x60\x60flow\n", `\x60\x60\x60flow\n# jam-template: ${sha256(text)}\n`)
+}
+
+export function isWorkflowTemplate(text: string, legacy: readonly string[] = []) {
+  const clean = normalized(text)
+  const marker = stamp.exec(clean)
+  return marker ? marker[1] === sha256(clean.replace(stamp, "")) : legacy.includes(clean)
 }
 
 const list = (items: ReadonlyArray<string>) =>
@@ -119,11 +144,13 @@ const gateText = (step: ResolvedStep) =>
   : "It has no review gate."
 
 /** What a stage does, from what, and how it is gated: the first sentence is the card summary. */
-export function stageText(recipe: ResolvedRecipe, step: ResolvedStep) {
+function stageText(recipe: ResolvedRecipe, step: ResolvedStep, early: boolean) {
   const titles = step.needs.map((id) => recipe.steps.find((other) => other.id === id)?.title ?? id)
   const method = step.run !== undefined ? `The toolkit runs \`jam ${step.run.join(" ")}\`` : step.skill !== undefined ? `An agent uses \`${step.skill}\`` : null
   const outputs = list(step.produces.map(made))
-  const work = method ? method + (outputs ? ` to make ${outputs}` : "") : outputs ? `An agent makes ${outputs}` : "An agent performs this stage"
+  const task = outputs ? ` to make ${outputs}` : ""
+  const work = method ? method + task : early ? "An agent" + task
+    : outputs ? `An agent makes ${outputs}` : "An agent performs this stage"
   const from = titles.length ? ` from the accepted ${list(titles)}` : " from the run's brief"
   const sentences = [`${work}${from}.`]
   sentences.push(gateText(step))
@@ -159,13 +186,18 @@ export const firstWorkflow = (recipe: ResolvedRecipe) => {
   return suppliable(recipe, first) ? { step: first, path: `${DIR}/${first.id}.md` } : undefined
 }
 
-const supplyInputs = (title: string) => ({
-  image: `Project-relative path of a ${lower(title)} you already have.`,
-  source: "Where that image came from and why it may be used, for example \"sketch by the art lead, 2026-11-30\".",
+// Each input's first sentence says what to supply; viewers show it alone.
+// Formats, paths, permission and examples follow it.
+const RUN_INPUT = "A Jam run with a brief. Write it as subject:attempt, for example lantern:1."
+
+const supplyInputs = (title: string, legacy: boolean) => ({
+  image: legacy ? `Project-relative path of a ${lower(title)} you already have.` : `An existing ${lower(title)} in the project. Give its project-relative path.`,
+  source: legacy ? "Where that image came from and why it may be used, for example \"sketch by the art lead, 2026-11-30\"."
+    : "Where the image came from. Say who made it and why it may be used, for example \"sketch by the art lead, 2026-11-30\".",
 })
 
 /** Make a run's first image from its brief, or adopt one the person has, and take it through review. */
-export function firstWorkflowMarkdown(first: ResolvedStep, toolkit: string) {
+export function firstWorkflowMarkdown(first: ResolvedStep, toolkit: string, legacy = false) {
   const title = first.title
   const role = first.produces[0]?.role ?? first.id
   const bind = { run: "$input.run", recipe: "$input.recipe", step: first.id, from: null }
@@ -174,20 +206,21 @@ export function firstWorkflowMarkdown(first: ResolvedStep, toolkit: string) {
     `Make the ${lower(title)} of a Jam run from its brief, or adopt one the person already has, and take it through the step's review. It returns the accepted record, so the steps after it build on that image. Any recipe whose first step is \`${first.id}\` can call it, and it can be started on its own for an existing Jam run.`,
     [
       "```flow",
+      ...(legacy ? [] : ["icon: image", "iconColor: violet", "categories: [Art, Images]"]),
       described("inputs", {
-        run: "The Jam attempt, as subject:attempt.",
-        recipe: `The recipe that attempt follows. Its \`${first.id}\` step makes the image.`,
-        ...supplyInputs(title),
+        run: legacy ? "The Jam attempt, as subject:attempt." : RUN_INPUT,
+        recipe: `The recipe ${legacy ? "that attempt" : "the run"} follows. Its \`${first.id}\` step makes the image.`,
+        ...supplyInputs(title, legacy),
       }),
       "starts:",
       "  brief:",
       "    at: make",
       "    inputs: [run, recipe]",
-      `    description: ${yaml(`Make the ${lower(title)} from the run's brief`)}`,
+      `    description: ${yaml(legacy ? `Make the ${lower(title)} from the run's brief` : `New ${lower(title)}`)}`,
       "  image:",
       "    at: supplied",
       "    inputs: [run, recipe, image, source]",
-      `    description: ${yaml(`Begin from a ${lower(title)} you already have`)}`,
+      `    description: ${yaml(legacy ? `Begin from a ${lower(title)} you already have` : `Existing ${lower(title)}`)}`,
       "outputs:",
       "  outcome: $last.outcome",
       "  record: $last.record",
@@ -210,64 +243,117 @@ export function firstWorkflowMarkdown(first: ResolvedStep, toolkit: string) {
   ].join("\n\n") + "\n"
 }
 
-export function workflowMarkdown(recipe: ResolvedRecipe, toolkit: string) {
+// Unmarked templates changed their stage descriptions in toolkit 4.3.
+export function workflowMarkdown(recipe: ResolvedRecipe, toolkit: string, previous?: "4.2" | "4.4") {
+  const legacy = previous !== undefined
   const steps = ordered(recipe)
   const first = steps[0]!
   const shared = firstWorkflow(recipe)
   const inputs: Record<string, string> = {
-    run: `The Jam attempt this workflow follows, as subject:attempt. Create it first with \`jam run start ${recipe.id} <subject> --brief-text "…"\`; its brief says what to make.`,
-    ...(shared ? supplyInputs(first.title) : {}),
+    run: legacy ? `The Jam attempt this workflow follows, as subject:attempt. Create it first with \`jam run start ${recipe.id} <subject> --brief-text "…"\`; its brief says what to make.`
+      : `${RUN_INPUT} Create it first with \`jam run start ${recipe.id} <subject> --brief-text "…"\`.`,
+    ...(shared ? supplyInputs(first.title, legacy) : {}),
   }
   const header = ["```flow", described("inputs", inputs)]
+  const finalKinds = new Set(steps.at(-1)?.produces.map((output) => output.kind))
+  if (!legacy && finalKinds.has("model"))
+    header.push("icon: cube", "iconColor: teal", "categories: [Art, 3D]")
+  else if (!legacy && finalKinds.has("image"))
+    header.push("icon: image", "iconColor: violet", "categories: [Art, Images]")
+  else if (!legacy && finalKinds.has("audio"))
+    header.push("icon: sound", "iconColor: amber", "categories: [Audio]")
   if (shared)
     header.push(
+      ...(legacy ? [] : ["startBy: inputs"]),
       "starts:",
       "  brief:",
-      `    at: ${first.id}`,
+      `    at: ${legacy ? first.id : "choose-image"}`,
       "    inputs: [run]",
-      `    description: ${yaml(`Make the ${lower(first.title)} from the run's brief`)}`,
+      `    description: ${yaml(legacy ? `Make the ${lower(first.title)} from the run's brief` : `Choose a ${lower(first.title)}`)}`,
       "  image:",
       "    at: supplied",
       "    inputs: [run, image, source]",
-      `    description: ${yaml(`Begin from a ${lower(first.title)} you already have`)}`,
+      `    description: ${yaml(legacy ? `Begin from a ${lower(first.title)} you already have` : `Use an existing ${lower(first.title)}`)}`,
     )
   header.push('outputs: {"receipt":"$last"}', "```")
   const parts = [`# ${recipe.title}`, recipe.when ?? recipe.description ?? recipe.title, header.join("\n")]
   const second = steps[1]?.id ?? "verify-delivery"
+  const recheck = shared && !legacy ? "recheck-image" : first.id
   for (const [index, step] of steps.entries()) {
     const after = steps[index + 1]?.id ?? "verify-delivery"
     if (index === 0 && shared) {
       const call = `./${posix.basename(shared.path)}`
+      const label = lower(step.title)
+      const context = { run: "$input.run", recipe: recipe.id }
+      if (!legacy) parts.push(
+        `## Choose the ${label}`,
+        flow({ id: "choose-image", with: context, outcomes: {
+          create: `The person wants a new ${label}, or the run already has a recorded one to continue with.`,
+          supply: `The person provided an existing ${label} to use.`,
+        } }),
+        "Read the Jam run brief to see what the person wants. Follow their stated choice. When the brief leaves it open, ask whether to make a new image or use one they provide. If a candidate is already recorded, continue through the recipe's existing review. Wait here if the person wants to provide an image and the file or its source is missing.",
+        'Report `create` to make the image or continue a recorded candidate. Report `supply` with `{"image":"<path inside the project>","source":"<where it came from and why it may be used>"}` once an existing image is ready to use.',
+        routes({ create: step.id, supply: "provided-image" }),
+      )
       parts.push(
         `## ${heading(step)}`,
-        flow({ id: step.id, call, start: "brief", with: { run: "$input.run", recipe: recipe.id } }),
-        stageText(recipe, step),
+        flow({ id: step.id, call, start: "brief", with: context }),
+        stageText(recipe, step, previous === "4.2"),
         routes({ done: second }),
-        `## Adopt a ${lower(step.title)} you already have`,
-        flow({ id: "supplied", call, start: "image", with: { run: "$input.run", recipe: recipe.id, image: "$input.image", source: "$input.source" } }),
-        `Records the image you supplied as this run's ${lower(step.title)}, with where it came from, and takes it through the same review. Nothing is generated; the steps after it build on the supplied image exactly as on a generated one.`,
+        legacy ? `## Adopt a ${label} you already have` : `## Review the existing ${label}`,
+        flow({ id: "supplied", call, start: "image", with: { ...context, image: "$input.image", source: "$input.source" } }),
+        legacy ? `Records the image you supplied as this run's ${label}, with where it came from, and takes it through the same review. Nothing is generated; the steps after it build on the supplied image exactly as on a generated one.`
+          : "Record the supplied image and put it through review.",
+      )
+      if (!legacy) parts.push(
+        routes({ done: second }),
+        `## Review the image provided after starting`,
+        flow({ id: "provided-image", call, start: "image", with: { ...context, image: "$last.image", source: "$last.source" } }),
+        "Record the image provided at the choice and put it through the same review.",
+        routes({ done: second }),
+        "## Recheck the first image",
+        flow({ id: recheck, check: check(toolkit), with: { ...context, step: first.id, recoverImage: true }, outcomes: {
+          continue: "The image can go through the normal stage check.",
+          restore: "A previously supplied image needs attention.",
+          jobs: OBSERVED.jobs,
+        } }),
+        routes({ continue: first.id, restore: "restore-image", jobs: "resolve-job" }),
+        "## Resolve the supplied image",
+        flow({ id: "restore-image", with: { ...context, evidence: "$last" }, outcomes: {
+          restore: "The original image or its recorded evidence has been restored.",
+          supply: "The person provided a replacement image.",
+          create: "The person asked to generate a replacement image.",
+        } }),
+        `Explain what changed using the recorded reason. If the original file or evidence can be restored, restore it and report \`restore\`. If the person provides a replacement, report \`supply\` with its project-relative \`image\` and \`source\`. Report \`create\` only when the person asks for a generated replacement. Wait here if a decision or file is still needed.`,
+        routes({ restore: recheck, supply: "provided-image", create: first.id }),
       )
       continue
     }
     // Each stage names the accepted record it builds on: what the stage before it returned.
     const settings: Record<string, unknown> = { id: step.id, call: "./step.md", with: { run: "$input.run", recipe: recipe.id, step: step.id, from: index === 0 ? null : "$last.record" } }
     // The first step needs nothing, so it cannot be held up by another step.
-    if (index > 0) settings.select = "outcome"
-    parts.push(`## ${heading(step)}`, flow(settings), stageText(recipe, step))
-    if (index > 0) parts.push(routes({ settled: after, recheck: first.id }))
+    // Later stages say what their outcomes mean: a recheck is a fallback
+    // shared by every stage, so a reader needs to know what it does.
+    if (index > 0) {
+      settings.select = "outcome"
+      if (!legacy) settings.outcomes = STAGE_OUTCOMES
+    }
+    parts.push(`## ${heading(step)}`, flow(settings), stageText(recipe, step, previous === "4.2"))
+    if (index > 0) parts.push(routes({ settled: after, recheck }))
   }
   const ids = steps.map((s) => s.id)
   const outcomes = {
     complete: "Every step is settled and the run is delivered, or it has nothing to deliver.",
     deliver: "Every step is settled and the files are not delivered yet.",
-    recheck: "A step is no longer settled, for example because a file it recorded changed.",
+    recheck: legacy ? "A step is no longer settled, for example because a file it recorded changed."
+      : `A step is no longer settled, for example because a file it recorded changed. ${RECHECK}`,
     jobs: OBSERVED.jobs,
   }
   parts.push(
     "## Verify delivery",
     ["```flow", "id: verify-delivery", `check: ${yaml(check(toolkit))}`, described("outcomes", outcomes), `with: ${yaml({ run: "$input.run", recipe: recipe.id, steps: ids })}`, "```"].join("\n"),
     "Reads the Jam record of the whole run: whether every step is settled and whether its files were delivered.",
-    routes({ complete: "end", deliver: "deliver-files", recheck: first.id, jobs: "resolve-job" }),
+    routes({ complete: "end", deliver: "deliver-files", recheck, jobs: "resolve-job" }),
     "## Deliver files",
     flow({ id: "deliver-files", with: { run: "$input.run", evidence: "$last", toolkit } }),
     `Deliver the accepted files with \`node ${toolkit}/jam.mjs run deliver <run>\` for the exact attempt in your inputs. Report the delivery path. After an interruption inspect the existing delivery before trying again.`,
