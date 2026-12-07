@@ -272,12 +272,12 @@ First use walks you through approving which model tools may run on your machine.
 
 **Useful if:** you are making a game and want agents to take art, models, sound and voice from a brief to delivered files by a written workflow, with every paid job and every approval on record.
 
-**What it does:** the `jam-*` skills share one toolkit that `jam-setup` installs into your project (by default `tools/jam/`). The toolkit holds recipes, which are the written workflows; a `jam` command that says what the next step is, checks what an agent records and keeps the ledger of paid jobs; a local catalog where you browse content and approve work in the browser; and the reference docs the skills point to. You own the workflow: a project extends or replaces any recipe in its own files, and an upgrade leaves those alone.
+**What it does:** the `jam-*` skills share one toolkit that `jam-setup` installs into your project (by default `tools/jam/`). New pipelines are authored in `.overmaind/workflows/jam/`, with shared steps in `.overmaind/steps/jam/`. The `jam` command runs the graph, checks each record, and tracks paid jobs. Reviewers approve or return an exact candidate in the local catalog. Project-owned Markdown survives upgrades, and existing JSON recipe attempts remain readable.
 
 | Role | Skills |
 | --- | --- |
-| Entry | `jam-setup` installs, upgrades and configures. `jam-recipe` follows a recipe from brief to delivery and writes or changes recipes. `jam-providers` shows which providers the project can use, what each makes, whether each is callable and what is left on each account |
-| Operations | `jam-style`, `jam-concept`, `jam-turnaround`, `jam-3d-model`, `jam-3d-retopo`, `jam-3d-uv`, `jam-3d-texture`, `jam-3d-rig`: one operation each, usable inside a recipe or alone |
+| Entry | `jam-setup` installs, upgrades and configures. `jam-recipe` starts, resumes and adapts authored workflows. `jam-providers` shows which providers the project can use, what each makes, whether each is callable and what is left on each account |
+| Operations | `jam-style`, `jam-concept`, `jam-turnaround`, `jam-3d-model`, `jam-3d-retopo`, `jam-3d-uv`, `jam-3d-texture`, `jam-3d-rig`: one operation each, usable inside a workflow or alone |
 | Animation | `jam-3d-animate` defines a clip with you, makes it by the route your setup allows and checks it on your rig. `jam-3d-retarget` moves animation between humanoid skeletons. `jam-3d-motionbricks` generates in-between motion with NVIDIA MotionBricks on a machine that meets its requirements |
 | Engine | `jam-engine` chooses, uses and writes engine adapters. `jam-engine-unreal` and `jam-engine-godot` supply the Unreal Engine and Godot adapters |
 | Catalog | `jam-catalog` browses, organises and reviews content, and extends the catalog with plugins |
@@ -290,10 +290,10 @@ npx skills add rafaelvidaurre/furanku-skills --skill jam-setup jam-recipe jam-pr
 ```text
 > Set up jam in this project.
 > Help me find an art style for my game.
-> Run the prop recipe for a wooden barrel.
+> Run the prop workflow for a wooden barrel.
 > Make a two-second wave for our rigged hero.
 > Give me the review link.
-> Our props get a paint-over before the turnaround. Add that step to our recipe.
+> Our props get a paint-over before the turnaround. Add that step to our workflow.
 ```
 
 **Engines and providers.** Engines and vendors are named only where naming one is the point: an engine's adapter skill, engine presets, provider descriptors and provider pages, and a provider's own skill (`jam-3d-motionbricks`), which names its own vendor and no other. A test in this repository fails when any other jam skill, recipe or toolkit source names one. Work ends at neutral files (GLB, PNG, WAV). An engine adapter supplies the engine's conventions and, optionally, commands that import and inspect; with no adapter the engine steps are skipped and the run still delivers. Generation services are described by data files, and the agent drives each service's own tool. Descriptors ship for Meshy, Scenario, Tripo, ElevenLabs, NVIDIA MotionBricks, the Codex CLI's image tool and the agent's own image tool; you use your own accounts, and paid work is off until you set a limit.
@@ -308,8 +308,8 @@ What has been validated and what has not:
 
 **Changed from version 1:**
 
-- Recipes replace the fixed list of stages. The shipped ones are `asset`, `prop`, `character`, `animation`, `image`, `sfx`, `voice-line` and `provider-test`.
-- `jam-3d`, `jam-3d-prop` and `jam-3d-character` are gone. `jam-recipe` is the entry point, and `jam recipe list` says which recipe a request is for. The prop and character procedures are the `prop` and `character` recipes with a guide per step; rigging is `jam-3d-rig`; fitting a rig to the Unreal Mannequin and the import scripts moved into `jam-engine-unreal`. The swappable character parts and outfit workflows were one game's assembly and were dropped; `jam-recipe` shows how a project adds such steps to its own recipe.
+- `jam pipeline list` shows the installed workflows. See the [migration guide](skills/jam-recipe/references/migrate-workflows.md) for the corresponding legacy recipe names.
+- `jam-3d`, `jam-3d-prop` and `jam-3d-character` are gone. `jam-recipe` is the entry point, and `jam pipeline show jam/<workflow>` gives its inputs. The prop and character procedures are the `3d-prop` and `3d-character` workflows with a guide per step; rigging is `jam-3d-rig`; fitting a rig to the Unreal Mannequin and the import scripts moved into `jam-engine-unreal`. The swappable character parts and outfit workflows were one game's assembly and were dropped; `jam-recipe` shows how a project adds such steps to its own workflow.
 - Steps are recorded with flags, and the tool hashes, measures and validates. No command takes a hand-written JSON record.
 - One review system: a person approves in the catalog, or an agent records the person's answer as a relay with their words. One setting lowers the gates for a crunch.
 - Spending has a limit per asset and a total per provider, in that provider's own unit, plus an optional standing authorization in your words.

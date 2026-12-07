@@ -7,6 +7,7 @@ import { join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
 export interface Binding {
+  routed?: number
   rootRun: string
   visit: string
   claim: string
@@ -38,6 +39,15 @@ function database(root: string, create: boolean, readOnly = false) {
     stateDir TEXT NOT NULL, publication TEXT, phase TEXT NOT NULL, message TEXT NOT NULL, result TEXT,
     PRIMARY KEY (stateDir,rootRun,visit)
   ); CREATE INDEX IF NOT EXISTS by_submission ON handoffs(submission)`)
+  db.exec("BEGIN IMMEDIATE")
+  try {
+    const columns = db.prepare("PRAGMA table_info(handoffs)").all()
+    if (!columns.some(column => column.name === "routed")) db.exec("ALTER TABLE handoffs ADD COLUMN routed INTEGER NOT NULL DEFAULT 0")
+    db.exec("COMMIT")
+  } catch (error) {
+    db.close()
+    throw error
+  }
   return db
 }
 
@@ -48,10 +58,10 @@ export function register(root: string, b: Binding) {
   const db = database(root, true)!
   try {
     db.prepare(
-      `INSERT INTO handoffs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+      `INSERT INTO handoffs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(stateDir,rootRun,visit) DO UPDATE SET claim=excluded.claim, url=excluded.url,
       phase=CASE WHEN handoffs.phase='stopped' THEN 'registering' ELSE handoffs.phase END
-      WHERE handoffs.submission=excluded.submission AND handoffs.record=excluded.record AND handoffs.phase!='advanced'`
+      WHERE handoffs.attempt=excluded.attempt AND handoffs.step=excluded.step AND handoffs.submission=excluded.submission AND handoffs.record=excluded.record AND handoffs.phase!='advanced'`
     ).run(
       b.rootRun,
       b.visit,
@@ -65,12 +75,13 @@ export function register(root: string, b: Binding) {
       b.publication,
       b.phase,
       b.message,
-      b.result
+      b.result,
+      b.routed ?? 0
     )
     const saved = db
       .prepare("SELECT * FROM handoffs WHERE stateDir=? AND rootRun=? AND visit=?")
       .get(b.stateDir, b.rootRun, b.visit) as unknown as Binding
-    if (saved.record !== b.record || saved.submission !== b.submission)
+    if (saved.attempt !== b.attempt || saved.step !== b.step || saved.record !== b.record || saved.submission !== b.submission)
       throw Error("This visit is already linked to a different record")
     return saved
   } finally {

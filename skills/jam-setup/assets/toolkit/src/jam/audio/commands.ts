@@ -77,7 +77,7 @@ const generate = Command.make("generate", {
       `next: ${result.next}`
     ))
   })).pipe(described(
-    "Generate takes of a sound with the sound provider, paid through a run's ledger, and process each to the loudness target. The original of every take is kept. Needs a run: jam run start sfx <name> --brief-text \"...\".",
+    "Generate takes of a sound with the sound provider, paid through a run's ledger, and process each to the loudness target. The original of every take is kept. Use the exact attempt from the sound-effect workflow.",
     `jam audio sfx generate vase-break --prompt "Ceramic vase shattering on a wooden floor, close and dry" --duration 2 --takes 2`
   ))
 

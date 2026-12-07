@@ -31,10 +31,10 @@ Ready when you can say what the next pictures will help decide, what stays fixed
 
 1. **State the question** the round answers. Before a direction is chosen, compare visibly different overall treatments of the same scene: shapes and proportions, surfaces and shading, palette. After one is chosen, narrow to what is still open. Describe each option in observable terms; a style name alone does not define one.
 2. **Read what was asked for.** Competing treatments, complementary situations in one style, and character or outfit studies are different assignments. A study keeps the framing the person asked for and does not inherit the gameplay camera; say what it can and cannot establish.
-3. **Start a run** for the round so that the images, prompts, any paid job and the person's choice are on record: `jam run start image <round id> --brief <the round's brief>`. The brief holds the fixed choices with who decided them, what this round varies, the route and the count.
+3. **Start a run** for the round so that the images, prompts, any paid job and the person's choice are on record: `jam pipeline start jam/image-round --input '{"subject":"round-1","brief":"<round brief>"}' --json`. The brief holds the fixed choices with who decided them, what this round varies, the route and the count.
 4. **Generate** as [images.md](images.md#a-round) and [style-images.md](style-images.md) say. Whether to start without asking is [task-intent.md](task-intent.md): a requested round runs; a round you are proposing is summarized in a few grouped lines and offered as "start" or "ask me more first".
 5. **Inspect, then show** the originals with captions, and say plainly what each can and cannot establish.
-6. **Record:** `jam run record <round id> concept --file <image> ... --evidence prompts=<file> --note "<the question and what varies>" --tool "<tool>"` (or `--job` for a paid result).
+6. **Record:** `jam run record <attempt> concept --file <image> ... --evidence prompts=<file> --note "<the question and what varies>" --tool "<tool>"` (or `--job` for a paid result).
 
 Routine details of composition are yours to choose; they are exploration, not new requirements of the game. Leave out invented jokes and story beats that would become the subject of the picture. Translate the game's mechanics into what is visible: a grid-based map is regular spacing, not drawn grid lines, unless lines were asked for.
 
@@ -48,6 +48,6 @@ Explain the differences that matter, recommend one direction with a reason tied 
 - When the options were unhelpful, change the comparison, not the adjectives: find whether the trouble was off-brief content, options too alike, unreadable at gameplay size, or the wrong thing varied.
 - A failed image does not redefine what the person likes. Keep model failures apart from their taste.
 
-Record their decision in their words: `jam run review <round id> concept --accept --relay "<where they answered>: <their words>"`. Carry the still-valid choices and exclusions into the next round's brief.
+Bind the workflow’s choice visit with `jam pipeline review <root> <visit> --claim <claim>`. The reviewer names the chosen direction or requests changes in the submission. Carry the still-valid choices and exclusions into the next round's brief.
 
 Choosing a direction starts the library, it does not finish the style: continue with [style-library.md](style-library.md).

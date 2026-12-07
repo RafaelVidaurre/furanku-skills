@@ -5,7 +5,7 @@ Content made elsewhere enters the project in one of two ways. Both start from th
 | Want | Way in |
 | --- | --- |
 | Browse it, tag it, use it as it is (a placeholder kit, a bought pack) | Declare it in the catalog. No run, no style, no budget |
-| Work on it further or deliver it through gates (retexture a bought mesh, retopologize a scan) | Start a run part-way through a recipe |
+| Work on it further or deliver it through gates (retexture a bought mesh, retopologize a scan) | Use a workflow’s supplied-file start |
 
 ## Origin evidence
 
@@ -44,21 +44,15 @@ The catalog's `manifest` plugin reads hand-declared content. `catalog.config.jso
 
 **Placeholders.** The `placeholder` tag is what marks stand-in content: `jam catalog run organization.set --actor-kind agent --actor-name <you> --request-id <id> --input '{"target":{"kind":"unit","id":"<id>"},"tags":["placeholder"]}'` (it sets the unit's whole tag list, so include tags it already has; `organization.setMany` adds and removes across many). Find it with `jam catalog run unit.search --input '{"filters":{"tag":["placeholder"]}}'`. When the real asset arrives, keep the unit id, point its link at the new file, update the origin, and remove the tag.
 
-## Enter a recipe part-way
+## Enter a workflow with a supplied file
 
-```
-jam run start <recipe> <id> --brief-text "<what is wanted from this file>" --from <step>
-jam run next <id>
-```
+Use `jam pipeline show jam/3d-model --json` to see the model and concept-image starts. For a model, pass the subject, brief, budget, file, origin and first operation together:
 
-The steps before `<step>` are marked not needed. Recording `<step>` requires the origin: `--source "<where it came from>" --source-evidence <the origin document>`. A file that already satisfies several steps (a bought mesh whose topology and UVs are kept) is recorded for all of them at once:
-
-```
-jam run record <id> topology uv --file <model.glb> --note "Kept as bought: <why it suffices>" \
-  --source "<page>" --source-evidence <origin document> --accept "<what you checked>"
+```sh
+jam pipeline start jam/3d-model --input '{"subject":"harbour-crate","brief":"Keep the silhouette and replace the texture","budget":"prop","model":"art/crate.glb","source":"Project-owned model","entry":"texture"}' --json
 ```
 
-Each step's checks and gate still apply: a bought mesh is measured against the budget and reviewed like a generated one. Choose the recipe with `jam recipe list`; `asset` is the one for a single operation on an existing model.
+Record the entry on the exact attempt in the assignment with `--source "<origin>" --source-evidence <document>`. The steps before entry are bypassed. The entry and later steps retain their budget checks and review gates. For an existing concept image use the image start. For an existing sound or voice take, see the named starts in `jam/sound-effect` and `jam/voice-lines`.
 
 ## Converting files
 

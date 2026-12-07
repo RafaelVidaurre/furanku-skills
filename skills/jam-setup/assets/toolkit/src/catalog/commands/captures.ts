@@ -38,6 +38,7 @@ export const CaptureInput = Schema.Struct({
   renderer: optional(Schema.String).annotate({ description: "Who rendered it, shown as a badge (for example a game engine)" }),
   shows: optional(Schema.String).annotate({ description: "The part this capture shows: a part id of the item's target, or the id of one of the item's decide entries. Default: the item's only part, or the whole item when it has several" }),
   file: optional(CaptureFile),
+  sha256: optional(Text).annotate({ description: "For a single file, require the frozen bytes to match this SHA-256 digest" }),
   before: optional(CaptureFile),
   after: optional(CaptureFile),
   labels: optional(Schema.Array(Schema.String)).annotate({ description: "Names of the before and after sides (default Before, After)" })
@@ -192,8 +193,11 @@ export const planCaptures = (env: FreezeEnv, specs: ReadonlyArray<CaptureSpec> |
         if ((spec.file != null) === paired) return yield* fail("invalid", `${what}: give either file, or before and after`)
         if (spec.file != null) {
           if (spec.labels != null) return yield* fail("invalid", `${what}: labels name the two sides of a before and after pair`)
-          return { ...base, file: yield* readSource(env, spec.file, what) }
+          const file = yield* readSource(env, spec.file, what)
+          if (spec.sha256 != null && spec.sha256 !== file.sha256) return yield* fail("conflict", `${what} changed since it was recorded`)
+          return { ...base, file }
         }
+        if (spec.sha256 != null) return yield* fail("invalid", `${what}: sha256 requires a single file`)
         if (spec.before == null || spec.after == null) return yield* fail("invalid", `${what}: a pair needs both before and after`)
         const labels = spec.labels ?? ["Before", "After"]
         if (labels.length !== 2 || !labels.every((name) => isNonEmpty(name) && name.length <= 100)) {

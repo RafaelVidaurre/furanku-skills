@@ -10,7 +10,7 @@ import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import * as Runtime from "effect/Runtime"
 import { readFileSync } from "node:fs"
-import { type CommandGroup, edgeArgs, kernelLayerFor, launcherArgv, reportFailure } from "../kernel/cli.ts"
+import { type CommandGroup, edgeArgs, kernelLayerFor, launcherArgv, reportFailure, successStatus } from "../kernel/cli.ts"
 import { withJamPlugin, withReviewDesk } from "./compose.ts"
 
 export type { CommandGroup } from "../kernel/cli.ts"
@@ -41,7 +41,7 @@ const root = Command.make("jam").pipe(
     ),
     json: Flag.Boolean("json").pipe(Flag.withDescription("Print one JSON object instead of text"), Flag.withDefault(false))
   }),
-  Command.withDescription("Jam toolkit: recipes, runs, spending, providers, engine adapters and the content catalog. Use jam pipeline --help for overmAInd workflows.")
+  Command.withDescription("Jam workflows, run records, spending, providers, engine adapters and the content catalog. Use jam pipeline --help to run an authored graph.")
 )
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,8 +57,9 @@ const program = root.pipe(
   Effect.tapCause((cause) => Effect.sync(() => reportFailure(cause, edge.json, (line) => void process.stderr.write(`${line}\n`))))
 ) as Effect.Effect<void, unknown>
 
-// A command line the parser refused (an unknown flag, a missing argument) exits 2; any other failure 1.
+// A command line the parser refused (an unknown flag, a missing argument) exits 2; any other failure 1,
+// unless its error names another status. A check that answered "no" succeeds with 1.
 const usageError = (exit: Exit.Exit<unknown, unknown>): boolean =>
   Exit.isFailure(exit) && exit.cause.reasons.some((reason) => reason._tag === "Fail" && CliError.isCliError(reason.error))
 
-NodeRuntime.runMain(program, { disableErrorReporting: true, teardown: (exit, onExit) => (usageError(exit) ? onExit(2) : Runtime.defaultTeardown(exit, onExit)) })
+NodeRuntime.runMain(program, { disableErrorReporting: true, teardown: (exit, onExit) => (usageError(exit) ? onExit(2) : Exit.isSuccess(exit) ? onExit(successStatus()) : Runtime.defaultTeardown(exit, onExit)) })

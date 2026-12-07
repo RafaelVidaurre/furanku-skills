@@ -7,9 +7,9 @@ description: Produce five consistent views of one asset (front, left, back, righ
 
 One operation: from an accepted design image to five view files. `jam` below is `node tools/jam/jam.mjs`.
 
-In a pipeline, use the current visit’s Jam attempt, guide, outputs and gate. For an existing legacy run, get those from `jam run next <id>`. For a new asset or existing source material, use `jam-recipe` to choose the workflow and entry step.
+In a pipeline, use the current visit’s Jam attempt, guide, outputs and gate. For an existing legacy run, get those from `jam run next <attempt>`. For a new asset or existing source material, use `jam-recipe` to choose the workflow and entry step.
 
-1. **Inputs and route.** `jam run status <id>` must show `concept` accepted; the design is the file that step recorded (in the run folder, listed in the run file that `jam run where <id>` prints). Read the guide section. The image route must accept a reference image; choose it as `tools/jam/docs/providers.md#routes` says unless one is already chosen. Done when the design file and a callable route are in hand.
+1. **Inputs and route.** `jam run status <attempt>` must show `concept` accepted; the design is the file that step recorded (in the run folder, listed in the run file that `jam run where <attempt>` prints). Read the guide section. The image route must accept a reference image; choose it as `tools/jam/docs/providers.md#routes` says unless one is already chosen. Done when the design file and a callable route are in hand.
 2. **Generate one sheet** with the design attached as the reference for identity. Ask for the same object from the front, the subject's own left, the back, the subject's own right, and a three-quarter view:
    - orthographic for the four cardinal views; the three-quarter is for review and may have mild perspective;
    - the same pose and scale in every view, each centred in an equal cell (one row of five, or two rows of three with the last cell empty);
@@ -28,11 +28,11 @@ In a pipeline, use the current visit’s Jam attempt, guide, outputs and gate. F
 5. **Record:**
 
    ```
-   jam run record <id> turnaround --file view:front=<front.png> --file view:left=<left.png> --file view:back=<back.png> \
+   jam run record <attempt> turnaround --file view:front=<front.png> --file view:left=<left.png> --file view:back=<back.png> \
      --file view:right=<right.png> --file view:three-quarter=<three-quarter.png> \
      --evidence <crops.json> --evidence sheet=<sheet.png> --note "<how the sheet was made>" --tool "<image tool and version>"
    ```
 
    `--job <job>` replaces `--tool` for a paid result; `--symmetric` is repeated here when it was used to crop. Then the gate: relay the person's answer or request review, using the supplied review command.
 
-Done when `jam run status <id>` shows `turnaround` accepted, or the person holds the question. Keep all five views even when the next step uses fewer.
+Done when `jam run status <attempt>` shows `turnaround` accepted, or the person holds the question. Keep all five views even when the next step uses fewer.

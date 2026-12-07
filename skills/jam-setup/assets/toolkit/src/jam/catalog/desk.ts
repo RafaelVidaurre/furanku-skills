@@ -10,10 +10,11 @@ import { type ActionOutput, Catalog } from "../../catalog/Catalog.ts"
 import type { Actor } from "../../catalog/plugin.ts"
 import { fail } from "../../kernel/errors.ts"
 import { Git } from "../../kernel/Git.ts"
-import { extensionOf } from "../../kernel/hash.ts"
+import { extensionOf, sha256 } from "../../kernel/hash.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { budgetOf } from "../checks/Checks.ts"
 import { type Relayed, requestIdOf, ReviewDesk, type ReviewRequest, type Verdict } from "../runs/ReviewDesk.ts"
+import { runKey } from "../runs/schema.ts"
 import { reviewNote, words } from "./note.ts"
 import { capturable } from "./units.ts"
 
@@ -54,11 +55,12 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
       const submit: ReviewDesk["Service"]["submit"] = (context, step, record) =>
         Effect.gen(function*() {
           const { run } = context.ref
-          const relay = `record the person's answer instead: jam run review ${run.id} ${step.id} --accept --relay "<where they answered>: <their words>"`
+          const relay = `record the person's answer instead: jam run review ${run.workflow ? runKey(run) : run.id} ${step.id} --record ${record.id} --accept --relay "<where they answered>: <their words>"`
           // A subject the catalog does not list (work that is not content) is reviewed as work.
-          const detail = yield* catalog.run("unit.get", { id: run.id }).pipe(
+          const unit = run.workflow ? null : yield* catalog.run("unit.get", { id: run.id }).pipe(
             Effect.catch((error) => (error.code === "not_found" ? Effect.succeed(null) : Effect.fail(error)))
           )
+          const detail = unit?.unit.attrs.attempt === run.n ? unit : null
           const links = new Map((detail?.links ?? []).map((link) => [link.part, link]))
           const targets = (detail?.review.parts ?? []).filter((part) => {
             const link = links.get(part.id)
@@ -67,9 +69,19 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
           })
           const outputs = detail === null ? record.files.filter((file) => capturable(file.path)) : []
           const captures = outputs.map((file, index) => ({
-            file: file.path, label: `${words(file.role)} · ${stem(file.path)}`.slice(0, LABEL_MAX), shows: `file-${index + 1}`
+            file: file.path, sha256: file.sha256, label: `${words(file.role)} · ${stem(file.path)}`.slice(0, LABEL_MAX), shows: `file-${index + 1}`
           }))
-          if (targets.length + captures.length === 0) {
+          let proposal: string | undefined
+          if (run.workflow && targets.length + captures.length === 0 && record.files.length === 1) {
+            const file = record.files[0]!
+            if (["json", "txt", "md"].includes(extensionOf(file.path))) {
+              const bytes = yield* files.readBytes(file.path)
+              if (sha256(bytes) !== file.sha256) return yield* fail("conflict", "The review file changed since it was recorded")
+              const text = Buffer.from(bytes).toString("utf8")
+              if (text.length <= 4000) proposal = text
+            }
+          }
+          if (targets.length + captures.length === 0 && !proposal) {
             return yield* fail("unsupported", `nothing of step ${step.id} can be shown in the catalog: no recorded output can be displayed`, {
               fix: `record the review subject with --file <role>=<path> using a displayable recipe output, or ${relay}`
             })
@@ -80,7 +92,7 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
           ].slice(0, VIEW_MAX)
           const brief = TEXT.has(extensionOf(run.brief.path)) ? yield* files.readText(run.brief.path).pipe(Effect.catch(() => Effect.succeed(null))) : null
           const budget = budgetOf(context)
-          const title = `${run.id} · ${step.title}`
+          const title = `${run.workflow ? runKey(run) : run.id} · ${step.title}`
           const labels = [...targets.map((part) => part.label), ...captures.map((file) => file.label)]
           const { ask, brief: note } = reviewNote({
             run,
@@ -96,13 +108,14 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
             ...(detail === null ? { title } : { target: { kind: "unit" as const, id: run.id }, parts: targets.map((part) => part.id) }),
             ...(decide.length ? { decide } : {}),
             ...(captures.length ? { captures } : {}),
-            views
+            ...(views.length ? {views} : {}),
+            ...(proposal ? {text: proposal} : {})
           }
           const result = yield* catalog.run(
             "review.submit",
             { title, ask, brief: note, items: [item] },
             // The record's id is the request: submitting it again returns the first submission.
-            { actor, requestId: requestIdOf(record) }
+            { actor, requestId: run.workflow ? `jam:${runKey(run)}:${step.id}:${record.id}` : requestIdOf(record) }
           )
           // Who the review waits for is what the recipe says (a person or a role); nothing is guessed.
           return request(result.submission, result.hint, step.reviewer ?? null)
@@ -158,7 +171,7 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
           const found = list.submissions.find((candidate) => candidate.id === submission)
           if (found === undefined) return yield* fail("not_found", `review ${submission} is not in this checkout's catalog`)
           const touched = found.items.some((item) => item.summary.approved + item.summary.changes + item.summary.rejected > 0)
-          const decided = touched ? outcome(yield* catalog.run("review.get", { submission })) : null
+          const decided = touched && !found.withdrawn && !found.replacedBy ? outcome(yield* catalog.run("review.get", { submission })) : null
           return decided ?? { state: "pending", request: request(found, list.hint, null) }
         })
 

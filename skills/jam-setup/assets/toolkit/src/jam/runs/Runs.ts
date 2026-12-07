@@ -57,7 +57,7 @@ export class Runs extends Context.Service<Runs, {
   create(dir: string, run: Run): Effect.Effect<RunRef, ToolError>
   /** Change a run under its lock. The change sees the file as it is now and returns the next state. */
   mutate<A, R>(path: string, change: (run: Run) => Effect.Effect<readonly [Run, A], ToolError, R>): Effect.Effect<A, ToolError, R>
-  /** Hold the project-wide job ledger lock, so two runs cannot both reserve the same request. */
+  /** Serialize project-wide attempt numbering and spending reservations. */
   readonly ledgerLock: Effect.Effect<void, ToolError, Scope.Scope>
   /** The lock file of a run, for reporting and recovery. */
   lockPath(path: string): string
@@ -146,7 +146,7 @@ export class Runs extends Context.Service<Runs, {
         Effect.gen(function*() {
           const current = isV1Run(raw) ? yield* withoutNewSteps(yield* attempt(`read ${path}`, () => fromV1(raw, path, mapping), "malformed")) : raw
           const run = yield* decodeRun(path)(current)
-          return { path, dir: parentOf(path), run, delivered: delivered.some((root) => isUnder(root, path)) }
+          return { path, dir: parentOf(path), run, delivered: (!!run.workflow && run.delivered !== undefined) || delivered.some((root) => isUnder(root, path)) }
         })
 
       const read = (path: string): Effect.Effect<RunRef, ToolError> =>
@@ -185,9 +185,9 @@ export class Runs extends Context.Service<Runs, {
 
       const find = (reference: string): Effect.Effect<RunRef, ToolError> =>
         Effect.gen(function*() {
-          const [id = "", attemptText] = reference.split(":")
-          const wanted = attemptText === undefined ? null : Number.parseInt(attemptText, 10)
-          if (wanted !== null && !(Number.isSafeInteger(wanted) && wanted > 0)) {
+          const [id = "", attemptText, extra] = reference.split(":")
+          const wanted = attemptText === undefined ? null : Number(attemptText)
+          if (extra !== undefined || (wanted !== null && (!Number.isSafeInteger(wanted) || wanted < 1 || String(wanted) !== attemptText))) {
             return yield* fail("invalid", `run ${JSON.stringify(reference)}: expected <id> or <id>:<attempt number>`)
           }
           const { runs, unreadable } = yield* scan
@@ -217,7 +217,7 @@ export class Runs extends Context.Service<Runs, {
         open: (reference) =>
           Effect.gen(function*() {
             const ref = yield* find(reference)
-            return { ref, recipe: yield* recipes.get(ref.run.recipe), config: yield* configs.load }
+            return { ref, recipe: yield* recipes.forRun(ref.run), config: yield* configs.load }
           }),
         nextAttempt: (id, scratch) =>
           Effect.gen(function*() {

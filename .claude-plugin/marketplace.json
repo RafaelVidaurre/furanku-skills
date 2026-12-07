@@ -21,7 +21,7 @@
     {
       "name": "jam",
       "source": "./",
-      "description": "Optional game-content toolkit: recipes that take art style, concepts, 3D props and rigged characters, sound and voice from a brief to reviewed, recorded deliveries. Works with any engine or none; jam-setup installs it into your project.",
+      "description": "Optional game-content toolkit with authored workflows for taking art style, concepts, 3D props and rigged characters, sound and voice from a brief to reviewed, recorded deliveries. Works with any engine or none; jam-setup installs it into your project.",
       "skills": [
         "./skills/jam-setup",
         "./skills/jam-recipe",

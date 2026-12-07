@@ -4,9 +4,9 @@ Who must accept a step, how an agent reviews, and how a person's decision reache
 
 ## Who must accept
 
-Each recipe step names its gate: `human`, `agent` or `none`. Two settings move it:
+Each producing step names its gate, `human`, `agent` or `none`. Two settings move it:
 
-- `review.mode` in `jam.config.json` can only lower gates: `agent` caps every gate at agent review, `none` records work with no gate. See [settings.md](settings.md#review-mode).
+- A workflow’s authored human gate remains required. For other gates, `review.mode` in `jam.config.json` can only lower gates: `agent` caps every gate at agent review, `none` records work with no gate. See [settings.md](settings.md#review-mode).
 - `--human <steps>` on `jam run start` or `jam run set` can only raise them, for that run.
 
 `jam run status <id>` shows the gate in force for each step and, when it differs from the recipe's, why.
@@ -26,17 +26,19 @@ An accept whose reason could have been written without opening the files is a ru
 
 A `human` gate is met in one of two ways. Either way the run records who decided and through which channel.
 
-**In the catalog.** `jam catalog open` starts the review site for this checkout if it is not running, and `jam run request-review <id> <step>` submits the outputs the person is deciding and prints the review link. Additional process evidence stays in the run record. If the output cannot be displayed, record a displayable review subject as a recipe output or relay the person’s decision after they inspect the work. Give the person that link in the same message that says what they are deciding. The link opens on the computer where the project is, while the site runs; say so when the person may be elsewhere. Their decision is read by `jam run status <id>`: approving every part accepts the step; asking for changes or rejecting returns it with their comment.
+**From a workflow.** Use the claimed review visit and its exact record as described under Workflow reviews below. An acceptance or revision advances the graph automatically.
+
+**From the ledger.** `jam catalog open` starts the review site for this checkout if it is not running, and `jam run request-review <attempt> <step> --record <record>` submits the outputs the person is deciding and prints the review link. Additional process evidence stays in the run record. If the output cannot be displayed, record a displayable review subject as a recipe output or relay the person’s decision after they inspect the work. Give the person that link in the same message that says what they are deciding. The link opens on the computer where the project is, while the site runs; say so when the person may be elsewhere. Their decision is read by `jam run status <id>`: approving every part accepts the step; asking for changes or rejecting returns it with their comment.
 
 **By relay.** When the person answered you directly, record their words:
 
 ```
-jam run review <id> <step> --accept --relay "<where they answered>: <their words, verbatim>"
+jam run review <attempt> <step> --record <record> --accept --relay "<where they answered>: <their words, verbatim>"
 ```
 
 A relay is honest only when the person was shown this exact candidate and answered about it. Quote them; do not paraphrase into an approval. Silence, a general "looks good" about something else, or an answer to a different question is not a decision. `--revise --relay` records a requested change the same way.
 
-An agent's own `--accept` is refused on a human gate. `request-review` is refused for work the catalog does not list (a recipe that delivers nothing, or a project without the `jam` catalog plugin); its `fix:` line says so, and the answer is then relayed.
+An agent's own `--accept` is refused on a human gate. Workflow submissions freeze the candidate’s recorded files, including outputs of non-deliverable image rounds. Ledger-only relays do not advance a bound catalog visit.
 
 ## Asking a person to review
 

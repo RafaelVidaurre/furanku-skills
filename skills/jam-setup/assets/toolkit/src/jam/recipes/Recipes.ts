@@ -9,6 +9,7 @@ import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { BUILTIN_PREFIX, RECIPES_DIR } from "../layout.ts"
 import { Toolkit } from "../Toolkit.ts"
 import { type Loaded, resolveChain } from "./resolve.ts"
+import type { Run } from "../runs/schema.ts"
 import { Recipe, type ResolvedRecipe } from "./schema.ts"
 
 export interface RecipeEntry {
@@ -29,6 +30,7 @@ export class Recipes extends Context.Service<Recipes, {
   readonly shipped: Effect.Effect<ReadonlyArray<string>, ToolError>
   /** Resolve `<id>` (project first, then shipped) or `builtin:<id>`. */
   get(reference: string): Effect.Effect<ResolvedRecipe, ToolError>
+  forRun(run: Run): Effect.Effect<ResolvedRecipe, ToolError>
   /** The project's own file for an id, as written, or null. */
   authored(id: string): Effect.Effect<Recipe | null, ToolError>
   /** Validate a recipe and write it to the project. Returns its path. */
@@ -88,6 +90,7 @@ export class Recipes extends Context.Service<Recipes, {
         shadows
       })
 
+      const get = (reference: string) => Effect.flatMap(load(reference, []), (chain) => attempt(`resolve recipe ${reference}`, () => resolveChain(chain)))
       return {
         shipped,
         projectPath,
@@ -99,7 +102,10 @@ export class Recipes extends Context.Service<Recipes, {
           for (const id of built) if (!own.includes(id)) out.push(entry(id, "shipped", yield* readShipped(id), false))
           return out
         }),
-        get: (reference) => Effect.flatMap(load(reference, []), (chain) => attempt(`resolve recipe ${reference}`, () => resolveChain(chain))),
+        get,
+        forRun: run => run.workflow
+          ? attempt("resolve frozen workflow", () => resolveChain([{label: run.workflow!.path, recipe: run.workflow!.policy}]))
+          : get(run.recipe),
         authored: (id) => Effect.flatMap(project, (own) => (own.includes(id) ? readProject(id) : Effect.succeed(null))),
         write: (raw) =>
           Effect.gen(function*() {

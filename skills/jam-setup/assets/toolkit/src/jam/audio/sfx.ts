@@ -10,6 +10,7 @@ import type { Providers } from "../providers/Providers.ts"
 import { spendProblem } from "../runs/jobs.ts"
 import type { RecordResult } from "../runs/record.ts"
 import type { Runs } from "../runs/Runs.ts"
+import { runKey } from "../runs/schema.ts"
 import { AudioProvider, type Estimate } from "./AudioProvider.ts"
 import { Ffmpeg } from "./Ffmpeg.ts"
 import { openRun, paidCall, paidStep, type RecordNeeds, recordReceived } from "./ledger.ts"
@@ -212,7 +213,7 @@ export const generate = (input: GenerateInput): Effect.Effect<GenerateResult, To
       : yield* recordReceived({ context, step, originals, job: lastJob, note: `Generated ${originals.length} take${originals.length === 1 ? "" : "s"} of ${paths.id} with ${provider.id} (${sound.model}). Prompt: ${request.prompt}` })
     // A lost answer or a cap stops the batch; what arrived before it is already on record.
     if (stopped !== undefined) return yield* Effect.fail(stopped)
-    const id = context.ref.run.id
+    const id = context.ref.run.workflow ? runKey(context.ref.run) : context.ref.run.id
     return {
       id: paths.id, unit: paths.unit, model: sound.model, spending, takes: made, charged, warnings,
       ...(refused === undefined ? {} : { refused }),

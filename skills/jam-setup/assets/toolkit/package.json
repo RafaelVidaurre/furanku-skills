@@ -3,7 +3,7 @@
   "version": "4.6.1",
   "private": true,
   "type": "module",
-  "description": "Jam toolkit: recipes, runs, spending ledger, providers, engine adapters and the content catalog.",
+  "description": "Jam workflows, run records, spending ledger, providers, engine adapters and the content catalog.",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -25,10 +25,11 @@
     "effect": "4.1.4",
     "htm": "3.1.1",
     "marked": "18.2.0",
-    "overmaind": "https://github.com/RafaelVidaurre/overmAInd/releases/download/v0.10.0/overmaind-0.10.0.tgz",
+    "overmaind": "https://github.com/RafaelVidaurre/overmaind/releases/download/v0.11.0/overmaind-0.11.0.tgz",
     "playwright": "1.65.0",
     "preact": "11.2.0",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

@@ -21,11 +21,13 @@ export class ToolError extends Data.TaggedError("ToolError")<{
   readonly message: string
   readonly fix?: string | undefined
   readonly details?: unknown
+  /** Exit status in place of the usual one, for a command whose 1 already means an answer. */
+  readonly exit?: number | undefined
 }> {
   // The CLI prints the error itself (plain or JSON); the runtime only sets the exit status.
   readonly [Runtime.errorReported] = false
   get [Runtime.errorExitCode](): number {
-    return this.code === "invalid" ? 2 : 1
+    return this.exit ?? (this.code === "invalid" ? 2 : 1)
   }
   toJSON(): { code: ErrorCode; message: string; fix?: string; details?: unknown } {
     return {

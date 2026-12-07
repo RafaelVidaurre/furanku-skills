@@ -57,6 +57,9 @@ export const reviewStep = (input: ReviewInput): Effect.Effect<ReviewResult, Tool
     const runs = yield* Runs
     const opened = yield* runs.open(input.run)
     const step = yield* Effect.try({ try: () => stepOf(opened.recipe, input.step), catch: (cause) => cause as ToolError })
+    if (opened.ref.run.workflow && (input.run !== runKey(opened.ref.run) || (input.relay && !input.record))) {
+      return yield* fail("invalid", "Use the exact Jam attempt and include --record <record> when relaying a workflow verdict")
+    }
     const relay = input.relay === undefined ? null : yield* parseRelay(input.relay)
     const result = yield* runs.mutate(opened.ref.path, (run) =>
       Effect.gen(function*() {
@@ -70,7 +73,7 @@ export const reviewStep = (input: ReviewInput): Effect.Effect<ReviewResult, Tool
           })
         }
         if (input.record !== undefined && input.record !== record.id) {
-          return yield* fail("conflict", `--record ${input.record} is not the current record of ${step.id} (${record.id}); the step was recorded again`, { fix: "review the current candidate, or drop --record" })
+          return yield* fail("conflict", `--record ${input.record} is not the current record of ${step.id} (${record.id}); the step was recorded again`, { fix: "inspect the current candidate before reviewing it" })
         }
         const gate = gateFor(context.config.review.mode, step.review, run.human.includes(step.id))
         if (input.decision === "accept" && gate.required === "human" && relay === null) {
@@ -164,7 +167,7 @@ export const syncVerdicts = (context: RunContext): Effect.Effect<Synced, ToolErr
     }
     if (decided.length === 0) return { context, waiting }
     const apply = (run: Run): Run =>
-      decided.reduce((next, entry) => updateLatest(next, entry.step, (record) => (record.id === entry.record && !record.reviews.some(review => review.submission === entry.review.submission) ? { ...record, reviews: [...record.reviews, entry.review] } : record)), run)
+      decided.reduce((next, entry) => updateLatest(next, entry.step, (record) => (record.id === entry.record && record.submission?.id === entry.review.submission && !record.reviews.some(review => review.submission === entry.review.submission) ? { ...record, reviews: [...record.reviews, entry.review] } : record)), run)
     // A run that another command holds is judged with the verdicts all the same; they are written next time.
     const written = yield* runs.mutate(context.ref.path, (run) => Effect.succeed([apply(run), apply(run)] as const)).pipe(
       Effect.catch(() => Effect.succeed(apply(context.ref.run)))
@@ -196,16 +199,20 @@ export interface ReviewRequested extends ReviewRequest {
 }
 
 /** Ask a person to review a step in the catalog. Asking again for the same record is the same request. */
-export const requestReview = (input: { readonly run: string; readonly step: string }): Effect.Effect<ReviewRequested, ToolError, Runs | Stamps | Checks | Engine | ReviewDesk> =>
+export const requestReview = (input: { readonly run: string; readonly step: string; readonly record?: string | undefined }): Effect.Effect<ReviewRequested, ToolError, Runs | Stamps | Checks | Engine | ReviewDesk> =>
   Effect.gen(function*() {
     const runs = yield* Runs
     const desk = yield* ReviewDesk
     // A decision the person already made is applied first, so a decided step is not asked about again.
     const { context: opened, status: all } = yield* reviewedStatus(yield* runs.open(input.run))
+    if (opened.ref.run.workflow && (input.run !== runKey(opened.ref.run) || !input.record)) {
+      return yield* fail("invalid", "Submit the exact workflow attempt and --record <record>, or use the claimed pipeline review visit")
+    }
     const { id } = opened.ref.run
     const step = yield* Effect.try({ try: () => stepOf(opened.recipe, input.step), catch: (cause) => cause as ToolError })
     const status = all.steps.find((candidate) => candidate.step === step.id)!
     const record = latestRecord(opened.ref.run, step.id)
+    if (input.record && record?.id !== input.record) return yield* fail("conflict", "The review candidate has changed")
     if (record === undefined || status.state !== "review") {
       return yield* fail("conflict", `step ${step.id} is not waiting for review: it is ${status.state}${status.reason === undefined ? "" : ` (${status.reason})`}`, { fix: `"jam run next ${id}" says what it needs` })
     }
@@ -218,7 +225,9 @@ export const requestReview = (input: { readonly run: string; readonly step: stri
     if (status.review !== undefined) return { id, step: step.id, record: record.id, ...status.review }
     const submitted = yield* desk.submit(opened, step, record)
     const at = yield* nowIso
-    yield* runs.mutate(opened.ref.path, (run) =>
-      Effect.succeed([updateLatest(run, step.id, (current) => (current.id === record.id ? { ...current, submission: { id: submitted.submission, route: submitted.route, at } } : current)), null] as const))
+    yield* runs.mutate(opened.ref.path, run => {
+      if (latestRecord(run, step.id)?.id !== record.id) return fail("conflict", "The candidate changed before the submission could be linked")
+      return Effect.succeed([updateLatest(run, step.id, current => ({ ...current, submission: { id: submitted.submission, route: submitted.route, at } })), null] as const)
+    })
     return { id, step: step.id, record: record.id, ...submitted }
   })

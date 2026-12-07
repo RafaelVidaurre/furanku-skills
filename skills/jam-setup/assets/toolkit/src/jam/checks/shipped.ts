@@ -406,6 +406,15 @@ export const shippedChecks: Effect.Effect<ReadonlyArray<Check>, never, Git | Eng
   }
 
   return [
+    {
+      id: "provider-diagnostic", description: "The test records the response of its own succeeded provider job", when: "record",
+      run: ({context, step, record}) => {
+        const origin = record.provenance
+        const local = origin?.kind === "job" && origin.run === undefined &&
+          context.ref.run.jobs.some(job => job.id === origin.job && job.step === step.id && job.state === "succeeded")
+        return Effect.succeed(local ? [] : [{message: "Record the response with the succeeded job of this test attempt"}])
+      }
+    },
     turnaroundViews,
     budgetGeometry,
     budgetTexture,

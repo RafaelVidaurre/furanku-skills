@@ -7,11 +7,11 @@ description: Produce or redo a model's surface on its final UVs, by baking from 
 
 The operation gives a mesh its **surface**: the maps a metallic-roughness material reads through the mesh's one UV set. It is defined by what goes in (a mesh with final UVs, a source of appearance, a budget), what comes out (the mesh with its material and maps, as one GLB) and the evidence (a measurement, a texture report, stills); the scripts here are one way to produce them.
 
-`jam` below is `node tools/jam/jam.mjs`, the toolkit the `jam-setup` skill installs with `--recipes` (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line.
+`jam` below is `node tools/jam/jam.mjs`, the toolkit the `jam-setup` skill installs with `--workflows` (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line.
 
 ## Steps
 
-1. **Read the budget and what exists.** The budget is `textureSize`, `maxTextureMiB` and `maxMaterials` of `jam config show budgets.<name>`; with no project, the numbers the request gives. See what the model has: `jam python <S>/texture_report.py <model.glb> --out <work>/texture-before.json --max-texture-size <size> --max-texture-mib <mib> --max-materials <n>`. Read the current visit’s guide for this recipe. Legacy runs give it in `jam run next <id>`. Done when you know which maps exist, which limits they break, and what the surface should look like (the source model, the turnaround, or the request).
+1. **Read the budget and what exists.** The budget is `textureSize`, `maxTextureMiB` and `maxMaterials` of `jam config show budgets.<name>`; with no project, the numbers the request gives. See what the model has: `jam python <S>/texture_report.py <model.glb> --out <work>/texture-before.json --max-texture-size <size> --max-texture-mib <mib> --max-materials <n>`. Read the current visit’s guide. Legacy runs give it in `jam run next <attempt>`. Done when you know which maps exist, which limits they break, and what the surface should look like (the source model, the turnaround, or the request).
 2. **Choose the route** from the table below. Done when one is chosen and its reason written down.
 3. **Make the surface** by that route, as a new file beside the untouched input. Done when the textured GLB exists.
 4. **Prove it.** Each of these must hold, or be an exception you name with its reason (`--allow <check>=<reason>`):
@@ -44,13 +44,13 @@ Reuse evidence that exists for this exact file: a report or still made by you, a
 ## Record
 
 ```
-jam run record <id> texture --file <textured.glb> --evidence report=<work>/texture-report.json --evidence unlit=<work>/stills/<label>-unlit-sheet.png --evidence lit=<work>/stills/<label>-lit-sheet.png --note "<route, source, and faults accepted>" --tool "<tool and version>" --accept "<what you checked>"
+jam run record <attempt> texture --file <textured.glb> --evidence report=<work>/texture-report.json --evidence unlit=<work>/stills/<label>-unlit-sheet.png --evidence lit=<work>/stills/<label>-lit-sheet.png --note "<route, source, and faults accepted>" --tool "<tool and version>" --accept "<what you checked>"
 ```
 
 - Kept textures: the note says why they suffice, and `--file` is that file.
 - A paid retexture: `--job <job>` instead of `--tool` (`jam job open` before submitting).
-- One operation that produced several steps (a provider result that arrives textured at budget, or an unwrap and bake that merge a model's materials): `jam run record <id> topology uv texture --file <model.glb> ...`, with each step's evidence in the same call.
-- Work that starts from an existing file (retexturing a bought model, re-baking after a UV change): `jam run start <recipe> <id> --from texture`, and the record takes `--source "<origin>" --source-evidence <file>` alongside `--tool`.
+- One operation that produced several steps (a provider result that arrives textured at budget, or an unwrap and bake that merge a model's materials): `jam run record <attempt> topology uv texture --file <model.glb> ...`, with each step's evidence in the same call.
+- Work that starts from an existing file (retexturing a bought model, re-baking after a UV change): use the `model` start of `jam/3d-model` with `entry` set to `texture`, and the record takes `--source "<origin>" --source-evidence <file>` alongside `--tool`.
 
 The record is refused when `jam measure` finds the file over the texture budget.
 

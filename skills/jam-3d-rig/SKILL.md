@@ -1,17 +1,17 @@
 ---
 name: jam-3d-rig
-description: Rig a humanoid character mesh so it deforms. Binds the mesh to a skeleton placed on landmark joints, limits bone influences, and writes a skinned glTF file with pose stills as deformation evidence; engine-neutral, with bone names and hierarchy taken from a skeleton profile when one is chosen. Use when the user asks to rig, skin or make animatable a character mesh (generated, bought or hand-made), to re-rig after its mesh changed, to check an existing rig's deformation, or when a recipe run reaches its rig step.
+description: Rig a humanoid character mesh so it deforms. Binds the mesh to a skeleton placed on landmark joints, limits bone influences, and writes a skinned glTF file with pose stills as deformation evidence; engine-neutral, with bone names and hierarchy taken from a skeleton profile when one is chosen. Use when the user asks to rig, skin or make animatable a character mesh (generated, bought or hand-made), to re-rig after its mesh changed, to check an existing rig's deformation, or when a Jam workflow reaches its rig step.
 ---
 
 # Rigging
 
 Three words carry this skill. **Landmarks** are the character's joint positions in a fixed vocabulary (`hips`, `upper-arm.l`, `index-2.r`); every joint source writes them to one file. A **profile** names a target skeleton as data: which bone stands at each landmark, and its hierarchy. To **bind** is to build the skeleton on the landmarks and weight the mesh to it. No step names an engine: the result is a skinned glTF file, and anything shaped by one engine happens after it, in that engine's adapter.
 
-`<S>` is this skill's `scripts/` folder and `<A>` its `assets/`. Commands are written for a project with the jam toolkit, where `jam` is `node tools/jam/jam.mjs` and paths are project-relative (when the toolkit is missing and wanted, use the `jam-setup` skill with `--recipes`, `npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). Without the toolkit the same scripts run as `blender --background --python-exit-code 1 --python <script> -- <arguments>` and `python3 <script> <arguments>`; each script's header lists its arguments. They were written and run with Blender 5.1; `landmarks_from_rig.py` needs only Python with numpy.
+`<S>` is this skill's `scripts/` folder and `<A>` its `assets/`. Commands are written for a project with the jam toolkit, where `jam` is `node tools/jam/jam.mjs` and paths are project-relative (when the toolkit is missing and wanted, use the `jam-setup` skill with `--workflows`, `npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). Without the toolkit the same scripts run as `blender --background --python-exit-code 1 --python <script> -- <arguments>` and `python3 <script> <arguments>`; each script's header lists its arguments. They were written and run with Blender 5.1; `landmarks_from_rig.py` needs only Python with numpy.
 
 ## Rig a mesh
 
-1. **Settle the inputs.** In a recipe run, `jam run next <id>` names the step's files and `jam config show` the budget.
+1. **Settle the inputs.** In a workflow, use the assigned visit’s exact attempt and files. Read its budget with `jam config show`.
    - The mesh: one humanoid in its final topology, UVs and textures, as `.glb`, `.gltf` or `.blend`. It stands upright in a bind pose with the arms away from the body, faces front, and carries one UV set. Clothes and hair may be separate objects in the file.
    - The skeleton: the landmark skeleton, or a profile when something downstream reads bone names or needs a set bone count. The budget's `skeleton` names it; [references/profiles.md](references/profiles.md) says where profiles live, how to write one, and has a worked example.
    - The influence limit: the budget's `maxInfluences`, else 4.
@@ -49,13 +49,13 @@ Three words carry this skill. **Landmarks** are the character's joint positions 
 
    Add `--views all` for a pose you cannot judge from its one still. Done when you have looked at every pose in the sheet and can state for each that it is sound, or which fault it shows; a fault sends you back to step 2 or 3 through the troubleshooting page.
 
-5. **Record.** In a recipe run:
+5. **Record.** On the assigned Jam attempt:
 
-   `jam run record <id> rig --file model=<out-dir>/rigged.glb --file deformation=<out-dir>/poses/pose-sheet.png --file landmarks=<landmarks.json> --file deformation=<out-dir>/rig-report.json --evidence poses=<out-dir>/poses/pose-manifest.json --tool "Blender <version>, jam-3d-rig bind.py" --note "<skeleton, influence limit, finger choice, any raised threshold and why>" --accept "<what you saw in the poses>"`
+   `jam run record <attempt> rig --file model=<out-dir>/rigged.glb --file deformation=<out-dir>/poses/pose-sheet.png --file landmarks=<landmarks.json> --file deformation=<out-dir>/rig-report.json --evidence poses=<out-dir>/poses/pose-manifest.json --tool "Blender <version>, jam-3d-rig bind.py" --note "<skeleton, influence limit, finger choice, any raised threshold and why>" --accept "<what you saw in the poses>"`
 
    The step's check reads `rig-report.json`: it must have passed, be about this `rigged.glb`, and stay within the budget's influence limit. A run that starts at this step adds `--source` and `--source-evidence`. Done when the command reports the step recorded. Outside a run, done when the person has the three files, the sheet and your pose-by-pose finding.
 
-6. **Engine skeleton, only when asked for.** When `jam engine show` lists `conform-skeleton` and the project wants that engine's own animations to play without retargeting, hand over to `jam engine conform-skeleton --run <id>` (the `jam-engine` skill); it takes the model and the landmark file recorded in step 5.
+6. **Engine skeleton, only when asked for.** When `jam engine show` lists `conform-skeleton` and the project wants that engine's own animations to play without retargeting, hand over to `jam engine conform-skeleton --run <attempt>` (the `jam-engine` skill); it takes the model and the landmark file recorded in step 5.
 
 ## Check a rig made elsewhere
 

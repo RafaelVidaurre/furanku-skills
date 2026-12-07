@@ -44,7 +44,7 @@ jam config set review.mode agent      no gate is stricter than agent review
 jam config set review.mode none       work is recorded with no gate
 ```
 
-`agent` and `none` are the crunch switch: one visible, reversible setting. Use `agent` when the person wants to stop being asked; use `none` only when they say reviews are to be dropped altogether. Records, origins and the ledger are kept in every mode, and spending caps are untouched. Set it only on the person's instruction, tell them which of their approvals it removes (`jam recipe show <recipe>` lists each step's gate; in a run, `jam run status <id>` shows a lowered one as `agent (recipe: human)`), and set it back when they say the crunch is over.
+An authored workflow keeps its explicit human gates for the life of the attempt. For legacy JSON recipes, `agent` and `none` are the crunch switch: one visible, reversible setting. Use `agent` when the person wants to stop being asked; use `none` only when they say reviews are to be dropped altogether. Records, origins and the ledger are kept in every mode, and spending caps are untouched. Set it only on the person's instruction, tell them which of their approvals it removes (`jam recipe show <recipe>` lists each step's gate; in a run, `jam run status <id>` shows a lowered one as `agent (recipe: human)`), and set it back when they say the crunch is over.
 
 To change one step for good, change the recipe: `jam recipe set <recipe> <step> --review human|agent|none`. To require a person on some steps of one run: `jam run set <id> --human <steps>`.
 

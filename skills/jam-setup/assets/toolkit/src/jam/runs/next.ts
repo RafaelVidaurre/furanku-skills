@@ -1,5 +1,6 @@
 // "What do I do now?" for one run: the step to work, everything needed to do it, and the exact
 // command that records it.
+import { latestRecord, runKey } from "./schema.ts"
 import * as Effect from "effect/Effect"
 import type { ToolError } from "../../kernel/errors.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
@@ -57,8 +58,9 @@ export const outputText = (output: Produces): string =>
     ? `${output.role}: one ${output.kind} file per key (${output.keys.join(", ")})`
     : `${output.role}: ${output.max === 1 ? "exactly 1" : `${output.min ?? 1} or more`}${output.max !== undefined && output.max > 1 ? `, at most ${output.max}` : ""} ${output.kind} file${output.max === 1 ? "" : "s"}`
 
-export const describeNext = (context: RunContext, status: RunStatus, id = context.ref.run.id): Effect.Effect<NextReport, ToolError, ProjectFiles | Toolkit> =>
+export const describeNext = (context: RunContext, status: RunStatus, reference = context.ref.run.id): Effect.Effect<NextReport, ToolError, ProjectFiles | Toolkit> =>
   Effect.gen(function*() {
+    const id = context.ref.run.workflow ? runKey(context.ref.run) : reference
     const base = { id: context.ref.run.id, n: context.ref.run.n, run: context.ref.path, action: status.next.action }
     const next = status.next
     if (next.action === "settle-jobs") {
@@ -93,6 +95,8 @@ export const describeNext = (context: RunContext, status: RunStatus, id = contex
       ...(state.review === undefined ? {} : { review: state.review })
     }
     if (next.action === "review") {
+      const record = latestRecord(context.ref.run, step.id)
+      const guard = record && context.ref.run.workflow ? ` --record ${record.id}` : ""
       const human = next.gate === "human"
       const asked = human ? state.review : undefined
       return {
@@ -106,8 +110,8 @@ export const describeNext = (context: RunContext, status: RunStatus, id = contex
             ? [
               asked !== undefined
                 ? { when: "to see whether they decided", command: `jam run status ${id}` }
-                : { when: "to ask the person in the catalog", command: `jam run request-review ${id} ${step.id}` },
-              { when: "when the person answered you directly", command: `jam run review ${id} ${step.id} --accept --relay "<where they answered>: <their words>"` }
+                : { when: "to ask the person in the catalog", command: `jam run request-review ${id} ${step.id}${guard}` },
+              { when: "when the person answered you directly", command: `jam run review ${id} ${step.id}${guard} --accept --relay "<where they answered>: <their words>"` }
             ]
             : [{ when: "when it passes against its evidence", command: `jam run review ${id} ${step.id} --accept --reason "<why it passes>"` }]),
           { when: "when it must change", command: `jam run review ${id} ${step.id} --revise --reason "<what must change>"` }

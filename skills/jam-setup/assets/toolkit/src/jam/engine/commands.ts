@@ -3,9 +3,10 @@ import * as Argument from "effect/cli/Argument"
 import * as Command from "effect/cli/Command"
 import * as Flag from "effect/cli/Flag"
 import * as Effect from "effect/Effect"
+import { readFileSync } from "node:fs"
 import { afterSeparator, Argv } from "../../kernel/Argv.ts"
-import { Output } from "../../kernel/cli.ts"
-import { attempt, fail } from "../../kernel/errors.ts"
+import { answerNo, Output } from "../../kernel/cli.ts"
+import { attempt, fail, ToolError } from "../../kernel/errors.ts"
 import { described, flag, many, maybe, text } from "../cliSupport.ts"
 import { lines, pairs } from "../text.ts"
 import { Engine, type EngineOutcome } from "./Engine.ts"
@@ -13,6 +14,7 @@ import { factAt } from "./factPath.ts"
 import { conformFor, type HostedResult, importFor } from "./host.ts"
 import { inventoryFor } from "./inventory.ts"
 import { previewsFor } from "./previews.ts"
+import { parseQuery, supports } from "./supports.ts"
 import { type Verb, VERBS } from "./schema.ts"
 
 const stepText = (step: unknown, index: number): string => `  ${index + 1}. ${typeof step === "string" ? step : JSON.stringify(step)}`
@@ -200,11 +202,28 @@ const docs = Command.make("docs", { topic: Argument.String("topic").pipe(Argumen
     yield* (yield* Output).emit(guide, `${guide.path}\n\n${guide.text}`)
   })).pipe(described("Print the adapter's guidance on a topic. A facts-only preset has a guide too.", "jam engine docs import"))
 
+// Exit 0: supported. 1: unavailable. 2: the query is wrong. 3: the adapter could not be read, or
+// anything else failed, so a workflow check never mistakes an error for "unavailable".
+const unreadable = (error: ToolError) => new ToolError({ code: error.code, message: error.message, fix: error.fix, details: error.details, exit: 3 })
+
+const supportsCommand = Command.make("supports", {}, () =>
+  Effect.gen(function*() {
+    const query = yield* attempt("read the query on standard input", () => parseQuery(JSON.parse(readFileSync(0, "utf8"))), "invalid")
+    const current = yield* Effect.mapError((yield* Engine).resolved, unreadable)
+    const answer = yield* attempt("answer the query", () => supports(current, query), "invalid")
+    yield* (yield* Output).emit(answer, answer.supported ? `supported by engine adapter ${answer.adapter}` : `unavailable: ${answer.reason}`)
+    if (!answer.supported) yield* answerNo
+  }).pipe(Effect.catchDefect((defect) => Effect.fail(new ToolError({ code: "internal", message: String(defect), exit: 3 }))))).pipe(described(
+    "Read a query as JSON on standard input and say whether the engine adapter in force provides it: {\"command\", \"kind\"} (kind may be null) or {\"fact\"}. Exits 0 when supported, 1 when unavailable, 2 for a wrong query, 3 when the adapter cannot be read. Reads only.",
+    "jam engine supports < query.json"
+  ))
+
 export const engine = Command.make("engine").pipe(
   Command.withDescription("The engine adapter: conventions, and commands that reach the engine"),
   Command.withSubcommands([
     show,
     facts,
+    supportsCommand,
     install,
     importCommand,
     passthrough("inspect", "Ask the engine what an imported asset is: bounds in meters, pivot, material slots, skeleton, collision. The engine-inspect check compares this with the budget.", "jam engine inspect <engine asset id>"),

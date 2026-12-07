@@ -88,6 +88,7 @@ async function deliver(root: string, b: Binding) {
       b.claim,
       "--result",
       b.result!,
+      ...(b.routed ? ["--outcome", JSON.parse(b.result!).decision === "accept" ? "accepted" : "revise"] : []),
       "--leave-unclaimed",
       ...(b.publication ? ["--publication", b.publication, "--relation", "reviewed"] : [])
     ],
@@ -105,8 +106,11 @@ async function deliver(root: string, b: Binding) {
 type LedgerStatus = {
   steps: {
     step: string
+    state: string
+    reason?: string
     record?: string
     review?: { submission: string }
+    decidedReason?: string
     decidedSubmission?: string
     decided?: { actor: string; decision: string }
   }[]
@@ -139,7 +143,11 @@ export const reconcileReview = (root: string, b: Binding, catalog: Catalog["Serv
     }
     if (step.decided?.actor !== "human" || step.decidedSubmission !== b.submission) return
     const decision = step.decided.decision
-    const result = JSON.stringify({ record: b.record, submission: b.submission, decision })
+    if (!["accepted", "rejected", "revise"].includes(step.state)) {
+      update(root, b, "stopped", "The reviewed record is no longer current. Check the Jam evidence before continuing.")
+      return
+    }
+    const result = JSON.stringify({ run: b.attempt, record: b.record, submission: b.submission, decision, ...(step.decidedReason || step.reason ? {reason: step.decidedReason ?? step.reason} : {}) })
     if (update(root, b, "delivering", "Decision recorded. Continuing the workflow…", result)) {
       yield* Effect.tryPromise(() => deliver(root, { ...b, phase: "delivering", result }))
     }

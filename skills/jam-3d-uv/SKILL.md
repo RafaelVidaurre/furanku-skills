@@ -7,11 +7,11 @@ description: Unwrap or repair a mesh's UVs so its surface can be textured and ba
 
 The operation gives a mesh one **layout**: the map from its surface to a texture. It is defined by what goes in (a mesh with final topology, a texture size), what comes out (the same mesh with one UV set) and the evidence (a report within stated thresholds, a layout drawing, checker stills); the scripts here are one way to produce them.
 
-`jam` below is `node tools/jam/jam.mjs`, the toolkit the `jam-setup` skill installs with `--recipes` (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line.
+`jam` below is `node tools/jam/jam.mjs`, the toolkit the `jam-setup` skill installs with `--workflows` (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line.
 
 ## Steps
 
-1. **Read the texture size and the mesh.** The size is `textureSize` of `jam config show budgets.<name>`; with no project, the size the request gives. Measure what the mesh has: `jam python <S>/uv_report.py <model.glb> --out <work>/uv-before --texture-size <size>`. Read the current visit’s guide for this recipe. Legacy runs give it in `jam run next <id>`. Done when you know which checks the existing UVs fail, or that there are none.
+1. **Read the texture size and the mesh.** The size is `textureSize` of `jam config show budgets.<name>`; with no project, the size the request gives. Measure what the mesh has: `jam python <S>/uv_report.py <model.glb> --out <work>/uv-before --texture-size <size>`. Read the current visit’s guide. Legacy runs give it in `jam run next <attempt>`. Done when you know which checks the existing UVs fail, or that there are none.
 2. **Choose the route** from the table below. Done when one is chosen and its reason written down.
 3. **Make the layout** by that route, as a new file beside the untouched input. Done when the unwrapped GLB exists.
 4. **Prove it.** Each of these must hold:
@@ -44,12 +44,12 @@ Reuse evidence that exists for this exact file: a report, drawing or still made 
 ## Record
 
 ```
-jam run record <id> uv --file <unwrapped.glb> --evidence report=<work>/uv/uv-report.json --evidence layout=<work>/uv/uv-layout.png --evidence checker=<work>/stills/<label>-sheet.png --note "<route, thresholds, and anything declared>" --tool "<tool and version>" --accept "<what you checked>"
+jam run record <attempt> uv --file <unwrapped.glb> --evidence report=<work>/uv/uv-report.json --evidence layout=<work>/uv/uv-layout.png --evidence checker=<work>/stills/<label>-sheet.png --note "<route, thresholds, and anything declared>" --tool "<tool and version>" --accept "<what you checked>"
 ```
 
 - Kept UVs: the note says why the existing layout suffices, and `--file` is that file.
-- One operation that produced several steps (a provider result that arrives unwrapped and textured, or an unwrap and bake that merge a model's materials): `jam run record <id> topology uv texture --file <model.glb> ...` or `jam run record <id> uv texture --file <model.glb> ...`, with each step's evidence in the same call.
-- Work that starts from an existing file: `jam run start <recipe> <id> --from uv`, and the record takes `--source "<origin>" --source-evidence <file>` alongside `--tool`.
+- One operation that produced several steps (a provider result that arrives unwrapped and textured, or an unwrap and bake that merge a model's materials): `jam run record <attempt> topology uv texture --file <model.glb> ...` or `jam run record <attempt> uv texture --file <model.glb> ...`, with each step's evidence in the same call.
+- Work that starts from an existing file: use the `model` start of `jam/3d-model` with `entry` set to `uv`, and the record takes `--source "<origin>" --source-evidence <file>` alongside `--tool`.
 
 A new layout makes the textures stale: the `texture` step follows it.
 

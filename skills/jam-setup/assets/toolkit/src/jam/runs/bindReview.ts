@@ -9,12 +9,15 @@ import { jam, registerWait } from "./handoff.ts"
 import { register, stateDirectory, visitProgress } from "./handoffStore.ts"
 import { described } from "../cliSupport.ts"
 import { Runs } from "./Runs.ts"
-import { latestRecord } from "./schema.ts"
+import { isAttemptKey, latestRecord } from "./schema.ts"
 import { requestReview } from "./review.ts"
 
 type Assignment = {
   visit: string
-  inputs?: { run: string; evidence?: { record: string; action: string; step?: { id: string; gate?: { required?: string } } } }
+  outcomes?: string[]
+  root: string
+  activeRun: string
+  inputs?: { run: string; step?: string; record?: string; evidence?: { record: string; action: string; step?: { id: string; gate?: { required?: string } } } }
 }
 export const bindReview = Command.make(
   "await-review",
@@ -33,23 +36,35 @@ export const bindReview = Command.make(
       )
       const evidence = held.inputs?.evidence
       const attemptKey = held.inputs?.run
-      const step = evidence?.step?.id
+      const routed = held.outcomes?.length === 2 && held.outcomes.includes("accepted") && held.outcomes.includes("revise")
+      const step = routed ? held.inputs?.step : evidence?.step?.id
+      const expected = routed ? held.inputs?.record : evidence?.record
       if (
         held.visit !== visit ||
         !attemptKey ||
-        !/^[a-z0-9-]+:[1-9][0-9]*$/.test(attemptKey) ||
+        !isAttemptKey(attemptKey) ||
         !step ||
-        evidence?.action !== "review" ||
-        evidence.step?.gate?.required !== "human"
+        !expected ||
+        (!routed && (evidence?.action !== "review" || evidence.step?.gate?.required !== "human"))
       ) {
         return yield* fail("invalid", "This assignment is not a Jam human review. Follow the workflow's current instructions.")
       }
       const context = yield* (yield* Runs).open(attemptKey)
       const record = latestRecord(context.ref.run, step)
-      if (!record || record.id !== evidence.record)
+      if (routed || context.ref.run.workflow) {
+        const owner = context.ref.run.workflow?.owner
+        let ancestor: string | undefined = held.activeRun
+        while (owner && ancestor && ancestor !== owner && ancestor !== held.root) {
+          const history: {parent?: string} = yield* attemptPromise("read parent workflow", () =>
+            jam<{parent?: string}>(root, ["pipeline", "history", ancestor!], stateDir))
+          ancestor = history.parent
+        }
+        if (!owner || ancestor !== owner) return yield* fail("conflict", "This workflow does not own the supplied Jam attempt")
+      }
+      if (!record || record.id !== expected)
         return yield* fail("conflict", "The candidate changed. Report that change to the workflow before opening a review.")
       // Reuse a recorded submission even when its verdict arrived before this owner bound it.
-      const submission = record.submission ?? (yield* requestReview({ run: attemptKey, step }))
+      const submission = record.submission ?? (yield* requestReview({ run: attemptKey, step, record: expected }))
       const submissionId = "id" in submission && !("submission" in submission) ? submission.id : submission.submission
       const { ServerState } = yield* Effect.promise(() => import("../../catalog/ServerState.ts"))
       const current = yield* Effect.flatMap(ServerState, (state) => state.recorded).pipe(Effect.provide(ServerState.layerNoDeps))
@@ -91,6 +106,7 @@ export const bindReview = Command.make(
       const binding = yield* attempt("save workflow handoff", () =>
         register(root, {
           rootRun: run,
+          routed: routed ? 1 : 0,
           visit,
           claim,
           attempt: attemptKey,

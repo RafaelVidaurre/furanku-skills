@@ -16,21 +16,16 @@ A failure prints `error:` with the field and expected form and, when there is on
 
 ## Workflow pipelines
 
-`jam recipe workflow <recipe>` creates the project's editable Markdown graph under `.overmaind/workflows/jam/`. It resolves project recipe overrides, guides, dependencies and optional steps. Each recipe step becomes a stage headed by its `action` (or title) that calls the shared `.overmaind/workflows/jam/step.md`, which reads the Jam record, does the step's operation or review, and resolves a provider job left without a known result. Each stage passes the accepted record it builds on as `from`. When the first step makes a single image (the concept), it gets its own reusable workflow, `.overmaind/workflows/jam/<step>.md`, with two starts: `brief` makes the image from the run's brief, `image` records an image the person already has and reviews it. The recipe graph calls it for both of its starts, and any recipe with the same first step, or a person with an existing Jam run, can use it too. Existing graphs keep their edits. Use `--print` to compare a fresh scaffold after changing a recipe.
+The authored graphs live under `.overmaind/workflows/jam/` and use shared steps in `.overmaind/steps/jam/`. Inspect the named starts and required inputs with `jam pipeline show jam/<workflow> --json`. To start an image round, use `jam pipeline start jam/image-round --input '{"subject":"harbour-study","brief":"Compare two shoreline silhouettes"}' --json`. The opening visit creates an exact Jam attempt. Its evidence contract is frozen from the expanded workflow. Preview it with `jam run contract <workflow> --json`.
 
-`jam pipeline` invokes the installed overmAInd CLI. Pass `start jam/<recipe> --name "Dockside cargo crate" --input '{"run":"lantern:1"}'`. The run key identifies the brief, recorded files, and approvals that this pipeline follows. Give a supplied first image as the project's `image` path and include its `source` in the input. This routes to image intake and review. With just the run key, a new prop graph opens a choice visit. A graph that asks for an explicit start names its options in `START_REQUIRED`. Use the returned visit and claim to report the result. `jam pipeline runs`, `resume`, `history`, and `viewer` use the same local state. To attach a recorded image or model to a visit, run `jam run publish <subject:attempt> <step> --record <record-id> --json` and give its receipt to `jam pipeline done` or `wait` with `--publication <receipt> --relation made|supplied|reviewed`. The adapter verifies the recorded SHA-256 before staging. A model can include a thumbnail recorded as `--evidence preview=<image>`. UV visits show the recorded layout and checker, topology shows the wireframe, and texture shows embedded texture maps and recorded lit/unlit stills. These are workflow results. Catalog reviews show the subject submitted for a decision. When Jam recognizes a previously completed stage, it links the recorded result after the workflow advances. For an older run or an interrupted publication, use `jam pipeline sync-results <workflow-run> --dry-run` to see which visits have recoverable results. Repeat without `--dry-run` to attach them.
+Work the assigned visit and advance with `jam pipeline done <root> <visit> --claim <claim>`. To attach images and models, stage the exact candidate with `jam run publish <subject:attempt> <step> --record <record-id> --json`, then attach the returned receipt with `--publication <receipt> --relation made|supplied`. Return the exact record ID in the result. For a human review, `jam pipeline review <root> <visit> --claim <claim>` shares the catalog URL. `jam pipeline review-watch <root> <visit> --json` returns the next assignment after the person's verdict. The caller routes acceptance and revision.
 
-For a human gate, `node tools/jam/jam.mjs pipeline review ROOT VISIT --claim CLAIM` publishes the review link on the waiting visit. The catalog delivers the decision to that exact visit. Call `node tools/jam/jam.mjs pipeline review-watch ROOT VISIT --json` to follow the handoff and pick up the next assignment. Use the toolkit path in the project configuration.
+Supplied model, image and audio starts take their source and rights alongside the file. An entry that bypasses earlier stages records `--source <origin> --source-evidence <path>`. The graph queries the configured engine adapter and records skipped optional operations with a reason.
 
-## Starting in the middle of a recipe
+## Legacy recipe runs
 
-A run normally starts at its recipe's first step. When the work begins from an existing file (a bought mesh to retexture, a scan to retopologize), start with `jam run start <recipe> <id> --from <step>`: the steps before `<step>` are not needed, `jam run next` begins at `<step>`, and recording that step requires `--source <origin> --source-evidence <path>` so the record says where the work came from. Recording any step with `--source` and `--source-evidence` while the steps it needs are unmet has the same effect for that step.
+Resume an existing workflow root with `jam pipeline resume <root>` or inspect a ledger with `jam run next <subject>:<attempt>`. A run without a workflow snapshot reads its original JSON recipe. Keep the project recipes and any generated Markdown those active roots use. To start a new ledger explicitly under JSON use `jam run start <recipe> <subject> --legacy-recipe --brief <file>`. The `jam recipe` commands and `jam pipeline sync-results <root> --dry-run` remain available for those generated graphs.
 
-When one operation produced the results of several steps, record them in one call: `jam run record <id> topology uv texture --file model=<file> ...`. One record is written per step, sharing the files; each step's checks and gate apply on their own, and nothing is written unless every step passes.
-
-## Steps that depend on the engine
-
-A recipe step may carry a condition (`when`), such as "the engine adapter provides `import`". When the condition does not hold the step is skipped automatically, with the reason on record, and later steps treat it as satisfied. `jam run status` and `jam recipe show` print each condition and whether it holds. A run therefore finishes with any engine adapter and with none.
 
 ## Commands
 
@@ -39,7 +34,7 @@ A recipe step may carry a condition (`when`), such as "the engine adapter provid
 | `jam where` | Show which project and checkout commands act on |
 | `jam setup` | Create jam.config.json from decided choices merged over the toolkit's defaults, or from the defaults alone |
 | `jam config` | Project configuration (jam.config.json) |
-| `jam recipe` | Recipes: the written, checkable workflows runs follow |
+| `jam recipe` | Legacy JSON recipe definitions and migration tools |
 | `jam run` | Runs: start, see what is next, record steps, review, deliver |
 | `jam job` | The paid-operation ledger: open a job before submitting, then record what became of it |
 | `jam measure` | Measure a file the way run records do: triangles, materials and texture memory of a GLB, or the pixel size of an image |
@@ -165,11 +160,11 @@ jam config set review.mode agent
 
 ## recipe
 
-Recipes: the written, checkable workflows runs follow
+Legacy JSON recipe definitions and migration tools
 
 ### recipe list
 
-List the recipes a run can use, with what each is for. Choosing the recipe from the request is how work starts.
+List JSON recipes used by legacy runs. For new work, inspect the installed workflows with jam pipeline list.
 
 ```
 jam recipe list
@@ -219,7 +214,7 @@ jam recipe check
 
 ### recipe workflow
 
-Prepare an editable overmAInd workflow from a resolved Jam recipe.
+Maintain a generated graph for a legacy JSON recipe. New pipelines use authored Markdown.
 
 ```
 jam recipe workflow <id> [flags]
@@ -317,19 +312,20 @@ Runs: start, see what is next, record steps, review, deliver
 
 ### run start
 
-Start a run: one attempt of a recipe for one subject. Give the brief as a file or as text.
+Open one ledger attempt from a workflow contract. Start the graph itself with jam pipeline start.
 
 ```
-jam run start <recipe> <id> [flags]
+jam run start <workflow> <id> [flags]
 ```
 
 | Argument | Meaning |
 |---|---|
-| `recipe` | Recipe id; "jam recipe list" says what each is for |
+| `workflow` | Jam workflow name or legacy recipe id |
 | `id` | Subject id: what is being made, e.g. oak-barrel |
 
 | Flag | Meaning |
 |---|---|
+| `--legacy-recipe` | Open a JSON recipe explicitly during migration |
 | `--brief <string>` | File that says what is wanted |
 | `--brief-text <string>` | The brief itself, written to brief.md in the run folder |
 | `--budget <string>` | Budget name from jam.config.json (default: the recipe's) |
@@ -340,12 +336,40 @@ jam run start <recipe> <id> [flags]
 Example:
 
 ```
-jam run start prop oak-barrel --brief-text "A weathered oak barrel, about 1 m tall"
+jam run start 3d-prop oak-barrel --brief-text "A weathered oak barrel, about 1 m tall"
+```
+
+### run contract
+
+Read and validate the evidence contract a new workflow attempt would freeze.
+
+```
+jam run contract <workflow>
+```
+
+Example:
+
+```
+jam run contract 3d-prop --json
+```
+
+### run open-workflow
+
+Open the exact Jam attempt for an overmAInd visit. Repeating an opening recovers its attempt.
+
+```
+jam run open-workflow
+```
+
+Example:
+
+```
+jam run open-workflow --json
 ```
 
 ### run next
 
-Say what to do next for a run: the step, its skill and guide, required outputs, checks, gate, and the command that records it.
+Resume the owning workflow, or show the next ledger operation for an attempt without a workflow owner.
 
 ```
 jam run next <id>
@@ -381,10 +405,16 @@ jam run status oak-barrel
 
 ### run observe
 
-Read JSON workflow inputs from stdin and report the Jam record, gate or pending jobs for this visit.
+Read legacy workflow inputs from stdin and report the Jam record, gate or pending jobs for this visit.
 
 ```
 jam run observe
+```
+
+Example:
+
+```
+jam run observe --json
 ```
 
 ### run await-review
@@ -573,13 +603,17 @@ jam run review oak-barrel concept --accept --relay "chat: yes, go with the secon
 Submit a step that needs a person's acceptance to the catalog, and print the review link on its own line (url with --json; without a running catalog server, the route and how to start one). Asking again returns the same review. "jam run status" reads the person's decision.
 
 ```
-jam run request-review <id> <step>
+jam run request-review <id> <step> [flags]
 ```
 
 | Argument | Meaning |
 |---|---|
 | `id` | The run's subject id (the newest attempt); <id>:<n> names an earlier attempt |
 | `step` | A step of the run's recipe |
+
+| Flag | Meaning |
+|---|---|
+| `--record <string>` | Exact candidate to submit |
 
 Example:
 
@@ -1029,6 +1063,20 @@ Example:
 jam engine facts skeletons biped bones upper-leg.l
 ```
 
+### engine supports
+
+Read a query as JSON on standard input and say whether the engine adapter in force provides it: {"command", "kind"} (kind may be null) or {"fact"}. Exits 0 when supported, 1 when unavailable, 2 for a wrong query, 3 when the adapter cannot be read. Reads only.
+
+```
+jam engine supports
+```
+
+Example:
+
+```
+jam engine supports < query.json
+```
+
 ### engine install
 
 Copy an engine adapter folder into the project (jam/engines/<id>/) and select it in jam.config.json.
@@ -1274,7 +1322,7 @@ Sound effects: generate or add takes, cut variants, trim, tighten, reprocess
 
 ### audio sfx generate
 
-Generate takes of a sound with the sound provider, paid through a run's ledger, and process each to the loudness target. The original of every take is kept. Needs a run: jam run start sfx <name> --brief-text "...".
+Generate takes of a sound with the sound provider, paid through a run's ledger, and process each to the loudness target. The original of every take is kept. Use the exact attempt from the sound-effect workflow.
 
 ```
 jam audio sfx generate <name> [flags]

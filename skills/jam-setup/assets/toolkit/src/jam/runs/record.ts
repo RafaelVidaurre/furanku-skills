@@ -17,7 +17,7 @@ import { appendRecord, setSkip } from "./edit.ts"
 import { type GateInfo, gateFor } from "./gates.ts"
 import { kindProblem } from "./media.ts"
 import { type RunContext, Runs } from "./Runs.ts"
-import { type Evidence, type FileEntry, type Metrics, type Provenance, type Review, type Run, runKey, type StepRecord } from "./schema.ts"
+import { type Evidence, type FileEntry, isAttemptKey, type Metrics, type Provenance, type Review, type Run, runKey, type StepRecord } from "./schema.ts"
 import { computeStatus, contextProblem, isSettled, type RunStatus, type StepState } from "./status.ts"
 
 export interface RecordInput {
@@ -132,10 +132,14 @@ const parseMetrics = (pairs: ReadonlyArray<string>): Effect.Effect<Record<string
 const boundJob = (context: RunContext, reference: string): Effect.Effect<{ provenance: Provenance; request: string }, ToolError, Runs | Recipes | Stamps> =>
   Effect.gen(function*() {
     const slash = reference.lastIndexOf("/")
-    const other = slash === -1 ? null : yield* (yield* Runs).find(reference.slice(0, slash))
+    const run = reference.slice(0, slash)
+    if (context.ref.run.workflow && slash !== -1 && !isAttemptKey(run)) {
+      return yield* fail("invalid", "A job from another attempt requires --job <subject>:<attempt>/<job>")
+    }
+    const other = slash === -1 ? null : yield* (yield* Runs).find(run)
     const id = slash === -1 ? reference : reference.slice(slash + 1)
     const owner = other === null || other.path === context.ref.path ? context.ref : other
-    if (owner !== context.ref && !(yield* (yield* Recipes).get(owner.run.recipe)).deliverable) {
+    if (owner !== context.ref && !(yield* (yield* Recipes).forRun(owner.run)).deliverable) {
       return yield* fail("forbidden", `--job ${reference}: run ${runKey(owner.run)} is a test or exploration; its results cannot be used as content`, { fix: "generate the result in a production run" })
     }
     const job = owner.run.jobs.find((candidate) => candidate.id === id)
@@ -143,7 +147,7 @@ const boundJob = (context: RunContext, reference: string): Effect.Effect<{ prove
       return yield* fail("not_found", `--job ${reference}: run ${runKey(owner.run)} has no job ${id}`, { fix: `jobs there: ${owner.run.jobs.map((candidate) => candidate.id).join(", ") || "none"}; a job of another run is written <run>/<job>` })
     }
     if (job.state !== "succeeded") {
-      return yield* fail("conflict", `--job ${reference}: the job is ${job.state}; a paid result binds to a succeeded job`, { fix: `settle it first: jam job done ${owner.run.id} ${job.id} --actual <charge> --evidence <reference>` })
+      return yield* fail("conflict", `--job ${reference}: the job is ${job.state}; a paid result binds to a succeeded job`, { fix: `settle it first: jam job done ${runKey(owner.run)} ${job.id} --actual <charge> --evidence <reference>` })
     }
     if (!(yield* (yield* Stamps).unchanged(job.request))) {
       return yield* fail("conflict", `--job ${reference}: its request file ${job.request.path} changed after submission, so the result no longer matches what was paid for`, { fix: "restore the request file as submitted" })
@@ -196,6 +200,9 @@ export const recordSteps = (input: RecordInput): Effect.Effect<RecordResult, Too
     const measure = yield* Measure
     const checks = yield* Checks
     const opened = yield* runs.open(input.run)
+    if (opened.ref.run.workflow && input.run !== runKey(opened.ref.run)) {
+      return yield* fail("invalid", "Record workflow outputs on the exact subject:attempt from the assigned visit")
+    }
     const named = yield* Effect.try({ try: () => [...new Set(input.steps)].map((id) => stepOf(opened.recipe, id)), catch: (cause) => cause as ToolError })
     if (named.length === 0) return yield* fail("invalid", "name the step being recorded", { fix: `one of: ${opened.recipe.steps.map((step) => step.id).join(", ")}` })
     const steps = inNeedOrder(opened.recipe, named.map((step) => step.id))
@@ -358,15 +365,18 @@ export const recordSteps = (input: RecordInput): Effect.Effect<RecordResult, Too
       ...(entry.note === undefined ? {} : { note: entry.note })
     }))
     const metrics = result.written.find((entry) => entry.record.metrics !== undefined)?.record.metrics
+    const reference = result.context.ref.run.workflow ? runKey(result.context.ref.run) : id
     const waiting = records.find((entry) => !isSettled(entry.state))
     return {
       id,
       records,
       ...(metrics === undefined ? {} : { metrics }),
-      next: waiting === undefined
-        ? `jam run next ${id}`
+      next: result.context.ref.run.workflow?.owner
+        ? `report the record to the claimed workflow visit; resume with jam pipeline resume ${result.context.ref.run.workflow.owner} --json`
+        : waiting === undefined
+        ? `jam run next ${reference}`
         : waiting.gate.required === "human"
-        ? `a person must accept ${waiting.step}: jam run request-review ${id} ${waiting.step}, or relay their answer with jam run review ${id} ${waiting.step} --accept --relay "<channel>: <their words>"`
-        : `review ${waiting.step} against its evidence, then: jam run review ${id} ${waiting.step} --accept --reason "<why it passes>"`
+        ? `a person must accept ${waiting.step}: jam run request-review ${reference} ${waiting.step}${result.context.ref.run.workflow ? ` --record ${waiting.record}` : ""}, or relay their answer with jam run review ${reference} ${waiting.step}${result.context.ref.run.workflow ? ` --record ${waiting.record}` : ""} --accept --relay "<channel>: <their words>"`
+        : `review ${waiting.step} against its evidence, then: jam run review ${reference} ${waiting.step} --accept --reason "<why it passes>"`
     }
   })

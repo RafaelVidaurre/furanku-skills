@@ -43,7 +43,7 @@ const list = Command.make("list", {}, () =>
         row.problem !== null ? `  problem: ${row.problem}` : `  for:   ${row.when}`,
         row.problem !== null ? null : `  steps: ${row.steps.join(" > ")}`
       )).join("\n"))
-  })).pipe(described("List the recipes a run can use, with what each is for. Choosing the recipe from the request is how work starts.", "jam recipe list"))
+  })).pipe(described("List JSON recipes used by legacy runs. For new work, inspect the installed workflows with jam pipeline list.", "jam recipe list"))
 
 const show = Command.make("show", { id: recipeArg }, ({ id }) =>
   Effect.gen(function*() {
@@ -154,7 +154,7 @@ const capture = Command.make("capture", { run: Argument.String("run").pipe(Argum
     const recipes = yield* Recipes
     const ref = yield* (yield* Runs).find(input.run)
     if ((yield* recipes.authored(input.as)) !== null) return yield* fail("conflict", `${recipes.projectPath(input.as)} already exists`, { fix: "choose another id for --as" })
-    const source = yield* recipes.get(ref.run.recipe).pipe(Effect.catch(() => Effect.succeed(null)))
+    const source = yield* recipes.forRun(ref.run).pipe(Effect.catch(() => Effect.succeed(null)))
     const recipe = captureRecipe(ref.run, source, input.as)
     if (recipe.steps.length === 0) return yield* fail("conflict", `run ${ref.run.id} has recorded no steps to capture`)
     const path = yield* recipes.write(recipe)
@@ -234,9 +234,9 @@ const workflow = Command.make("workflow", {
     { path, created, step: STEP_WORKFLOW, stepCreated: actionOf(STEP_WORKFLOW) === "create", stepUpdated, first: first?.path ?? null, firstCreated, changes },
     plan.map(change => `${change.action === "create" ? "Created" : change.action === "update" ? "Updated" : "Using existing"} ${change.path}`).join("\n")
   )
-}))).pipe(described("Prepare an editable overmAInd workflow from a resolved Jam recipe.", "jam recipe workflow prop"))
+}))).pipe(described("Maintain a generated graph for a legacy JSON recipe. New pipelines use authored Markdown.", "jam recipe workflow prop"))
 
 export const recipe = Command.make("recipe").pipe(
-  Command.withDescription("Recipes: the written, checkable workflows runs follow"),
+  Command.withDescription("Legacy JSON recipe definitions and migration tools"),
   Command.withSubcommands([list, show, check, workflow, make, set, capture])
 )

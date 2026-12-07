@@ -9,7 +9,7 @@ A **sound** is a named unit such as `vase-break`. It has **takes**: each take is
 
 You cannot hear. Report what was measured (length, level, how many events); only a person says how it sounds.
 
-`jam` is `node tools/jam/jam.mjs`. The work runs inside a run of the `sfx` recipe: the `jam-recipe` skill covers setup, runs and gates, and `jam run next <id>` always names the step. Flags are in `jam audio sfx <command> --help`. The rules shared with voiced lines (review by ear, spending, refusals and lost answers, the record's shape) are in `tools/jam/docs/audio.md`.
+`jam` is `node tools/jam/jam.mjs`. Start `jam/sound-effect` through `jam-recipe` and follow the current visit. Use its exact `subject:attempt` wherever a command takes a run. Flags are in `jam audio sfx <command> --help`. The rules shared with voiced lines (review by ear, spending, refusals and lost answers, the record's shape) are in `tools/jam/docs/audio.md`.
 
 ## 1. Know the sound
 
@@ -22,15 +22,11 @@ Done when you can state the sound's name (lowercase words joined by hyphens), it
 
 ## 2. Start the run
 
-`jam run start sfx <name> --brief-text "<what the sound is for, and what makes it>"`. Sounds reviewed together share one run: start it once under a batch name and add `--run <batch>` to each generate.
-
-A sound the person recorded, bought or made elsewhere costs nothing and needs no provider: copy the file into the project, then `jam audio sfx add <name> --file <path> --creator "<who>" --license "<rights>"`, and start its run at the processed result with `--from process`.
-
-Done when `jam run next <id>` prints a step.
+Use the workflow's `generate` start for paid takes and `supplied` for an existing recording. Done when the assignment includes the exact Jam attempt.
 
 ## 3. Get takes
 
-1. Price it: `jam audio sfx generate <name> --prompt "<prompt>" --dry-run`, with the flags below. It prints a `cost:` line and sends nothing. Settle the approval as `tools/jam/docs/audio.md#spending` says.
+1. Price it: `jam audio sfx generate <name> --run <attempt> --prompt "<prompt>" --dry-run`, with the flags below. It prints a `cost:` line and sends nothing. Settle the approval as `tools/jam/docs/audio.md#spending` says.
 2. Generate: the same command without `--dry-run`. It opens and settles the provider jobs, keeps each original, processes each take and records the run's `generate` step.
 
 | Flag | When |
@@ -62,17 +58,17 @@ Done when `jam audio sfx show <name>` lists exactly the files that will be the s
 
 ## 5. A person listens
 
-1. Record the processed result with the command `jam run next <id>` prints, one `--file` per take or variant that is the sound. The loudness check measures each file and refuses the record when one is off target.
+1. Record the processed result using the assigned shaping visit and exact attempt, one `--file` per take or variant that is the sound. The loudness check measures each file and refuses the record when one is off target.
 2. Ask for the verdict as `tools/jam/docs/audio.md#listening-and-review` says. When there are several takes, ask which one.
 3. Act on what they say: a revised prompt (step 3), a trim or a tighter tail (step 4). Record and ask again.
 
-Done when `jam run status <id>` shows the process step accepted by a person, or the report names the verdict it is waiting for with its link.
+Done when `jam run status <attempt>` shows the process step accepted by a person, or the report names the verdict it is waiting for with its link.
 
 ## 6. Finish the run
 
-Follow `jam run next <id>` to the end: it imports into the engine when the project's engine adapter can, and otherwise the run ends at the processed files.
+Follow the workflow visits through delivery: it imports into the engine when the project's engine adapter can, and otherwise the run ends at the processed files.
 
-Done when `jam run next <id>` says the run is delivered or has nothing left, and your report gives: the sound's files, who accepted them, what was spent with which provider, and anything still open with its next command.
+Done when the workflow finishes and `jam run status <attempt>` confirms delivery, and your report gives: the sound's files, who accepted them, what was spent with which provider, and anything still open with its next command.
 
 ## When a loudness target or the audio format changes
 

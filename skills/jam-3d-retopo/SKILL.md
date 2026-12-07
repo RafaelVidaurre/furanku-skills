@@ -7,11 +7,11 @@ description: Bring a mesh's topology within a triangle and material budget while
 
 The operation turns one mesh into a **candidate**: a GLB within the triangle and material budget that still has the source's shape. It is defined by what goes in (a mesh, a budget), what comes out (the candidate) and the evidence (a measurement, a report, stills); the scripts here are one way to produce them, and any tool that produces the same three is as good.
 
-`jam` below is `node tools/jam/jam.mjs`, the toolkit the `jam-setup` skill installs with `--recipes` (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line. Models are `.glb`, `.gltf`, `.fbx`, `.obj` or `.blend`; the reports read `.glb`.
+`jam` below is `node tools/jam/jam.mjs`, the toolkit the `jam-setup` skill installs with `--workflows` (`npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). `<S>` is this skill's `scripts/` folder. Blender scripts run as `jam blender --factory-startup <S>/blender/<script> -- <arguments>`, Python ones as `jam python <S>/<script> <arguments>`; each script's header also gives the plain `blender` and `python3` line. Models are `.glb`, `.gltf`, `.fbx`, `.obj` or `.blend`; the reports read `.glb`.
 
 ## Steps
 
-1. **Read the budget and the source.** The budget is `triangles.target`, `triangles.max`, `maxMaterials` and `kind` (`static` or `deforming`) of `jam config show budgets.<name>`; with no project, the numbers the request gives. Measure the source: `jam measure <source.glb>` and `jam python <S>/topology_report.py <source.glb> --out <work>/source-topology.json --max-triangles <max> --max-materials <n>`. Read the current visit’s guide for this recipe. Legacy runs give it in `jam run next <id>`. Done when you know which limits the source breaks and which defects it has.
+1. **Read the budget and the source.** The budget is `triangles.target`, `triangles.max`, `maxMaterials` and `kind` (`static` or `deforming`) of `jam config show budgets.<name>`; with no project, the numbers the request gives. Measure the source: `jam measure <source.glb>` and `jam python <S>/topology_report.py <source.glb> --out <work>/source-topology.json --max-triangles <max> --max-materials <n>`. Read the current visit’s guide. Legacy runs give it in `jam run next <attempt>`. Done when you know which limits the source breaks and which defects it has.
 2. **Choose the route** from the table below, by what the mesh is and whether it deforms. Done when one route is chosen and its reason written down.
 3. **Make the candidate** by that route, as a new file beside the untouched source. Done when the candidate exists as a GLB (and, for quads, the file that keeps them).
 4. **Prove it.** Each of these must hold, or be an exception you name with its reason (`--allow <check>=<reason>`):
@@ -47,13 +47,13 @@ Reuse evidence that exists for this exact file: a report or still made by you, a
 In a run, state what happened and let the tool measure:
 
 ```
-jam run record <id> topology --file <candidate.glb> --evidence report=<work>/topology-report.json --evidence wire=<work>/stills/<label>-sheet.png --note "<route, and why>" --tool "<tool and version>" --accept "<what you checked>"
+jam run record <attempt> topology --file <candidate.glb> --evidence report=<work>/topology-report.json --evidence wire=<work>/stills/<label>-sheet.png --note "<route, and why>" --tool "<tool and version>" --accept "<what you checked>"
 ```
 
 - Kept topology: the note says why the existing file suffices, and `--file` is that file.
 - A paid remesh: `--job <job>` instead of `--tool` (`jam job open` before submitting; the provider's document has the request).
-- One operation that produced several steps (a provider result already unwrapped and textured, or the material merge above): `jam run record <id> topology uv texture --file <model.glb> ...`, with each step's evidence in the same call.
-- Work that starts from an existing file: `jam run start <recipe> <id> --from topology`, and the record takes `--source "<origin>" --source-evidence <file>` alongside `--tool`.
+- One operation that produced several steps (a provider result already unwrapped and textured, or the material merge above): `jam run record <attempt> topology uv texture --file <model.glb> ...`, with each step's evidence in the same call.
+- Work that starts from an existing file: use the `model` start of `jam/3d-model` with `entry` set to `topology`, and the record takes `--source "<origin>" --source-evidence <file>` alongside `--tool`.
 
 The record is refused when `jam measure` finds the file over budget; fix the mesh, or have the budget changed by whoever owns it.
 

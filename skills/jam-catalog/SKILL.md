@@ -59,7 +59,7 @@ Done when `unit.get` shows the category and memberships, and you have told the p
 
 ## Reviews
 
-A step of a run is put in front of a person with `jam run request-review` (the `jam-recipe` skill); its verdict flows back into the run. Content outside a run is submitted here with `review.submit`. It is one review system either way: the person decides in the browser, on the link.
+For a Jam workflow, bind the claimed visit with `jam pipeline review <root> <visit> --claim <claim>`. The catalog routes the exact candidate’s verdict back to the workflow. Content outside a run is submitted here with `review.submit`. It is one review system either way: the person decides in the browser, on the link.
 
 Look before you submit: capture each part the person will judge and open the images. Something visibly wrong (missing geometry, a blank texture, the wrong file) is fixed or reported, not sent for approval.
 

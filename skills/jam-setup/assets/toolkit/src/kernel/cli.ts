@@ -95,6 +95,17 @@ export class Output extends Context.Service<Output, {
     })
 }
 
+// A check command succeeds with exit status 1 when its answer is "no". Failures keep their own status.
+let answered = 0
+
+/** Exit with 1 after the command succeeds, because its answer is "no". */
+export const answerNo: Effect.Effect<void> = Effect.sync(() => {
+  answered = 1
+})
+
+/** The exit status of a command that succeeded. */
+export const successStatus = (): number => answered
+
 /** Print a failure the way the output mode asks: one JSON object, or `error:` and `fix:` lines. */
 export const reportFailure = (cause: Cause.Cause<unknown>, json: boolean, err: (line: string) => void): void => {
   const reasons = cause.reasons.filter(Cause.isFailReason).map((reason) => reason.error)

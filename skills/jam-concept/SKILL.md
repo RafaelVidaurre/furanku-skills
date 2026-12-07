@@ -7,7 +7,7 @@ description: Create concept images of one named game asset for a person to choos
 
 One operation: from a brief to a chosen design image. `jam` below is `node tools/jam/jam.mjs`.
 
-In a pipeline, use the current visit’s Jam attempt, guide, outputs and gate. For an existing legacy run, get those from `jam run next <id>`. For a new asset or existing source material, use `jam-recipe` to choose the workflow and entry step.
+In a pipeline, use the current visit’s Jam attempt, guide, outputs and gate. For an existing legacy run, get those from `jam run next <attempt>`. For a new asset or existing source material, use `jam-recipe` to choose the workflow and entry step.
 
 1. **Brief.** Read the run's brief, the guide section, the style document and its references (`jam config show style`), and the conversation. You need the asset's purpose in the game, silhouette, materials, distinguishing features and size, and you need to know the game itself (`tools/jam/docs/interaction.md#how-much-to-ask`). Ask only for a missing detail that changes the design. Done when you can say what the subject is, what stays fixed across the options and what varies.
 2. **Route.** Use the image route already chosen for this project or conversation. Otherwise find the callable routes and offer them, including the ones that cost nothing extra: `tools/jam/docs/providers.md#routes`. Done when the route is chosen and has answered in this session.
@@ -17,10 +17,10 @@ In a pipeline, use the current visit’s Jam attempt, guide, outputs and gate. F
 6. **Record** the chosen design, with the other options and the prompts as evidence:
 
    ```
-   jam run record <id> concept --file <chosen.png> --evidence prompt=<prompts.md> --evidence option-b=<b.png> \
+   jam run record <attempt> concept --file <chosen.png> --evidence prompt=<prompts.md> --evidence option-b=<b.png> \
      --note "<what was asked, how many options, which was chosen>" --tool "<image tool and version>"
    ```
 
    `--job <job>` replaces `--tool` for a paid result. Then the gate, with the supplied review command: their choice relayed in their words, or a review link for them.
 
-Done when `jam run status <id>` shows `concept` accepted, or the person holds one specific question or link. A requested change is a new round and a new record.
+Done when `jam run status <attempt>` shows `concept` accepted, or the person holds one specific question or link. A requested change is a new round and a new record.

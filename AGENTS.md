@@ -4,7 +4,7 @@ This repo is a public collection of agent skills, installable via `npx skills ad
 
 ## Layout
 
-One skill = one directory: `skills/<name>/SKILL.md`, with optional `references/`, `scripts/`, `assets/`, and human docs (`README.md`, `LICENSE.txt`) beside it. A skill that ships its own CLI also carries `bin/`, `lib/`, `test/`, and `package.json` — `guidance-composer` is the only one today. `jam-setup` instead vendors a toolkit into the user's project: its source is `skills/jam-setup/assets/toolkit/`, one package of TypeScript sources Node runs directly (`src/`) beside the shipped `recipes/`, `providers/`, `engines/`, generated `schemas/` and the `docs/` skills point to; `scripts/install.mjs` copies it to `tools/jam/`, and every other `jam-*` skill calls that installed copy. Anything a skill ships must be listed in the root `package.json` `files` array, or it is missing from the published package.
+One skill = one directory: `skills/<name>/SKILL.md`, with optional `references/`, `scripts/`, `assets/`, and human docs (`README.md`, `LICENSE.txt`) beside it. A skill that ships its own CLI also carries `bin/`, `lib/`, `test/`, and `package.json` — `guidance-composer` is the only one today. `jam-setup` instead vendors a toolkit into the user's project: its source is `skills/jam-setup/assets/toolkit/`, one package of TypeScript sources Node runs directly (`src/`) beside the legacy `recipes/`, `providers/`, `engines/`, generated `schemas/` and the `docs/` skills point to. `scripts/install.mjs` copies it to the configured toolkit path and installs the authored Markdown from `skills/jam-setup/assets/overmaind/{workflows,steps}/jam/` into the project’s `.overmaind/`. Edit those Markdown sources for new pipelines. Anything a skill ships must be listed in the root `package.json` `files` array, or it is missing from the published package.
 
 Groups live in `.claude-plugin/marketplace.json`, not in the directory tree: a skill listed under a plugin entry there shows under that group in `npx skills`; unlisted skills form the main (General) group. The `experimental` group holds skills whose behavior or interface may still change; the `jam` group holds the optional game-asset pipeline — move a skill between groups by editing the manifest, never by moving its directory.
 
@@ -28,7 +28,7 @@ Work is tracked in [Beads](https://github.com/gastownhall/beads) (`bd`): `.beads
 
 ## Dogfooding in a project
 
-When a consuming project exposes a reusable defect, reproduce and fix it in this repository, test it here, and ship a tagged release. Install the affected skills from that tag in the project and run their toolkit or adapter installer. Never patch an installed skill, vendored toolkit, or shipped adapter in place. Keep project-specific recipes, catalog plugins, naming conventions and data in the project.
+When a consuming project exposes a reusable defect, reproduce and fix it in this repository, test it here, and ship a tagged release. Install the affected skills from that tag in the project and run their toolkit or adapter installer. Never patch an installed skill, vendored toolkit, or shipped adapter in place. Keep project-specific workflows, legacy recipes, catalog plugins, naming conventions and data in the project.
 
 ## When editing an existing skill
 

@@ -1,6 +1,7 @@
 // The run record (run.json): one attempt of a recipe for one subject. Written only by the tool.
 import * as Schema from "effect/Schema"
 import { Amount, Id, PortablePath, PositiveInt, Stamp, SubjectId } from "../common.ts"
+import { Recipe } from "../recipes/schema.ts"
 import { EngineAsset } from "../engine/schema.ts"
 
 const opt = Schema.optionalKey
@@ -140,6 +141,7 @@ export const Run = Schema.Struct({
   id: SubjectId,
   n: PositiveInt.pipe(Schema.annotate({ description: "Which attempt for this subject this is" })),
   recipe: Id,
+  workflow: opt(Schema.Struct({ path: PortablePath, revision: Schema.String, policy: Recipe, owner: opt(Schema.String) })),
   budget: Schema.NullOr(Id),
   created: Schema.String,
   brief: Stamp,
@@ -157,6 +159,11 @@ export type Run = typeof Run.Type
 export const latestRecord = (run: Run, step: string): StepRecord | undefined => run.steps[step]?.records.at(-1)
 
 /** `<id>:<n>`, the way one run names another. */
+const validSubject = Schema.is(SubjectId)
+export const isAttemptKey = (reference: string): boolean => {
+  const [subject, attempt, ...rest] = reference.split(":")
+  return validSubject(subject) && rest.length === 0 && /^[1-9][0-9]*$/.test(attempt ?? "") && Number.isSafeInteger(Number(attempt))
+}
 export const runKey = (run: { readonly id: string; readonly n: number }): string => `${run.id}:${run.n}`
 
 /** Job states that still hold their estimate and block a second submission of the same request. */

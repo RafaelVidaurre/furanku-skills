@@ -2,6 +2,7 @@
 // when something is wrong, what to do about it. It changes nothing.
 import * as Command from "effect/cli/Command"
 import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
 import { Output } from "../kernel/cli.ts"
 import type { ToolError } from "../kernel/errors.ts"
 import { Executables } from "../kernel/Executable.ts"
@@ -9,6 +10,7 @@ import { Git } from "../kernel/Git.ts"
 import { isRecord } from "../kernel/hash.ts"
 import { ProjectFiles } from "../kernel/ProjectFiles.ts"
 import { Checks } from "./checks/Checks.ts"
+import { Id } from "./common.ts"
 import { described } from "./cliSupport.ts"
 import { Config } from "./config/Config.ts"
 import { Engine } from "./engine/Engine.ts"
@@ -17,6 +19,7 @@ import { Providers } from "./providers/Providers.ts"
 import { spendState } from "./providers/spend.ts"
 import { resolveGuide } from "./recipes/guides.ts"
 import { Recipes } from "./recipes/Recipes.ts"
+import { workflowContract } from "./recipes/workflowContract.ts"
 import { recipeProblems } from "./recipes/resolve.ts"
 import { listJobs } from "./runs/jobs.ts"
 import { Runs } from "./runs/Runs.ts"
@@ -132,6 +135,31 @@ export const diagnose: Effect.Effect<ReadonlyArray<DoctorLine>, never, Toolkit |
       : line("configuration", "ok", `${CONFIG_FILE} is valid; review mode ${state.success.config.review.mode}`)
   ])
   add(yield* section("machine paths", Effect.map(configs.local, (local) => [line("machine paths", "ok", Object.keys(local).length === 0 ? `no ${LOCAL_FILE}; tools are found on PATH` : `${LOCAL_FILE} is valid`)])))
+
+  if (ready) {
+    add(yield* section("workflows", Effect.gen(function*() {
+      if (!(yield* files.exists(".overmaind/workflows/jam"))) return []
+      let count = 0
+      const errors: string[] = []
+      for (const entry of yield* files.list(".overmaind/workflows/jam")) {
+        if (entry.kind !== "file" || !entry.name.endsWith(".md")) continue
+        const id = entry.name.slice(0, -3)
+        if (!Schema.is(Id)(id)) continue
+        const result = yield* Effect.result(workflowContract(id, ready.toolkit))
+        if (result._tag === "Failure") { errors.push(result.failure.message); continue }
+        if (!result.success) continue
+        count++
+        for (const step of result.success.resolved.steps) {
+          if (!step.guide) continue
+          const guide = yield* resolveGuide(step.guide)
+          if (guide.problem) errors.push(`${entry.name} ${step.id}: ${guide.problem}`)
+        }
+      }
+      return [errors.length
+        ? line("workflows", "fail", errors.join("; "), "Check the authored workflow and its shared steps with jam run contract <workflow> --json")
+        : line("workflows", "ok", `${count} authored Jam workflows valid`)]
+    })))
+  }
 
   add(yield* section("recipes", Effect.gen(function*() {
     const recipes = yield* Recipes

@@ -9,7 +9,7 @@ A **line** is `{id, speaker, text}` in one of the project's lines files, named `
 
 You cannot hear. Report what was measured (length, level, what the transcriber heard); only a person says how a line sounds.
 
-`jam` is `node tools/jam/jam.mjs`. The work runs inside a run of the `voice-line` recipe: the `jam-recipe` skill covers setup, runs and gates, and `jam run next <id>` always names the step. Flags are in `jam audio voice <command> --help`. The file formats and the rules shared with sound effects (review by ear, spending, refusals and lost answers, the transcript check) are in `tools/jam/docs/audio.md`.
+`jam` is `node tools/jam/jam.mjs`. Start `jam/voice-lines` through `jam-recipe` and follow the current visit. Use its exact `subject:attempt` wherever a command takes a run. Flags are in `jam audio voice <command> --help`. The file formats and the rules shared with sound effects (review by ear, spending, refusals and lost answers, the transcript check) are in `tools/jam/docs/audio.md`.
 
 ## 1. Pick the lines
 
@@ -39,8 +39,8 @@ Done when each chosen line has the performance you intend, or none on purpose.
 
 ## 4. Voice the lines
 
-1. Start the run: `jam run start voice-line <batch name> --brief-text "<which lines, for what>"`. For a single line, name the run with the line's id.
-2. Price it: `jam audio voice speak --run <id> [<line> ...] --reviewed --dry-run`. Without lines it takes every missing and stale line. It prints the text each line would send and a `cost:` line, and sends nothing. Settle the approval as `tools/jam/docs/audio.md#spending` says.
+1. Use the workflow’s `speak` start for generation or its `recorded` start for supplied takes. For a single line, name the run with the line's id.
+2. Price it: `jam audio voice speak --run <attempt> [<line> ...] --reviewed --dry-run`. Without lines it takes every missing and stale line. It prints the text each line would send and a `cost:` line, and sends nothing. Settle the approval as `tools/jam/docs/audio.md#spending` says.
 3. Speak: the same command without `--dry-run`. It opens and settles the provider jobs, keeps each original, processes each take and records the run's `voice` step. `--takes <n>` asks for several takes of each line when the read matters; a take cannot be reproduced.
 
 A recording an actor made costs nothing: copy the file into the project, then `jam audio voice process <line> --file <path> --creator "<who>" --license "<rights>"`.
@@ -65,17 +65,17 @@ Done when no chosen line shows `mismatch` or `unchecked`.
 
 ## 6. A person listens
 
-1. `jam audio voice process --run <id>` records the processed lines on the run. It refuses while a line is off the loudness target, stale, mismatched or unchecked, and says which.
+1. `jam audio voice process --run <attempt>` records the processed lines on the run. It refuses while a line is off the loudness target, stale, mismatched or unchecked, and says which.
 2. Ask for the verdict as `tools/jam/docs/audio.md#listening-and-review` says, with each line's text beside its file.
 3. Act on what they say: another performance or voice setting and a new take (steps 3 and 4), or `jam audio voice process <line> --take <n>` to make another take stand for the line. Record and ask again.
 
-Done when `jam run status <id>` shows the process step accepted by a person, or the report names the verdict it is waiting for with its link.
+Done when `jam run status <attempt>` shows the process step accepted by a person, or the report names the verdict it is waiting for with its link.
 
 ## 7. Finish the run
 
-Follow `jam run next <id>` to the end: it imports into the engine when the project's engine adapter can, and otherwise the run ends at the processed files. Each line's word timings are in its `unit.json` for subtitles and lip movement.
+Follow the workflow’s import and delivery visits. The engine check selects the import or records why it was skipped. Each line's word timings are in its `unit.json` for subtitles and lip movement.
 
-Done when `jam run next <id>` says the run is delivered or has nothing left, and your report gives: the lines voiced with their files, who accepted them, what was spent with which provider, and anything still open with its next command.
+Done when the workflow finishes and `jam run status <attempt>` confirms delivery, and your report gives: the lines voiced with their files, who accepted them, what was spent with which provider, and anything still open with its next command.
 
 ## When the voice target or the audio format changes
 

@@ -65,7 +65,7 @@ A DCC step (retopology, unwrapping, baking, conversion) done on this machine is 
 
 ## Trying a provider
 
-`jam run start provider-test <id> --brief-text "..."` runs the `provider-test` recipe: one paid job inside the normal caps, to prove a provider works on this machine. Its output is test evidence; it cannot be delivered or used as content.
+Start `jam pipeline start jam/provider-test --input '<JSON>'` with `subject`, `provider`, `operation` and the person's `authorized` words. The diagnostic permits one job within normal spending caps and accepts only its own succeeded job as evidence. Its results cannot be delivered or reused as content.
 
 ## Adding a provider
 

@@ -74,14 +74,15 @@ export class RunCatalog extends Context.Service<RunCatalog, {
           const known = new Map<string, ResolvedRecipe | null>()
           const attempts = new Map<string, Array<Attempt>>()
           for (const ref of scan.runs) {
-            if (!known.has(ref.run.recipe)) {
-              const recipe = yield* Effect.result(recipes.get(ref.run.recipe))
-              known.set(ref.run.recipe, recipe._tag === "Success" ? recipe.success : null)
+            const key = ref.run.workflow ? ref.path : ref.run.recipe
+            if (!known.has(key)) {
+              const recipe = yield* Effect.result(recipes.forRun(ref.run))
+              known.set(key, recipe._tag === "Success" ? recipe.success : null)
               if (recipe._tag === "Failure") {
                 problems.push({ subject: ref.path, error: recipe.failure.message, recovery: recipe.failure.fix ?? `restore recipe ${ref.run.recipe}; runs that use it are left out until then` })
               }
             }
-            const recipe = known.get(ref.run.recipe)
+            const recipe = known.get(key)
             if (recipe == null || !recipe.deliverable) continue
             attempts.set(ref.run.id, [...(attempts.get(ref.run.id) ?? []), { ref, recipe }])
           }

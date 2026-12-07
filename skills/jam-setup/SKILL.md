@@ -5,7 +5,7 @@ description: Install, upgrade and configure the jam game-content toolkit in a pr
 
 # Jam setup
 
-The jam skills share one toolkit that lives inside the project (by default `tools/jam/`): the `jam` command, the recipes, the content catalog and the reference docs the skills point to. This skill installs it and settles only what the next task needs: the catalog needs the toolkit alone; the asset pipeline (recipes, generation, Blender steps) needs more on this machine. `jam` below is `node tools/jam/jam.mjs`.
+The jam skills share one toolkit that lives inside the project (by default `tools/jam/`): the `jam` command, the run ledger, the content catalog and the reference docs the skills point to. This skill installs it and settles only what the next task needs: the catalog needs the toolkit alone; the asset pipeline (workflows, generation, Blender steps) needs more on this machine. `jam` below is `node tools/jam/jam.mjs`.
 
 The skills work as a set: `jam-recipe` is where work starts, and it names the others as steps need them. When a skill a step names is not installed, `npx skills add rafaelvidaurre/furanku-skills --skill <name>` and reload skills.
 
@@ -23,14 +23,14 @@ When upgrading a project with existing `jam pipeline` runs from a toolkit older 
 
 ```
 node <this skill's folder>/scripts/install.mjs            # the toolkit: what the catalog and the jam command need
-node <this skill's folder>/scripts/install.mjs --recipes  # also the asset pipeline
+node <this skill's folder>/scripts/install.mjs --workflows  # also the asset pipeline
 ```
 
-Without `--recipes` it copies the toolkit folder and installs its Node packages, and changes nothing else in the project. With `--recipes`, or in a project that already has `jam.config.json`, it also makes Python's imaging packages available, finds Blender, adds ignore rules for jam's scratch folder and `jam.local.json` to `.gitignore`, lists the jam plugin in an existing `catalog.config.json`, and ends with `jam doctor`. It never writes Git LFS rules, never creates catalog files (`jam catalog init` does, from the `jam-catalog` skill), and never signs in, spends or commits. The same command upgrades an installed toolkit.
+Without `--workflows` it copies the toolkit folder and installs its Node packages, and changes nothing else in the project. With `--workflows`, or in a project that already has `jam.config.json`, it installs the workflows and reusable steps under `.overmaind/`, reports any preserved project Markdown under `workflows.preserved`, makes Python's imaging packages available, finds Blender, adds ignore rules for jam's scratch folder and `jam.local.json` to `.gitignore`, lists the jam plugin in an existing `catalog.config.json`, and ends with `jam doctor`. It never writes Git LFS rules, never creates catalog files (`jam catalog init` does, from the `jam-catalog` skill), and never signs in, spends or commits. The same command upgrades an installed toolkit.
 
 | Flag | Use |
 | --- | --- |
-| `--recipes` | Set up the asset pipeline as well, when the work is generating or processing content |
+| `--workflows` | Set up the asset pipeline as well, when the work is generating or processing content |
 | `--project <dir>` | The project, when not the current Git checkout |
 | `--dir <folder>` | Install somewhere other than `tools/jam` (project-relative). The project remembers it |
 | `--check` | Report what is installed and change nothing |
@@ -46,7 +46,7 @@ Done when `complete` is true and each entry in `fixes` is either fixed or told t
 For the asset pipeline, when `jam.config.json` is missing (catalog-only work skips this step):
 
 1. `jam setup` prints the defaults. Ask one thing now: **where content lives** (work folder `Art/.scratch`, delivered folder `Art/Assets`, unless the project already keeps art elsewhere). Style, budgets, routes and spending are decided when the work first needs them.
-2. Defaults accepted: `jam setup --defaults`. Otherwise write the fields that differ to a JSON file, `jam setup --from <file>`, delete the file, and run the installer again with `--recipes` so the ignore rules follow the chosen folders.
+2. Defaults accepted: `jam setup --defaults`. Otherwise write the fields that differ to a JSON file, `jam setup --from <file>`, delete the file, and run the installer again with `--workflows` so the ignore rules follow the chosen folders.
 3. `jam doctor`.
 
 Done when `jam doctor` has no failing line, or each failing line is named to the person with its printed fix.
@@ -85,15 +85,15 @@ Done when `jam config show spend` (or `review`) shows the person's choice and yo
 
 ## 7. Upgrading a project
 
-Fix reusable skill, toolkit and adapter defects in the furanku-skills source repository. Never patch installed copies. After the fix ships, install the affected skills from the release with `npx skills add RafaelVidaurre/furanku-skills@<tag> --skill <names...>`. Rerun this installer for toolkit changes and the adapter skill’s installation command for adapter changes. Keep project-specific behavior in the project’s recipes, configuration or own adapter.
+Fix reusable skill, toolkit and adapter defects in the furanku-skills source repository. Never patch installed copies. After the fix ships, install the affected skills from the release with `npx skills add RafaelVidaurre/furanku-skills@<tag> --skill <names...>`. Rerun this installer for toolkit changes and the adapter skill’s installation command for adapter changes. Keep project-specific behavior in the project’s workflow Markdown, configuration or own adapter.
 
-Step 2 does the upgrade (with `--recipes` when the project uses the asset pipeline). A version 1 configuration is migrated with it, and what could not be carried over exactly is listed under `configuration.notes`: pass those notes on to the person. To see the configuration change before it is written, run the installer with `--no-deps` (it replaces the toolkit and leaves `jam.config.json` alone), then `jam config migrate --dry-run`, then `jam config migrate`. What moves where, and how version 1 commands map to version 2: `tools/jam/docs/setup.md#upgrading-from-version-1`.
+Step 2 does the upgrade (with `--workflows` when the project uses the asset pipeline). A version 1 configuration is migrated with it, and what could not be carried over exactly is listed under `configuration.notes`: pass those notes on to the person. To see the configuration change before it is written, run the installer with `--no-deps` (it replaces the toolkit and leaves `jam.config.json` alone), then `jam config migrate --dry-run`, then `jam config migrate`. What moves where, and how version 1 commands map to version 2: `tools/jam/docs/setup.md#upgrading-from-version-1`.
 
 When `jam doctor` warns on `skill names`, the project still has skills under names that changed: follow `tools/jam/docs/setup.md#renamed-skills`.
 
 When the summary says `needs migration: run jam catalog migrate`, the catalog's files are in an older format: follow `tools/jam/docs/catalog-migration.md`.
 
-Done when `jam doctor` and `jam recipe check` pass with `skill names` ok, `jam run status` lists the project's open runs, and `jam catalog run problems` lists nothing that names an older toolkit.
+Done when `jam doctor` and `jam pipeline validate` pass with `skill names` ok, `jam run status` lists the project's open runs, and `jam catalog run problems` lists nothing that names an older toolkit.
 
 ## 8. Return to the task
 

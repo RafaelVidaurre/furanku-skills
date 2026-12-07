@@ -2,8 +2,13 @@
 import * as Effect from "effect/Effect"
 import { fail, type ToolError } from "../../kernel/errors.ts"
 import { nowIso } from "../../kernel/Ids.ts"
+import { isRecord, isUnder } from "../../kernel/hash.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { Stamps } from "../../kernel/Stamps.ts"
+import { decode } from "../../kernel/decode.ts"
+import { SubjectId } from "../common.ts"
+import { type OpeningRoute, workflowContract } from "../recipes/workflowContract.ts"
+import { enablePublications } from "./publication.ts"
 import { Checks } from "../checks/Checks.ts"
 import { Config } from "../config/Config.ts"
 import type { JamConfig } from "../config/schema.ts"
@@ -15,6 +20,9 @@ import { type Run, runKey } from "./schema.ts"
 
 export interface StartInput {
   readonly recipe: string
+  readonly legacyRecipe?: boolean
+  readonly opening?: OpeningRoute | undefined
+  readonly workflowOwner?: string
   readonly id: string
   readonly brief?: string | undefined
   readonly briefText?: string | undefined
@@ -29,6 +37,7 @@ export interface StartInput {
 export interface StartResult {
   readonly id: string
   readonly n: number
+  readonly attempt: string
   readonly run: string
   readonly dir: string
   readonly recipe: string
@@ -52,14 +61,35 @@ const budgetFor = (config: JamConfig, recipe: ResolvedRecipe, asked: string | un
 }
 
 export const startRun = (input: StartInput): Effect.Effect<StartResult, ToolError, Runs | Recipes | Config | Checks | Stamps | ProjectFiles> =>
-  Effect.gen(function*() {
+  Effect.scoped(Effect.gen(function*() {
     const runs = yield* Runs
     const files = yield* ProjectFiles
     const config = yield* (yield* Config).load
-    const recipe = yield* (yield* Recipes).get(input.recipe)
-    const known = new Set((yield* (yield* Checks).list).map((check) => check.id))
-    const broken = recipeProblems(recipe, { checks: known, guides: new Map() })
-    if (broken.length > 0) return yield* fail("invalid", broken.map((problem) => problem.message).join("; "), { fix: `"jam recipe check ${recipe.id}" lists what to correct` })
+    yield* decode(SubjectId, {what: "subject id"})(input.id)
+    // The existing project ledger lock also serializes attempt allocation across callers.
+    yield* runs.ledgerLock
+    if (input.workflowOwner) {
+      const prior = (yield* runs.scan).runs.find(ref => ref.run.workflow?.owner === input.workflowOwner)
+      if (prior) {
+        if (prior.run.id !== input.id || prior.run.recipe !== input.recipe || prior.run.entry !== input.from) return yield* fail("conflict", "This workflow already owns a different Jam attempt")
+        return {id: prior.run.id, n: prior.run.n, attempt: runKey(prior.run), run: prior.path, dir: prior.dir, recipe: prior.run.recipe, budget: prior.run.budget, notes: [], next: `jam run next ${runKey(prior.run)}`}
+      }
+    }
+    const contract = input.legacyRecipe || input.recipe.startsWith("builtin:") ? null : yield* workflowContract(input.recipe, config.toolkit, input.opening)
+    if (input.workflowOwner && !contract) return yield* fail("invalid", `No jam-workflow contract in ${input.recipe}`)
+    if (!contract && !input.legacyRecipe && !input.recipe.startsWith("builtin:")) {
+      const marker = `${config.toolkit}/.jam-toolkit.json`
+      const installed = (yield* files.exists(marker)) ? yield* files.readJson(marker) : null
+      if (isRecord(installed) && isRecord(installed.workflows)) {
+        return yield* fail("not_found", `No Jam workflow contract for ${input.recipe}`, {fix: "Use jam pipeline list, or give --legacy-recipe for a JSON recipe"})
+      }
+    }
+    const recipe = contract?.resolved ?? (yield* (yield* Recipes).get(input.recipe))
+    if (!contract) {
+      const known = new Set((yield* (yield* Checks).list).map(check => check.id))
+      const broken = recipeProblems(recipe, {checks: known, guides: new Map()})
+      if (broken.length) return yield* fail("invalid", broken.map(problem => problem.message).join("; "), {fix: `jam recipe check ${recipe.id}`})
+    }
     for (const step of [...input.human, ...(input.from === undefined ? [] : [input.from])]) {
       yield* Effect.try({ try: () => stepOf(recipe, step), catch: (cause) => cause as ToolError })
     }
@@ -79,8 +109,16 @@ export const startRun = (input: StartInput): Effect.Effect<StartResult, ToolErro
     }
     const { budget, note } = yield* budgetFor(config, recipe, input.budget)
     const scratch = recipe.roots.scratch ?? config.roots.scratch
+    if (contract) {
+      const searchable = [config.roots.scratch, config.roots.delivered, ...config.roots.scan]
+      for (const root of [...Object.values(recipe.roots), ...(input.dir ? [input.dir] : [])]) {
+        if (!searchable.some(base => root === base || isUnder(base, root))) return yield* fail("invalid", `Add ${root} to roots.scan so the attempt remains discoverable after a workflow edit`)
+      }
+      yield* enablePublications(config)
+    }
     const attempt = yield* runs.nextAttempt(input.id, scratch)
     const dir = input.dir ?? attempt.dir
+    if (yield* files.exists(`${dir}/run.json`)) return yield* fail("conflict", `${dir}/run.json already exists`)
     const briefPath = input.brief ?? `${dir}/brief.md`
     if (input.briefText !== undefined) {
       if (input.briefText.trim() === "") return yield* fail("invalid", "--brief-text is empty")
@@ -91,11 +129,12 @@ export const startRun = (input: StartInput): Effect.Effect<StartResult, ToolErro
       id: input.id,
       n: attempt.n,
       recipe: recipe.id,
+      ...(contract ? {workflow: {...contract.snapshot, ...(input.workflowOwner ? {owner: input.workflowOwner} : {})}} : {}),
       budget,
       created: yield* nowIso,
       brief: yield* (yield* Stamps).stamp(briefPath),
       style: { revision: config.style.revision ?? null },
-      human: [...new Set(input.human)],
+      human: [...new Set([...input.human, ...(contract ? recipe.steps.filter(step => step.review === "human").map(step => step.id) : [])])],
       ...(input.from === undefined ? {} : { entry: input.from }),
       steps: {},
       jobs: []
@@ -104,14 +143,15 @@ export const startRun = (input: StartInput): Effect.Effect<StartResult, ToolErro
     return {
       id: run.id,
       n: run.n,
+      attempt: runKey(run),
       run: ref.path,
       dir,
       recipe: recipe.id,
       budget,
       notes: [...(note === null ? [] : [note]), ...styleNotes],
-      next: `jam run next ${run.id}`
+      next: `jam run next ${runKey(run)}`
     }
-  })
+  }))
 
 export interface SetInput {
   readonly run: string

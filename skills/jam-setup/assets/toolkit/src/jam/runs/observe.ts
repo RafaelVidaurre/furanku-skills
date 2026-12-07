@@ -7,15 +7,16 @@ import * as Effect from "effect/Effect"
 import { Output } from "../../kernel/cli.ts"
 import { attempt, fail } from "../../kernel/errors.ts"
 import { isRecord } from "../../kernel/hash.ts"
+import { described } from "../cliSupport.ts"
 import { describeNext } from "./next.ts"
 import { reviewedStatus } from "./review.ts"
 import { Runs } from "./Runs.ts"
-import { latestRecord } from "./schema.ts"
+import { isAttemptKey, latestRecord } from "./schema.ts"
 import { isSettled, type Next } from "./status.ts"
 
 export const observe = Command.make("observe", {}, () => Effect.gen(function*() {
   const input: unknown = yield* attempt("read workflow check input", () => JSON.parse(readFileSync(0, "utf8")), "invalid")
-  if (!isRecord(input) || typeof input.run !== "string" || !/^[a-z0-9-]+:[1-9][0-9]*$/.test(input.run) || typeof input.recipe !== "string") {
+  if (!isRecord(input) || typeof input.run !== "string" || !isAttemptKey(input.run) || typeof input.recipe !== "string") {
     return yield* fail("invalid", "Pass a recipe and an exact Jam run as subject:attempt")
   }
   const opened = yield* (yield* Runs).open(input.run)
@@ -65,4 +66,4 @@ export const observe = Command.make("observe", {}, () => Effect.gen(function*() 
   // Existing project graphs route both actions through their work branch.
   const outcome = input.separateReview === true && action.action === "review" ? "review" : "work"
   return yield* report(outcome, { ...details, commands, record: step.record, reason: step.reason })
-})).pipe(Command.withDescription("Read JSON workflow inputs from stdin and report the Jam record, gate or pending jobs for this visit."))
+})).pipe(described("Read legacy workflow inputs from stdin and report the Jam record, gate or pending jobs for this visit.", "jam run observe --json"))

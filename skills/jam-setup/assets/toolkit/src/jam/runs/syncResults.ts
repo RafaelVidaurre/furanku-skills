@@ -8,7 +8,7 @@ import { Recipes } from "../recipes/Recipes.ts"
 import { jam } from "./handoff.ts"
 import { stageRecord } from "./publication.ts"
 import { Runs, type RunRef } from "./Runs.ts"
-import { runKey } from "./schema.ts"
+import { isAttemptKey, runKey } from "./schema.ts"
 
 type Fields = Record<string, unknown>
 interface HistoryVisit {
@@ -44,7 +44,7 @@ export function targets(history: History, onlyVisit?: string): Target[] {
     const {inputs: i, result: r} = visit
     const recipe = history.inputs.recipe ?? i.recipe
     if (!visit.ended || visit.children.length || !isRecord(r) || typeof r.record !== "string"
-      || typeof recipe !== "string" || typeof i.run !== "string" || !/^[a-z0-9-]+:[1-9][0-9]*$/.test(i.run)
+      || typeof recipe !== "string" || typeof i.run !== "string" || !isAttemptKey(i.run)
       || (history.inputs.run !== undefined && history.inputs.run !== i.run)) continue
     const common = {run: history.run, visit: visit.id, attempt: i.run, recipe, record: r.record, publications: visit.publications ?? []}
     if (visit.outcome === "settled" && r.outcome === "settled" && typeof i.step === "string" && r.step === i.step && i.recipe === recipe) {
@@ -124,7 +124,7 @@ export const syncResults = (rootRun: string, dryRun: boolean, onlyVisit?: string
         const {step, imported} = matches[0]!
         const relation = imported ? "supplied" : target.relation
         const resolved = {...row, step, relation}
-        const recipe = yield* recipes.get(target.recipe)
+        const recipe = yield* recipes.forRun(matches[0]!.ref.run)
         const prepare = (preview: boolean) => Effect.firstSuccessOf(matches.map(({ref}) =>
           stageRecord({ref, recipe, config}, step, target.record, {dryRun: preview})))
         // Predict first when receipts exist: repeating a sync then performs no store writes at all.

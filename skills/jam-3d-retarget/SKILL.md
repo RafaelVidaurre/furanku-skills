@@ -1,6 +1,6 @@
 ---
 name: jam-3d-retarget
-description: Retarget animation from one humanoid skeleton onto another, each described by a landmark map. Converts BVH and FBX motion to glTF, aligns the two rest poses (A-pose, T-pose or anything between) before transferring rotations chain by chain, scales hips travel by leg length, carries bones stretched by translation on request, holds planted feet with IK, keeps bones the maps leave out at rest, and fails a run whose limbs do not follow the source; writes the target rig as a glTF file carrying the animations, a report and a rendered sheet. Use when the user asks to retarget an animation onto a rigged character, or when a recipe run reaches its retarget step.
+description: Retarget animation from one humanoid skeleton onto another, each described by a landmark map. Converts BVH and FBX motion to glTF, aligns the two rest poses (A-pose, T-pose or anything between) before transferring rotations chain by chain, scales hips travel by leg length, carries bones stretched by translation on request, holds planted feet with IK, keeps bones the maps leave out at rest, and fails a run whose limbs do not follow the source; writes the target rig as a glTF file carrying the animations, a report and a rendered sheet. Use when the user asks to retarget an animation onto a rigged character, or when a Jam workflow reaches its retarget step.
 ---
 
 # Retargeting
@@ -9,13 +9,13 @@ Four words carry this skill. A **landmark map** says which bone of a skeleton st
 
 It reads any glTF skeleton with animations (BVH and FBX are converted first) and writes the target as a self-contained `.glb` with the retargeted animations. Both skeletons must stand upright facing `+Z` in glTF's frame (metres, `+Y` up, `+X` is the character's left); the run checks that, to the tolerance [references/method.md](references/method.md#rest-poses) states. A clip meant for delivery must also meet the clip format of the `jam-3d-animate` skill: retarget one animation per output file (`--animation`) at the spec's frame rate.
 
-`<S>` is this skill's `scripts/` folder. Commands are written for a project with the jam toolkit, where `jam` is `node tools/jam/jam.mjs` and paths are project-relative (when the toolkit is missing and wanted, use the `jam-setup` skill with `--recipes`, `npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). Without the toolkit the same scripts run as `python3 <script> <arguments>` and `blender --background --python-exit-code 1 --python <script> -- <arguments>`; each script's header lists its arguments.
+`<S>` is this skill's `scripts/` folder. Commands are written for a project with the jam toolkit, where `jam` is `node tools/jam/jam.mjs` and paths are project-relative (when the toolkit is missing and wanted, use the `jam-setup` skill with `--workflows`, `npx skills add rafaelvidaurre/furanku-skills --skill jam-setup` when that skill is not installed). Without the toolkit the same scripts run as `python3 <script> <arguments>` and `blender --background --python-exit-code 1 --python <script> -- <arguments>`; each script's header lists its arguments.
 
 **Requirements.** `retarget.py` needs Python 3 with numpy (`python3 -c "import numpy"` exits 0). Blender is needed only to convert BVH or FBX and to render evidence (`blender --version` prints a version; `jam doctor` reports it in a jam project); the scripts were written and run with Blender 5.1. When Blender is missing, a glTF source still retargets; ask the person before installing it.
 
 ## Retarget a clip
 
-1. **Settle the inputs.** In a recipe run, the source is the clip the `motion` step recorded and the target and its map are the clip spec's `rig.model` and `rig.map`; `jam run where <id>` prints the path of the run record that lists them.
+1. **Settle the inputs.** In a Jam workflow, the source is the clip the `motion` step recorded and the target and its map are the clip spec's `rig.model` and `rig.map`; `jam run where <attempt>` prints the path of the run record that lists them.
    - The source: a `.glb` or `.gltf` holding a skeleton and one or more animations, or a BVH or FBX file (step 2). Convert any other format to glTF in the tool that made it.
    - The target: the rigged `.glb` or `.gltf` the animation goes onto. Its existing animations are dropped unless you pass `--keep-target-animations`.
    - Two landmark maps, one per skeleton, passed as file paths. Read [references/maps.md](references/maps.md) for the format, where maps come from and how to write one.
@@ -54,9 +54,9 @@ It reads any glTF skeleton with animations (BVH and FBX are converted first) and
 
    Done when `evidence-manifest.json` has `"playbackCheckPassed": true` and you can state for every row of every sheet that it is sound, or which fault it shows (a fault sends you to [references/troubleshooting.md](references/troubleshooting.md)). Without Blender this step cannot run: the report is then the only evidence, and the record says the sheets were not rendered.
 
-5. **Record.** In a recipe run:
+5. **Record.** On the assigned Jam attempt:
 
-   `jam run record <id> retarget --file clip=<out-dir>/retargeted.glb --evidence report=<out-dir>/retarget-report.json --evidence sheet=<out-dir>/evidence/<animation>-sheet.png --tool "jam-3d-retarget retarget.py, Python <version>, numpy <version>" --note "<source clip, maps, frame rate, translation choice and any stretch it leaves, contacts choice and speed, any tolerance raised and why>" --accept "<what you saw in the sheets>"`
+   `jam run record <attempt> retarget --file clip=<out-dir>/retargeted.glb --evidence report=<out-dir>/retarget-report.json --evidence sheet=<out-dir>/evidence/<animation>-sheet.png --tool "jam-3d-retarget retarget.py, Python <version>, numpy <version>" --note "<source clip, maps, frame rate, translation choice and any stretch it leaves, contacts choice and speed, any tolerance raised and why>" --accept "<what you saw in the sheets>"`
 
    Done when the command reports the step recorded. Outside a run, done when the person has the retargeted file, the report, the sheets and your row-by-row finding.
 

@@ -8,6 +8,8 @@ import { fail } from "../../kernel/errors.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { csv, described, flag, many, maybe, text } from "../cliSupport.ts"
 import type { EngineAsset } from "../engine/schema.ts"
+import { Config } from "../config/Config.ts"
+import { workflowContract } from "../recipes/workflowContract.ts"
 import { lines, pairs, table } from "../text.ts"
 import { deliverRun } from "./deliver.ts"
 import { listJobs, openJob, updateJobState } from "./jobs.ts"
@@ -16,10 +18,11 @@ import { recordSteps } from "./record.ts"
 import { requestReview, reviewedStatus, reviewStep, skipStep } from "./review.ts"
 import { syncResults } from "./syncResults.ts"
 import { stageRecord } from "./publication.ts"
+import { openWorkflow } from "./openWorkflow.ts"
 import { bindReview, watchReview } from "./bindReview.ts"
 import { observe } from "./observe.ts"
 import { Runs } from "./Runs.ts"
-import { runKey } from "./schema.ts"
+import { isAttemptKey, runKey } from "./schema.ts"
 import { setRun, startRun } from "./start.ts"
 import type { RunStatus, StepStatus } from "./status.ts"
 
@@ -30,7 +33,7 @@ const publish = Command.make("publish", {
   run: Argument.String("attempt"), step: stepArg,
   record: Flag.String("record").pipe(Flag.withDescription("Exact record ID returned by jam run record"))
 }, ({ run, step, record }) => Effect.gen(function*() {
-  if (!/^[a-z0-9-]+:[1-9][0-9]*$/.test(run)) return yield* fail("invalid", "Supply the exact Jam attempt as subject:attempt")
+  if (!isAttemptKey(run)) return yield* fail("invalid", "Supply the exact Jam attempt as subject:attempt")
   const context = yield* (yield* Runs).open(run)
   const result = yield* stageRecord(context, step, record)
   yield* (yield* Output).emit(result, result.receipt ?? "No visual outputs on this record.")
@@ -84,8 +87,16 @@ const statusText = (status: RunStatus): string =>
     status.delivered ? `delivered; a change starts a new attempt: jam run start ${status.recipe} ${status.id} --brief <file>` : `next: jam run next ${status.id}`
   )
 
+const contract = Command.make("contract", {workflow: Argument.String("workflow")}, ({workflow}) => Effect.gen(function*() {
+  const config = yield* (yield* Config).load
+  const contract = yield* workflowContract(workflow, config.toolkit)
+  if (!contract) return yield* fail("not_found", `No jam-workflow contract for ${workflow}`)
+  yield* (yield* Output).emit(contract.snapshot)
+})).pipe(described("Read and validate the evidence contract a new workflow attempt would freeze.", "jam run contract 3d-prop --json"))
+
 const start = Command.make("start", {
-  recipe: Argument.String("recipe").pipe(Argument.withDescription("Recipe id; \"jam recipe list\" says what each is for")),
+  recipe: Argument.String("workflow").pipe(Argument.withDescription("Jam workflow name or legacy recipe id")),
+  legacyRecipe: flag("legacy-recipe", "Open a JSON recipe explicitly during migration"),
   id: Argument.String("id").pipe(Argument.withDescription("Subject id: what is being made, e.g. oak-barrel")),
   brief: text("brief", "File that says what is wanted"),
   briefText: text("brief-text", "The brief itself, written to brief.md in the run folder"),
@@ -97,6 +108,7 @@ const start = Command.make("start", {
   Effect.gen(function*() {
     const result = yield* startRun({
       recipe: input.recipe,
+      legacyRecipe: input.legacyRecipe,
       id: input.id,
       brief: maybe(input.brief),
       briefText: maybe(input.briefText),
@@ -105,15 +117,22 @@ const start = Command.make("start", {
       from: maybe(input.from),
       dir: maybe(input.dir)
     })
-    yield* (yield* Output).emit(result, lines(`started ${result.id}:${result.n} with recipe ${result.recipe}`, result.run, ...result.notes.map((note) => `note: ${note}`), `next: ${result.next}`))
+    yield* (yield* Output).emit(result, lines(`started ${result.attempt} (${result.recipe})`, result.run, ...result.notes.map((note) => `note: ${note}`), `next: ${result.next}`))
   })).pipe(described(
-    "Start a run: one attempt of a recipe for one subject. Give the brief as a file or as text.",
-    `jam run start prop oak-barrel --brief-text "A weathered oak barrel, about 1 m tall"`
+    "Open one ledger attempt from a workflow contract. Start the graph itself with jam pipeline start.",
+    `jam run start 3d-prop oak-barrel --brief-text "A weathered oak barrel, about 1 m tall"`
   ))
 
 const next = Command.make("next", { id: runId }, ({ id }) =>
   Effect.gen(function*() {
-    const { context, status } = yield* reviewedStatus(yield* (yield* Runs).open(id))
+    const opened = yield* (yield* Runs).open(id)
+    const owner = opened.ref.run.workflow?.owner
+    if (owner) {
+      const command = `jam pipeline resume ${owner} --json`
+      const result = {id: opened.ref.run.id, n: opened.ref.run.n, run: opened.ref.path, action: "workflow", workflow: owner, command}
+      return yield* (yield* Output).emit(result, `${runKey(opened.ref.run)}: resume its assigned workflow visit with ${command}`)
+    }
+    const { context, status } = yield* reviewedStatus(opened)
     const report = yield* describeNext(context, status)
     const step = report.step
     yield* (yield* Output).emit(report, lines(
@@ -132,7 +151,7 @@ const next = Command.make("next", { id: runId }, ({ id }) =>
       ...report.commands.map((entry) => `${entry.when}:\n  ${entry.command}`)
     ))
   })).pipe(described(
-    "Say what to do next for a run: the step, its skill and guide, required outputs, checks, gate, and the command that records it.",
+    "Resume the owning workflow, or show the next ledger operation for an attempt without a workflow owner.",
     "jam run next oak-barrel"
   ))
 
@@ -250,9 +269,9 @@ const review = Command.make("review", {
     `jam run review oak-barrel concept --accept --relay "chat: yes, go with the second one"`
   ))
 
-const request = Command.make("request-review", { id: runId, step: stepArg }, (input) =>
+const request = Command.make("request-review", { id: runId, step: stepArg, record: text("record", "Exact candidate to submit") }, (input) =>
   Effect.gen(function*() {
-    const result = yield* requestReview({ run: input.id, step: input.step })
+    const result = yield* requestReview({ run: input.id, step: input.step, record: maybe(input.record) })
     // The link stands on its own line, so it can be passed on as it is.
     yield* (yield* Output).emit(result, lines(`${result.id}: ${result.step} is waiting for ${result.reviewer === undefined ? "a person" : result.reviewer}'s review at`, result.url ?? result.route, result.url === undefined ? result.hint : null))
   })).pipe(described(
@@ -289,7 +308,7 @@ const unlock = Command.make("unlock", { id: runId }, ({ id }) =>
 
 export const run = Command.make("run").pipe(
   Command.withDescription("Runs: start, see what is next, record steps, review, deliver"),
-  Command.withSubcommands([start, next, status, observe, bindReview, watchReview, publish, sync, where, record, skip, review, request, deliver, set, unlock])
+  Command.withSubcommands([start, contract, openWorkflow, next, status, observe, bindReview, watchReview, publish, sync, where, record, skip, review, request, deliver, set, unlock])
 )
 
 const jobArg = Argument.String("job").pipe(Argument.withDescription("The job's id in the run, e.g. j1"))

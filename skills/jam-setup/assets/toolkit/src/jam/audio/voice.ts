@@ -377,7 +377,7 @@ export const speak = (input: SpeakInput): Effect.Effect<SpeakResult, ToolError, 
         transcript: take.transcript?.status ?? "unchecked", ...(take.transcript?.status === "mismatch" ? { heard: take.transcript.heard } : {})
       })
     }
-    const id = context.ref.run.id
+    const id = context.ref.run.workflow ? runKey(context.ref.run) : context.ref.run.id
     return {
       spending, spoken, unreviewed, charged, transcriptCheck: check, warnings,
       ...(refused === undefined ? {} : { refused }),
