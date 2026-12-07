@@ -11,13 +11,14 @@ import { Ids, nowIso, shortRef } from "../../kernel/Ids.ts"
 import type { Actor, SubmissionItem, SubmissionRecord, DecisionRecord } from "../model/types.ts"
 import { decisionVerdicts } from "../model/verdicts.ts"
 import { type Projection, targetKey } from "../Projection.ts"
-import { findItem } from "../queries/evidence.ts"
+import { findItem } from "../queries/snapshots.ts"
 import { currentDigest, decisionSummary, itemState, partsOf, summaryOf } from "../queries/review.ts"
 import { Records } from "../Records.ts"
 import { reviewRoute } from "../routes.ts"
 import { DecisionSummary, Linked, Rollup, Route, Written } from "../results.ts"
 import { PART_COMMENT_MAX } from "../records/schemas.ts"
 import { targetExists } from "./notes.ts"
+import { releaseAfter } from "./release.ts"
 import { submit } from "./submit.ts"
 
 const VERDICT_WORDS = "approved, changes or rejected (or the project's own review.verdicts)"
@@ -130,6 +131,7 @@ const decideOn = (env: WriteEnv, submission: SubmissionRecord, item: SubmissionI
       ...covered
     }
     yield* (yield* Records).apply([{ type: "create", kind: "decision", record }])
+    yield* releaseAfter(env, [submission.id])
     // The item's new state is the recorded decisions plus this one; no second read is needed.
     return { decision: decisionSummary(record, submission), item: itemState(p, submission, item, [...(p.decisionsByItem.get(item.id) ?? []), record]).summary, route: reviewRoute(submission.id, item.id) }
   })
@@ -196,6 +198,7 @@ export const decideActions = [
           ...(env.requestId !== null && env.requestBinding ? { lastRequestId: env.requestId, lastRequestBinding: env.requestBinding } : {})
         }
         const [updated] = yield* (yield* Records).apply([{ type: "update", kind: "decision", record: next, expectedRevision: input.expectedRevision }])
+        yield* releaseAfter(env, [submission.id])
         const saved = updated as DecisionRecord
         return { decision: decisionSummary(saved, submission), item: itemState(p, submission, item, without(p, current, saved)).summary, route: reviewRoute(submission.id, item.id) }
       })
@@ -216,7 +219,7 @@ export const decideActions = [
         return { deleted: current.id, item: itemState(p, submission, item, without(p, current, null)).summary, route: reviewRoute(submission.id, item.id) }
       })
   ),
-  // Catalog "Review": record on a still-waiting item whose frozen evidence equals current
+  // Catalog "Review": record on a still-waiting item whose submitted parts equal current
   // content; otherwise submit the current content as a new one-item submission and record on
   // that. Revising an earlier decision on a decided item goes through review.decide.
   write(
@@ -243,7 +246,7 @@ export const decideActions = [
           .find(({ item, submission }) => {
             const frozen = p.policy.frozenTargets(item.parts)
             return itemState(p, submission, item).summary.undecided > 0 && frozen.map((part) => part.id).sort().join("\n") === current &&
-              frozen.every((part) => part.evidence.digest === currentDigest(p, target, part.id))
+              frozen.every((part) => part.snapshot.digest === currentDigest(p, target, part.id))
           })
         let submission = waiting?.submission
         let created = false

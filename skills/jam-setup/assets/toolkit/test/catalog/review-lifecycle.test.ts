@@ -28,7 +28,7 @@ test("its submitter corrects a submission's words and framing until someone deci
   assert.deepEqual([fixed.submission.title, fixed.submission.ask, fixed.submission.brief, fixed.submission.limits], ["Helm pass", "Is the helm ready to rig?", null, "No LODs yet."])
   const record = read(dir, `.catalog/reviews/${submission.id}/submission.json`)
   assert.deepEqual([record.revision, record.editedBy.name, record.items[0].text, record.items[0].views[0].caption, record.items[0].views[0].camera.position], [2, "checker", "Visor narrowed.", "Front, close", [0, 1, 3]])
-  assert.deepEqual(record.items[0].parts.map((part: Any) => part.evidence.digest), (await app.run("review.get", { submission: submission.id })).items[0].parts.map((part: Any) => part.evidence.digest))
+  assert.deepEqual(record.items[0].parts.map((part: Any) => part.snapshot.digest), (await app.run("review.get", { submission: submission.id })).items[0].parts.map((part: Any) => part.snapshot.digest))
   // Only its submitter or a person.
   await rejects(W(app, other)("review.update", { submission: submission.id, title: "Mine now" }), "forbidden")
   await W(app, human)("review.update", { submission: submission.id, items: [{ id: boots.id, title: "Iron boots" }] })

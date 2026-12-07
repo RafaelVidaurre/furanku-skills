@@ -1,19 +1,20 @@
 // `jam catalog migrate` on a project made by the toolkit before format 2 (fixtures/migrate-format-1,
 // generated through the public actions of 8c4197d; fixtures/migrate-format-1.answers.json holds what
-// that toolkit answered for it). The migrated project must read the same: the same units, the same
-// review status per part, the same notes on the same targets.
+// that toolkit answered for it), and on a format 2 project, whose copies of submitted files were
+// tracked under .catalog/evidence. The migrated project must read the same: the same units, the
+// same review status per part, the same notes on the same targets, the same submitted bytes.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from "node:fs"
-import { join, relative } from "node:path"
+import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
+import { dirname, join, relative } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { validatePlan } from "../../src/catalog/migrate/apply.ts"
 import { manifestPathOf, planMigration, type SourceFile } from "../../src/catalog/migrate/plan.ts"
 import { fileKey } from "../../src/catalog/records/layout.ts"
 import * as Effect from "effect/Effect"
-import { cleanup, existsSync, git, open, read, tmp, write } from "./helpers.ts"
+import { canonicalJson, cleanup, existsSync, git, open, png, read, snapshotFile, standardProject, storedSnapshots, tmp, W, write } from "./helpers.ts"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any
@@ -127,16 +128,19 @@ test("a dry run lists every change and writes nothing", () => {
   assert.equal(status, 0)
   assert.deepEqual(tree(dir), before, "not one byte changed")
   assert.equal(report.dryRun, true)
-  assert.deepEqual(report.format, { from: 1, to: 2 })
+  assert.deepEqual(report.format, { from: 1, to: 3 })
   const by = (action: string) => report.changes.filter((change: Any) => change.action === action).map((change: Any) => change.file).sort()
   assert.deepEqual(by("move"), catalogFiles(dir).filter((path) => /^\.catalog\/(labels|reviews\/[^/]+\/verdicts)\//.test(path)), "every label and verdict file moves")
   assert.deepEqual(by("create"), [".catalog/format.json"])
+  assert.deepEqual(by("delete"), [".catalog/evidence/"])
   assert.ok(["catalog.config.json", "project.manifest.json", "content/armor_helm.json"].every((file) => by("rewrite").includes(file)))
   assert.deepEqual(report.warnings, [])
+  assert.match(report.notes.join("\n"), /Commit the deletion of \.catalog\/evidence\/\..*rewriting history/s)
+  assert.deepEqual(storedSnapshots(dir), [], "a dry run copies nothing")
   cleanup(dir)
 })
 
-test("the migration writes the format-2 tree, configuration version 3 and manifest version 2, with every cross-reference rewritten", () => {
+test("the migration writes the format-3 tree, configuration version 3 and manifest version 2, with every cross-reference rewritten", () => {
   const dir = project()
   const old = catalogFiles(dir)
   write(dir, ".catalog/.local/requests/0123.json", { requestId: "rq-note-1", action: "note.create", context: "x" })
@@ -154,11 +158,17 @@ test("the migration writes the format-2 tree, configuration version 3 and manife
   }
   const verdictFiles = old.filter((p) => p.includes("/verdicts/"))
   assert.deepEqual(now.filter((p) => p.includes("/decisions/")), verdictFiles.map((p) => p.replace("/verdicts/vd_", "/decisions/dc_")).sort())
-  assert.deepEqual(read(dir, ".catalog/format.json"), { format: 2 })
+  assert.deepEqual(read(dir, ".catalog/format.json"), { format: 3 })
+  // The copies of submitted files left .catalog for this machine's snapshot store.
+  assert.equal(existsSync(join(dir, ".catalog/evidence")), false)
+  // Only the copies a record names are kept; a definition's copy is now inline.
+  const named = [...new Set(now.map((path) => readFileSync(join(dir, path), "utf8")).join("\n").match(/"snapshot": "[0-9a-f]{64}[^"]*"/g)!.map((ref) => ref.slice(13, -1)))].sort()
+  assert.ok(named.length > 0)
+  assert.deepEqual(storedSnapshots(dir), named)
 
-  // Nothing anywhere under .catalog keeps an old field, id or binding.
+  // Nothing anywhere under .catalog keeps an old field, id, binding or stored path.
   const text = now.map((path) => readFileSync(join(dir, path), "utf8")).join("\n")
-  for (const gone of ['"context"', '"note":', '"scope"', '"partNotes"', '"vd_', '"decision"']) assert.ok(!text.includes(gone), `${gone} is gone`)
+  for (const gone of ['"context"', '"note":', '"scope"', '"partNotes"', '"vd_', '"decision"', '"evidence"', '"store"', ".catalog/evidence"]) assert.ok(!text.includes(gone), `${gone} is gone`)
 
   // The work item's part is `item` in the submission, its views, the decisions and the note on it.
   const subs = now.filter((p) => p.endsWith("/submission.json")).map((p) => read(dir, p))
@@ -176,7 +186,9 @@ test("the migration writes the format-2 tree, configuration version 3 and manife
   }
   const helm = subs.find((s: Any) => s.title === "Helm and boots pass")
   assert.equal(helm.brief, "Please check the **visor** and the boots' colour.")
-  // A view whose before side is earlier frozen evidence still names it.
+  // Definitions are inline: the canonical JSON of each hashes to its digest.
+  for (const s of subs) for (const item of s.items) assert.equal(createHash("sha256").update(canonicalJson(item.definition.value)).digest("hex"), item.definition.sha256)
+  // A view whose before side is an earlier submitted part still names it.
   const later = subs.find((s: Any) => s.items.some((i: Any) => i.views.some((v: Any) => v.before?.from)))
   const from = later.items.flatMap((i: Any) => i.views).find((v: Any) => v.before?.from).before.from
   assert.deepEqual([from.submission, from.part], [helm.id, "model"])
@@ -221,13 +233,99 @@ test("a second run changes nothing", () => {
   const dir = project()
   assert.equal(migrate(dir).status, 0)
   git(dir, "add", "-A")
-  git(dir, "commit", "-q", "-m", "format 2")
+  git(dir, "commit", "-q", "-m", "format 3")
   const before = tree(dir)
   const { report, status } = migrate(dir)
   assert.equal(status, 0)
   assert.deepEqual(report.changes, [])
-  assert.deepEqual(report.format, { from: 2, to: 2 })
+  assert.deepEqual(report.format, { from: 3, to: 3 })
   assert.deepEqual(tree(dir), before)
+  cleanup(dir)
+})
+
+/**
+ * Rewrite a format 3 project as format 2 wrote it: stored copies tracked under
+ * `.catalog/evidence/<aa>/<name>` and named by `{ store }`, definitions stored there as canonical
+ * JSON, parts and before sides naming their `evidence`. Returns the stored names it moved.
+ */
+const toFormat2 = (dir: string): Array<string> => {
+  const moved = new Set<string>()
+  const tracked = (name: string): string => `.catalog/evidence/${name.slice(0, 2)}/${name}`
+  const move = (name: string): string => {
+    if (!moved.has(name)) {
+      mkdirSync(dirname(join(dir, tracked(name))), { recursive: true })
+      renameSync(snapshotFile(dir, name), join(dir, tracked(name)))
+      moved.add(name)
+    }
+    return tracked(name)
+  }
+  const downgrade = (value: Any, key?: string): Any => {
+    if (Array.isArray(value)) return value.map((entry) => downgrade(entry))
+    if (value === null || typeof value !== "object") return value
+    if (key === "definition" && "value" in value) {
+      const path = tracked(`${value.sha256}.json`)
+      mkdirSync(dirname(join(dir, path)), { recursive: true })
+      writeFileSync(join(dir, path), canonicalJson(value.value))
+      return { sha256: value.sha256, ref: { store: path } }
+    }
+    if (key === "ref" && typeof value.snapshot === "string") return { store: move(value.snapshot) }
+    return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name === "snapshot" ? "evidence" : name, downgrade(entry, name)]))
+  }
+  for (const path of Object.keys(tree(dir)).filter((p) => p.endsWith("/submission.json"))) write(dir, path, downgrade(read(dir, path)))
+  write(dir, ".catalog/format.json", { format: 2 })
+  return [...moved].sort()
+}
+
+test("format 2 to 3: tracked copies move to this machine's snapshot store, definitions go inline, fields are renamed, and a second run finds nothing", async () => {
+  const dir = await standardProject()
+  write(dir, "art/helm.png", png(4, 4, [1, 2, 3, 255])) // uncommitted: stored
+  const app = await open(dir)
+  const helm = { kind: "unit", id: "armor/helm" }
+  const first = (await W(app)("review.submit", { items: [{ target: helm }, { target: { kind: "unit", id: "lore/origin" } }] })).submission
+  const firstItem = (await app.run("review.get", { submission: first.id })).items[0]
+  const second = (await W(app)("review.submit", { items: [{ target: helm, parts: ["icon"], views: [{ part: "icon", caption: "Again", before: { submission: first.id, item: firstItem.id, part: "icon" } }] }] })).submission
+  const leaves = async (catalog: Any, id: string) => (await catalog.run("review.get", { submission: id })).items.map((item: Any) => [item.parts.map((p: Any) => p.leaves.map((l: Any) => [l.key, l.status, l.sha256])), item.views.map((v: Any) => v.before && [v.before.status, v.before.sha256])])
+  const answers = [await leaves(app, first.id), await leaves(app, second.id)]
+  const moved = toFormat2(dir)
+  assert.ok(moved.length > 0 && storedSnapshots(dir).length === 0, "format 2 kept its copies in Git")
+  // One definition lost its copy, and a stray file sits among the copies.
+  const lore = read(dir, `.catalog/reviews/${first.id}/submission.json`).items[1].definition
+  unlinkSync(join(dir, lore.ref.store))
+  write(dir, ".catalog/evidence/notes.txt", "scratch\n")
+  git(dir, "add", "-A")
+  git(dir, "commit", "-q", "-m", "format 2")
+  const refused = await open(dir)
+  await assert.rejects(refused.run("summary", {}), (error: Any) => error.code === "unsupported" && /format 2/.test(error.message) && error.fix === "run: jam catalog migrate")
+
+  const { report, status } = migrate(dir)
+  assert.equal(status, 0)
+  assert.deepEqual(report.format, { from: 2, to: 3 })
+  assert.ok(report.changes.some((change: Any) => change.file === ".catalog/evidence/" && change.action === "delete"))
+  assert.match(report.notes.join("\n"), /Commit the deletion of \.catalog\/evidence\/.*rewriting history/s)
+  assert.deepEqual(report.warnings.length, 2, report.warnings.join("\n"))
+  assert.match(report.warnings.join("\n"), new RegExp(`submission\\.json: definition ${lore.sha256} has no readable copy`))
+  assert.match(report.warnings.join("\n"), /\.catalog\/evidence\/notes\.txt is not a copy of a submitted file/)
+  assert.equal(existsSync(join(dir, ".catalog/evidence")), false)
+  assert.deepEqual(storedSnapshots(dir), moved)
+  assert.deepEqual(read(dir, ".catalog/format.json"), { format: 3 })
+  // Records: `snapshot` everywhere, stored refs by name, definitions inline (the lost one keeps its digest).
+  const record = read(dir, `.catalog/reviews/${second.id}/submission.json`)
+  assert.deepEqual(Object.keys(record.items[0].parts[0]).includes("snapshot"), true)
+  assert.match(record.items[0].views[0].before.snapshot.ref.snapshot, /^[0-9a-f]{64}\.png$/)
+  const firstRecord = read(dir, `.catalog/reviews/${first.id}/submission.json`)
+  assert.equal(firstRecord.items[0].definition.value.id, "armor/helm")
+  assert.deepEqual(firstRecord.items[1].definition, { sha256: lore.sha256 })
+  // The project reads as it did, byte for byte.
+  const migrated = await open(dir)
+  assert.deepEqual((await migrated.run("problems", {})).problems, [])
+  assert.deepEqual([await leaves(migrated, first.id), await leaves(migrated, second.id)], answers)
+
+  // The deletion is committed; a second run finds nothing.
+  git(dir, "add", "-A")
+  git(dir, "commit", "-q", "-m", "format 3")
+  const again = migrate(dir)
+  assert.equal(again.status, 0)
+  assert.deepEqual([again.report.changes, again.report.format], [[], { from: 3, to: 3 }])
   cleanup(dir)
 })
 
@@ -260,7 +358,7 @@ test("a format-1 file merged in after the migration is a record problem, and a n
   const dir = project()
   assert.equal(migrate(dir).status, 0)
   git(dir, "add", "-A")
-  git(dir, "commit", "-q", "-m", "format 2")
+  git(dir, "commit", "-q", "-m", "format 3")
   // A branch from before the migration labelled the boots.
   write(dir, ".catalog/labels/unit/armor-boots-x.json", { target: { kind: "unit", id: "armor/boots" }, category: null, tags: ["late"], revision: 1 })
   git(dir, "add", "-A")
@@ -426,11 +524,11 @@ test("request bindings name the checkout and the action's current name", () => {
   const note = { id: "nt_a", target: { kind: "unit", id: "u" }, body: "b", by: { name: "n", kind: "human" }, at: "2026-01-01T00:00:00Z", revision: 2, lastRequestId: "r2", lastRequestBinding: { ...binding, action: "note.edit" } }
   const kept = `.catalog/collections/${fileKey("kept")}.json`
   const result = plan({ records: [file(kept, collection), file(".catalog/notes/nt_a.json", note)], marker: file(".catalog/format.json", { format: 2 }) })
-  assert.deepEqual(result.writes.map((w) => [w.path, (w.value as Any).requestBinding ?? (w.value as Any).lastRequestBinding]), [
+  assert.deepEqual(result.writes.filter((w) => w.as !== "marker").map((w) => [w.path, (w.value as Any).requestBinding ?? (w.value as Any).lastRequestBinding]), [
     [kept, { action: "organization.set", digest: "a".repeat(64), checkout: "wt:main" }],
     [".catalog/notes/nt_a.json", { action: "note.edit", digest: "a".repeat(64), checkout: "wt:main" }]
   ])
-  assert.deepEqual(result.format, { from: 1, to: 2 })
+  assert.deepEqual(result.format, { from: 2, to: 3 })
 })
 
 test("a record in both forms after a merge: identical is dropped, different is refused", () => {
@@ -438,7 +536,7 @@ test("a record in both forms after a merge: identical is dropped, different is r
   const name = `${fileKey("u")}.json`
   const both = (other: unknown) => plan({
     records: [file(`.catalog/labels/unit/${name}`, label), file(`.catalog/organization/unit/${name}`, other)],
-    marker: file(".catalog/format.json", { format: 2 })
+    marker: file(".catalog/format.json", { format: 3 })
   })
   const same = both(label)
   assert.deepEqual([same.errors, same.changes.map((c) => [c.action, c.file]), same.removals], [[], [["delete", `.catalog/labels/unit/${name}`]], [`.catalog/labels/unit/${name}`]])
@@ -475,9 +573,11 @@ test("a key in both its old and new form: the same value drops the old one, a di
 
 test("a migrated manifest or unit file that would still hold an old key is refused before anything is written", async () => {
   const problems = await Effect.runPromise(validatePlan({
-    format: { from: 1, to: 2 },
+    format: { from: 1, to: 3 },
     changes: [],
     warnings: [],
+    notes: [],
+    copies: [],
     removals: [],
     errors: [],
     writes: [

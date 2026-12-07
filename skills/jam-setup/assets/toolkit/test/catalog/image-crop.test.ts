@@ -26,11 +26,11 @@ test("an atlas crop is frozen with the original bytes and changing only the crop
     const submission = submitted.submission.id
     const review = await app.run("review.get", { submission })
     const item = review.items[0]
-    assert.deepEqual(item.parts[0].evidence.crop, start)
+    assert.deepEqual(item.parts[0].snapshot.crop, start)
     assert.deepEqual(item.parts[0].leaves[0].crop, start)
     assert.deepEqual(item.views[0].before.crop, end)
     assert.equal(item.views[0].before.sha256, item.parts[0].leaves[0].sha256)
-    assert.notEqual(item.parts[0].evidence.digest, item.parts[0].evidence.sha256)
+    assert.notEqual(item.parts[0].snapshot.digest, item.parts[0].snapshot.sha256)
 
     const copied = await run("review.submit", {
       items: [{ target, views: [{ part: partId, caption: "Previous", before: { submission, item: item.id, part: partId } }] }]
@@ -49,7 +49,7 @@ test("an atlas crop is frozen with the original bytes and changing only the crop
     unit = await app.run("unit.get", { id: unitId })
     assert.equal(unit.review.parts[0].changed, true)
 
-    const compared = await app.run("evidence.compare", { a: { submission, item: item.id, part: partId }, b: "current" })
+    const compared = await app.run("snapshot.compare", { a: { submission, item: item.id, part: partId }, b: "current" })
     assert.equal(compared.identical, false)
     const { a, b } = compared.rows[0]
     assert.equal(a.sha256, b.sha256)

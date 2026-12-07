@@ -2,13 +2,13 @@
 import * as Effect from "effect/Effect"
 import { fail } from "../../kernel/errors.ts"
 import { shortRef } from "../../kernel/Ids.ts"
-import type { Evidence } from "../Evidence.ts"
+import type { Snapshots } from "../Snapshots.ts"
 import type { FrozenPart, SubmissionItem, SubmissionRecord, Target } from "../model/types.ts"
 import { decisionOrder } from "../model/verdicts.ts"
 import type { Projection } from "../Projection.ts"
 import { reviewRoute } from "../routes.ts"
 import { paginate } from "../support.ts"
-import { leafView, leaves, publicEvidence, viewOf } from "./evidence.ts"
+import { leafView, leaves, publicSnapshot, viewOf } from "./snapshots.ts"
 import { noteView } from "./notes.ts"
 import { BUILTIN_PREVIEW, itemState, summaryOf } from "./review.ts"
 import { moduleUrl } from "./summaries.ts"
@@ -22,10 +22,10 @@ const MAX_PAGE = 200
 const framePreview = (p: Projection, item: SubmissionItem) => {
   const part = item.parts.find((candidate) => candidate.id === "preview")
   if (!part) return null
-  const evidence = part.evidence
-  const module = evidence.module ?? BUILTIN_PREVIEW
-  const base = { module, label: part.label, config: evidence.config ?? {}, roles: evidence.roles ?? ["model"] }
-  const submitted = evidence.moduleSha
+  const snapshot = part.snapshot
+  const module = snapshot.module ?? BUILTIN_PREVIEW
+  const base = { module, label: part.label, config: snapshot.config ?? {}, roles: snapshot.roles ?? ["model"] }
+  const submitted = snapshot.moduleSha
   if (!submitted) return { ...base, moduleUrl: null, moduleChanged: false, moduleError: null }
   const current = p.browserModules.get(module) ?? null
   if (current === submitted) {
@@ -105,7 +105,7 @@ const frame = <I extends ItemView>(p: Projection, submission: SubmissionRecord, 
   items
 })
 
-/** A submission with each item's state and counts, without evidence. */
+/** A submission with each item's state and counts, without what its parts show. */
 export const submissionView = (p: Projection, record: SubmissionRecord) => {
   const submission = p.policy.presentSubmission(record)
   return frame(p, submission, submission.items.map((item) => itemHeader(p, submission, item).view))
@@ -120,10 +120,10 @@ const pick = (part: FrozenPart) => ({
   ...(part.renderer != null ? { renderer: part.renderer } : {}),
   // A capture is a way of showing: the part it shows, or null for the whole item.
   ...(part.shows !== undefined ? { shows: part.shows } : {}),
-  ...(part.evidence.pair ? { pairLabels: part.evidence.labels ?? ["Before", "After"] } : {})
+  ...(part.snapshot.pair ? { pairLabels: part.snapshot.labels ?? ["Before", "After"] } : {})
 })
 
-const submissionDetail = (p: Projection, evidence: Evidence["Service"], submission: SubmissionRecord) =>
+const submissionDetail = (p: Projection, snapshots: Snapshots["Service"], submission: SubmissionRecord) =>
   Effect.map(
     Effect.forEach(submission.items, (item) =>
       Effect.gen(function*() {
@@ -131,15 +131,15 @@ const submissionDetail = (p: Projection, evidence: Evidence["Service"], submissi
         const parts = yield* Effect.forEach(state.parts, (part) =>
           Effect.gen(function*() {
             const frozen = item.parts.find((candidate) => candidate.id === part.id)!
-            const partLeaves = yield* Effect.forEach(leaves(p, frozen.evidence, frozen.label), (leaf) => leafView(evidence, submission.id, item.id, part.id, leaf))
-            return { ...part, ...pick(frozen), evidence: publicEvidence(frozen.evidence), leaves: partLeaves }
+            const partLeaves = yield* Effect.forEach(leaves(p, frozen.snapshot, frozen.label), (leaf) => leafView(snapshots, submission.id, item.id, part.id, leaf))
+            return { ...part, ...pick(frozen), snapshot: publicSnapshot(frozen.snapshot), leaves: partLeaves }
           }))
         // Each view says which decided part it shows (null: the whole item, or reference material).
         const showsOf = (partId: string): string | null => {
           const frozen = item.parts.find((candidate) => candidate.id === partId)
           return frozen === undefined ? null : frozen.shows !== undefined ? frozen.shows : state.parts.some((part) => part.id === frozen.id && part.reviewable) ? frozen.id : null
         }
-        const views = yield* Effect.forEach(item.views, (frozen) => Effect.map(viewOf(evidence, submission.id, item.id, frozen), (view) => ({ ...view, shows: showsOf(frozen.part) })))
+        const views = yield* Effect.forEach(item.views, (frozen) => Effect.map(viewOf(snapshots, submission.id, item.id, frozen), (view) => ({ ...view, shows: showsOf(frozen.part) })))
         return { ...view, parts, views, attributes: item.attributes ?? null, kind: item.kind, preview: framePreview(p, item) }
       })),
     (items) => frame(p, submission, items)
@@ -175,12 +175,12 @@ export const reviewList = (p: Projection, input: ReviewListInput) => {
 }
 
 /** One submission by id or short reference: items, parts, views, verdict projection, decisions, observations. */
-export const reviewGet = (p: Projection, evidence: Evidence["Service"], reference: string) =>
+export const reviewGet = (p: Projection, snapshots: Snapshots["Service"], reference: string) =>
   Effect.gen(function*() {
     const submission = p.records.submission.find((candidate) => candidate.id === reference || shortRef(candidate.id) === reference.toUpperCase())
     if (!submission) return yield* fail("not_found", `submission ${reference} not found`)
     const displayed = p.policy.presentSubmission(submission)
-    const view = yield* submissionDetail(p, evidence, displayed)
+    const view = yield* submissionDetail(p, snapshots, displayed)
     return {
       ...view,
       decisions: p.records.decision.filter((decision) => decision.submission === submission.id).sort(decisionOrder).reverse().map((decision) => summaryOf(p, decision)),

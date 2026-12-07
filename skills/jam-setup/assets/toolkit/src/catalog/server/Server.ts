@@ -103,6 +103,8 @@ export class CatalogServer extends Context.Service<CatalogServer, {
         const port = yield* Deferred.await(bound)
         // The first page view should not wait for every source to load: loading starts now.
         yield* Effect.forkIn(Effect.ignore(catalog.run("summary")), scope)
+        // Copies of submitted files that nothing waits on any more are let go once per start.
+        yield* Effect.forkIn(Effect.ignore(catalog.releaseSnapshots), scope)
         const url = `http://${LOOPBACK}:${port}/`
         const record = options.record && (yield* state.known) === null
         if (record) {

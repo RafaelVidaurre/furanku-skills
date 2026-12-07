@@ -70,7 +70,7 @@ test("audio HTTP serving and frozen evidence preserve bytes, MIME, range and dig
     assert.equal(part.leaves[0].storage, "git")
     write(dir, "art/a.wav", second)
     // Was a fetch of the leaf's url: the frozen leaf is addressed by the ids of the review.
-    const frozen = await app.evidenceMedia(sub.id, item.id, part.id, part.leaves[0].key)
+    const frozen = await app.snapshotMedia(sub.id, item.id, part.id, part.leaves[0].key)
     assert.deepEqual(Buffer.from(frozen.bytes), original)
     // Was a fetch of the view's before url.
     const before = await app.beforeMedia(sub.id, item.id, item.views[0].id)
@@ -81,7 +81,7 @@ test("audio HTTP serving and frozen evidence preserve bytes, MIME, range and dig
     // Dirty audio freezes to content-addressed evidence, with no fallback to current content.
     const dirty = await run("review.submit", { title: "Dirty take", items: [{ target: { kind: "unit", id: "sound/test" } }] })
     const snapshot = await app.run("review.get", { submission: dirty.submission.id })
-    assert.equal(snapshot.items[0].parts.find((p: { id: string }) => p.id === "audio:art/a.wav").leaves[0].storage, "catalog")
+    assert.equal(snapshot.items[0].parts.find((p: { id: string }) => p.id === "audio:art/a.wav").leaves[0].storage, "local")
   } finally {
     cleanup(dir)
   }

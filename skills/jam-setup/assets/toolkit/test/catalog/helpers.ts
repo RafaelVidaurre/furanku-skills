@@ -8,7 +8,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime"
 import * as Option from "effect/Option"
 import { Document, NodeIO } from "@gltf-transform/core"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { devNull, tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { after } from "node:test"
@@ -48,6 +48,36 @@ export const agent = { name: "checker", kind: "agent" } as const
 export const tmp = (prefix = "cc-"): string => realpathSync(mkdtempSync(join(tmpdir(), prefix)))
 export const git = (dir: string, ...args: ReadonlyArray<string>): string =>
   execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] })
+/**
+ * Where this machine keeps the stored snapshot `name` (`<sha256>[.<ext>]`) of the project at
+ * `dir`: the Git common directory's store, shared by every worktree, or `.catalog/.local/snapshots`
+ * outside Git.
+ */
+export const snapshotFile = (dir: string, name: string): string => {
+  let common: string | null = null
+  try {
+    common = git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir").trim()
+  } catch {
+    common = null
+  }
+  const base = common === null ? join(dir, ".catalog", ".local", "snapshots") : join(common, "jam", "catalog-snapshots")
+  return join(base, name.slice(0, 2), name)
+}
+/** Canonical JSON, as definitions are hashed: sorted keys, no undefined members. */
+export const canonicalJson = (value: unknown): string =>
+  Array.isArray(value)
+    ? `[${value.map(canonicalJson).join(",")}]`
+    : value !== null && typeof value === "object"
+    ? `{${Object.keys(value).filter((key) => (value as Record<string, unknown>)[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`).join(",")}}`
+    : JSON.stringify(value ?? null)
+
+/** The names of the snapshots this machine stores for the project at `dir`. */
+export const storedSnapshots = (dir: string): Array<string> => {
+  const store = dirname(dirname(snapshotFile(dir, "00")))
+  return existsSync(store)
+    ? readdirSync(store, { recursive: true }).map(String).filter((path) => /^[0-9a-f]{2}[\\/][0-9a-f]{64}/.test(path)).map((path) => path.slice(3)).sort()
+    : []
+}
 export const hasGitLfs = (): boolean => {
   try {
     execFileSync("git", ["lfs", "version"], { stdio: "ignore" })
@@ -264,7 +294,7 @@ export interface App {
   stats(): Promise<CatalogStats>
   /** Run any effect against this catalog's services. */
   effect<A, E>(effect: Effect.Effect<A, E, Catalog | CatalogDiagnostics>): Promise<A>
-  evidenceMedia(submission: string, item: string, part: string, leaf?: string, file?: string | null): Promise<{ bytes: Uint8Array; mime: string | undefined; sha256: string }>
+  snapshotMedia(submission: string, item: string, part: string, leaf?: string, file?: string | null): Promise<{ bytes: Uint8Array; mime: string | undefined; sha256: string }>
   beforeMedia(submission: string, item: string, view: string): Promise<{ bytes: Uint8Array; mime: string | undefined; sha256: string }>
   assetFile(id: string, companion?: string | null): Promise<{ file: string; mime: string; version: string; size: number }>
   browserModule(name: string): Promise<{ file: string; bytes: Uint8Array; sha256: string }>
@@ -311,7 +341,7 @@ export const appOf = (root: string, runtime: ManagedRuntime.ManagedRuntime<Catal
     discover: () => use((catalog) => catalog.discover),
     stats: () => effect(Effect.flatMap(CatalogDiagnostics, (diagnostics) => diagnostics.stats)),
     effect,
-    evidenceMedia: (submission, item, part, leaf, file) => use((catalog) => catalog.evidenceMedia(submission, item, part, leaf, file)),
+    snapshotMedia: (submission, item, part, leaf, file) => use((catalog) => catalog.snapshotMedia(submission, item, part, leaf, file)),
     beforeMedia: (submission, item, view) => use((catalog) => catalog.beforeMedia(submission, item, view)),
     assetFile: (id, companion) => use((catalog) => catalog.assetFile(id, companion)),
     browserModule: (name) => use((catalog) => catalog.browserModule(name))

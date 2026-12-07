@@ -116,16 +116,16 @@ test("a review freezes the sheet with the image; new timing marks the part chang
     const submitted = await run("review.submit", { items: [{ target: { kind: "unit", id: "char/wolf" } }] })
     const review = await app.run("review.get", { submission: submitted.submission.id })
     const part = review.items[0].parts.find((candidate: Any) => candidate.id === "animation:walk")
-    assert.equal(part.evidence.sheet.fps, 12)
-    assert.equal(part.leaves[0].sheet.fps, 12, "the page plays frozen evidence with the sheet it was reviewed as")
-    assert.notEqual(part.evidence.digest, part.evidence.sha256)
+    assert.equal(part.snapshot.sheet.fps, 12)
+    assert.equal(part.leaves[0].sheet.fps, 12, "the page plays the submitted file with the sheet it was reviewed as")
+    assert.notEqual(part.snapshot.digest, part.snapshot.sha256)
     const stored = read(dir, `.catalog/reviews/${submitted.submission.id}/submission.json`)
     assert.equal(JSON.stringify(stored).includes("\"sheet\""), true)
 
     await run("review.decide", { submission: submitted.submission.id, item: review.items[0].id, whole: "approved" })
     let unit = await app.run("unit.get", { id: "char/wolf" })
     assert.equal(unit.review.parts.find((candidate: Any) => candidate.id === "animation:walk").changed, false)
-    let compared = await app.run("evidence.compare", { a: { submission: submitted.submission.id, item: review.items[0].id, part: "animation:walk" }, b: "current" })
+    let compared = await app.run("snapshot.compare", { a: { submission: submitted.submission.id, item: review.items[0].id, part: "animation:walk" }, b: "current" })
     assert.equal(compared.identical, true)
     assert.equal(compared.rows[0].b.sheet.fps, 12)
 
@@ -133,7 +133,7 @@ test("a review freezes the sheet with the image; new timing marks the part chang
     write(dir, unitFile, { ...read(dir, unitFile), links: [{ role: "animation", asset: "art/wolf.png", key: "walk", sheet: { ...walk, fps: 8 } }] })
     unit = await app.run("unit.get", { id: "char/wolf" })
     assert.equal(unit.review.parts.find((candidate: Any) => candidate.id === "animation:walk").changed, true)
-    compared = await app.run("evidence.compare", { a: { submission: submitted.submission.id, item: review.items[0].id, part: "animation:walk" }, b: "current" })
+    compared = await app.run("snapshot.compare", { a: { submission: submitted.submission.id, item: review.items[0].id, part: "animation:walk" }, b: "current" })
     assert.equal(compared.identical, false)
     assert.equal(compared.rows[0].a.sha256, compared.rows[0].b.sha256)
     assert.deepEqual([compared.rows[0].a.sheet.fps, compared.rows[0].b.sheet.fps], [12, 8])
@@ -142,7 +142,7 @@ test("a review freezes the sheet with the image; new timing marks the part chang
   }
 })
 
-test("a view's before side plays as an animation: a file with its sheet, or earlier evidence with the sheet it was reviewed as", async () => {
+test("a view's before side plays as an animation: a file with its sheet, or an earlier submission's file with the sheet it was reviewed as", async () => {
   const dir = await makeProject({
     assets: { "art/walk-v1.png": png(12, 4, [9, 9, 9, 255]), "art/walk-v2.png": png(16, 8) },
     units: [{ id: "char/wolf", type: "character", name: "Wolf", links: [{ role: "animation", asset: "art/walk-v2.png", key: "walk", sheet: walk }] }],
@@ -164,11 +164,11 @@ test("a view's before side plays as an animation: a file with its sheet, or earl
     })
     review = await app.run("review.get", { submission: second.submission.id })
     before = review.items[0].views[0].before
-    assert.equal(before.sheet.fps, 12, "earlier evidence keeps the sheet it was reviewed with")
+    assert.equal(before.sheet.fps, 12, "an earlier submission's file keeps the sheet it was reviewed with")
 
     const refusals = [
       [{ path: "art/walk-v1.png", sheet: { fps: 0, grid: { columns: 3 } } }, /before sheet: fps/],
-      [{ submission: first.submission.id, item: review.items[0].id, part: "animation:walk", sheet: walk }, /earlier evidence keeps the sheet/]
+      [{ submission: first.submission.id, item: review.items[0].id, part: "animation:walk", sheet: walk }, /an earlier submission's file keeps the sheet/]
     ] as const
     for (const [given, reason] of refusals) {
       const error = await run("review.submit", { items: [{ target, views: [{ part: "animation:walk", caption: "x", before: given }] }] }).catch((e: Any) => e)

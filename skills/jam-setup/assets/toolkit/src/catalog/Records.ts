@@ -13,7 +13,7 @@ import { nowIso } from "../kernel/Ids.ts"
 import { ProjectFiles } from "../kernel/ProjectFiles.ts"
 import type { AnyRecord, RecordKind, RecordsByKind } from "./model/types.ts"
 import { commit, discard, ensureBase, ensureFormat, hasConflictMarkers, type RecordProblem, scanRecords, stage, type Staged } from "./records/files.ts"
-import { blobPath, EVIDENCE_PATH, fileKey, FORMAT, kindOfPath, KINDS, LOCAL_DIR, recordKey, recordPath, RECORDS_DIR } from "./records/layout.ts"
+import { fileKey, FORMAT, kindOfPath, KINDS, LOCAL_DIR, recordKey, recordPath, RECORDS_DIR } from "./records/layout.ts"
 import { RECORD_SCHEMAS } from "./records/schemas.ts"
 import { message } from "./support.ts"
 import { Changes, concerns } from "./Changes.ts"
@@ -55,6 +55,10 @@ interface Remembered {
 
 const LOCK_ATTEMPTS = 40
 const MIGRATE = "run: jam catalog migrate"
+/** A format 2 submission (a branch merged after its migration): parts name their `evidence`. */
+const formatTwo = (value: Record<string, unknown>): boolean =>
+  Array.isArray(value["items"]) && value["items"].some((item) => isRecord(item) && Array.isArray(item["parts"]) && item["parts"].some((part) => isRecord(part) && part["evidence"] !== undefined))
+
 /** Record files of format 1, recognised so they can be named rather than ignored. */
 const FORMAT_1_PATH = /^(labels\/(unit|asset|collection)\/[^/]+\.json|reviews\/[^/]+\/verdicts\/[^/]+\.json)$/
 
@@ -106,12 +110,6 @@ export class Records extends Context.Service<Records, {
   /** The stored result of an earlier request with this id, bound to its action, input and checkout. */
   replay(requestId: string, action: string, input: unknown, checkoutKey: string): Effect.Effect<{ readonly result: unknown } | null, ToolError>
   remember(requestId: string, action: string, input: unknown, checkoutKey: string, result: unknown): Effect.Effect<void, ToolError>
-  /** Store bytes under their SHA-256 in .catalog/evidence. */
-  putBlob(bytes: Uint8Array, extension: string): Effect.Effect<{ readonly sha256: string; readonly path: string }, ToolError>
-  /** A stored evidence blob by its structurally valid path; null when missing. */
-  readBlob(path: string): Effect.Effect<Uint8Array | null, ToolError>
-  /** A cheap fingerprint of a blob file, to notice it being replaced or removed. */
-  blobState(path: string): Effect.Effect<string>
   /** Write a machine-local file (`<folder>/<name>` under .catalog/.local); returns its project path. */
   writeLocal(relative: string, bytes: Uint8Array): Effect.Effect<string, ToolError>
   readonly stats: Effect.Effect<RecordStats>
@@ -150,6 +148,7 @@ export class Records extends Context.Service<Records, {
             return problem(`invalid JSON: ${message(cause)}`, "repair or remove this file; other records are unaffected")
           }
           if (!isRecord(value)) return problem("record must be a JSON object", "repair this record; it is excluded until valid")
+          if (kind === "submission" && formatTwo(value)) return problem(".catalog/ was written by an older toolkit (format 2)", MIGRATE)
           const invalid = yield* validate(kind, value)
           if (invalid !== null) return problem(invalid, "repair this record; it is excluded until valid")
           const expected = KINDS[kind].file(value as never)
@@ -203,7 +202,7 @@ export class Records extends Context.Service<Records, {
         for (const relative of [...remembered.keys()].sort()) {
           const entry = remembered.get(relative)!
           stamp.push(`${relative}:${entry.mtimeMs}:${entry.size}`)
-          // A format-1 file beside a format-2 marker: a branch merged after its migration.
+          // A format-1 file beside a current marker: a branch merged after its migration.
           if (FORMAT_1_PATH.test(relative)) {
             problems.push({ file: `${RECORDS_DIR}/${relative}`, kind: "records", error: ".catalog/ was written by an older toolkit (format 1)", recovery: MIGRATE })
             continue
@@ -373,31 +372,6 @@ export class Records extends Context.Service<Records, {
           yield* files.writeText(journalPath(requestId), JSON.stringify(entry), { noFollow: true })
         })
 
-      // ---- Content-addressed evidence blobs: immutable, versioned with the repository.
-      const putBlob = (bytes: Uint8Array, extension: string) =>
-        Effect.gen(function*() {
-          const hash = sha256(bytes)
-          const path = blobPath(hash, /^[a-z0-9]{1,8}$/.test(extension) ? extension : "")
-          if ((yield* files.stat(path, { noFollow: true })) === null) {
-            yield* ensureBase(files)
-            yield* files.writeBytes(path, bytes, { noFollow: true })
-          }
-          return { sha256: hash, path }
-        })
-      const readBlob = (path: string): Effect.Effect<Uint8Array | null, ToolError> =>
-        Effect.gen(function*() {
-          const match = EVIDENCE_PATH.exec(path)
-          if (!match || match[1] !== match[2]?.slice(0, 2)) return yield* fail("invalid", "invalid evidence path")
-          const stat = yield* files.stat(path, { noFollow: true })
-          if (stat === null) return null
-          if (stat.kind !== "file") return yield* fail("forbidden", "evidence path is not a regular file")
-          return yield* files.readBytes(path, { noFollow: true })
-        })
-      const blobState = (path: string): Effect.Effect<string> =>
-        files.stat(path, { noFollow: true }).pipe(
-          Effect.map((stat) => (stat === null ? "absent" : `${stat.size}:${stat.mtimeMs}`)),
-          Effect.catch((error) => Effect.succeed(error.code === "forbidden" ? "forbidden" : "absent"))
-        )
       const writeLocal = (relative: string, bytes: Uint8Array): Effect.Effect<string, ToolError> =>
         Effect.gen(function*() {
           if (!/^[a-z]+\/[A-Za-z0-9._-]+$/.test(relative)) return yield* fail("invalid", "invalid local path")
@@ -416,9 +390,6 @@ export class Records extends Context.Service<Records, {
         unlock: (name) => writes(unlock(name)),
         replay,
         remember: (requestId, action, input, checkoutKey, result) => writes(remember(requestId, action, input, checkoutKey, result)),
-        putBlob: (bytes, extension) => writes(putBlob(bytes, extension)),
-        readBlob,
-        blobState,
         writeLocal,
         stats: Effect.sync(() => ({ scans, parsed }))
       }

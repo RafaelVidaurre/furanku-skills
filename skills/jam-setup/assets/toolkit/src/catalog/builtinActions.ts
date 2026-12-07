@@ -14,7 +14,6 @@ import { submitAction } from "./commands/submit.ts"
 import { reviseActions } from "./commands/revise.ts"
 import { LIBRARIES } from "./contract/page.ts"
 import { doctor, doctorFix } from "./doctor.ts"
-import { Evidence } from "./Evidence.ts"
 import { Facts } from "./Facts.ts"
 import type { Projection } from "./Projection.ts"
 import { compare } from "./queries/compare.ts"
@@ -28,6 +27,7 @@ import { moduleUrl } from "./queries/summaries.ts"
 import { Comparison, FrozenRef } from "./viewerActions.ts"
 import { NoteRecord } from "./records/schemas.ts"
 import { Records } from "./Records.ts"
+import { Snapshots } from "./Snapshots.ts"
 import {
   Actor,
   AssetDetail,
@@ -207,9 +207,9 @@ export const ReviewGetOutput = Linked({
   observations: Schema.Array(NoteView),
   supersededBy: Schema.Array(Schema.Struct({ id: Schema.String, ref: Schema.String }))
 })
-export const EvidenceCompareInput = Comparison
+export const SnapshotCompareInput = Comparison
 const Side = Schema.Struct({
-  status: Schema.String,
+  status: Schema.String.annotate({ description: "ok; absent: the submitted file is not on this machine (no fault); missing, corrupt or unavailable" }),
   error: Schema.optional(Schema.NullOr(Schema.String)),
   kind: Schema.optional(Schema.NullOr(Schema.String)),
   sha256: Schema.optional(Schema.NullOr(Schema.String)),
@@ -224,7 +224,7 @@ const Side = Schema.Struct({
   sheet: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)).annotate({ description: "How this side's image is cut into animation frames, when it is shown as an animation" })
 })
 const ComparedPart = Schema.Struct({ ...FrozenRef.fields, label: Schema.String })
-export const EvidenceCompareOutput = Schema.Struct({
+export const SnapshotCompareOutput = Schema.Struct({
   title: Schema.String,
   a: ComparedPart,
   b: Schema.Union([Schema.Literal("current"), ComparedPart]),
@@ -277,7 +277,7 @@ const reads = [
   ),
   read(
     "doctor",
-    "Run every check (media, Git LFS pointers, unlinked files, waiting reviews, plugin checks) and report; changes nothing. Repairs are applied by doctor.fix",
+    "Run every check (media, Git LFS pointers, unlinked files, waiting reviews, copies of submitted files no review needs, plugin checks) and report; changes nothing. Repairs are applied by doctor.fix",
     DoctorInput,
     DoctorOutput,
     (input, env) =>
@@ -303,13 +303,13 @@ const reads = [
     (input, env) => Effect.succeed(reviewList(env.projection, input))
   ),
   read("review.get", "One submission by id or short reference: items, parts, views, verdict projection, decisions, observations", ReviewGetInput, ReviewGetOutput, (input, env) =>
-    Effect.flatMap(Evidence, (evidence) => reviewGet(env.projection, evidence, input.submission))),
+    Effect.flatMap(Snapshots, (snapshots) => reviewGet(env.projection, snapshots, input.submission))),
   read(
-    "evidence.compare",
-    "Compare frozen evidence of a part with current content or another frozen part; each side resolves independently",
-    EvidenceCompareInput,
-    EvidenceCompareOutput,
-    (input, env) => Effect.flatMap(Evidence, (evidence) => compare(env.projection, evidence, input.a, input.b))
+    "snapshot.compare",
+    "Compare a part as it was submitted with current content or with another submitted part; each side resolves independently",
+    SnapshotCompareInput,
+    SnapshotCompareOutput,
+    (input, env) => Effect.flatMap(Snapshots, (snapshots) => compare(env.projection, snapshots, input.a, input.b))
   ),
   read("lock.list", "Record locks held on this machine", Empty, LockListOutput, () => Effect.map(Effect.flatMap(Records, (records) => records.locks), (locks) => ({ locks })))
 ]
@@ -318,7 +318,7 @@ const lockRemove = write("lock.remove", "Remove a lock whose owning process has 
   Effect.flatMap(Records, (records) => records.unlock(input.lock)))
 
 // One repair run at a time: fixes act on project files, outside the record locks.
-const doctorFixAction = write("doctor.fix", "Apply the repairs that checks declare (for example fetching Git LFS files), then check again and report what is still wrong", Empty, DoctorFixOutput, "doctor", (_input, env) => doctorFix(env))
+const doctorFixAction = write("doctor.fix", "Apply the repairs that checks declare (for example fetching Git LFS files, or letting go copies of submitted files no review needs), then check again and report what is still wrong", Empty, DoctorFixOutput, "doctor", (_input, env) => doctorFix(env))
 
 /** Every built-in action. Not annotated, so each keeps its name and schemas for `actionMap.ts`. */
 export const builtinActions = [...reads, ...collectionActions, ...noteActions, ...organizationActions, submitAction, ...reviseActions, ...decideActions, removeAction, lockRemove, doctorFixAction]

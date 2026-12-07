@@ -1,13 +1,13 @@
-// Captures and work items. A capture is evidence rendered outside the catalog (a game engine's
+// Captures and work items. A capture is an image rendered outside the catalog (a game engine's
 // screenshot, a clip, a model at a commit): a file of the checkout, a before/after pair, or a file
 // at a commit. Each is its own part of its item and never content. An item without a target is
 // work that is not catalog content; it holds captures, text, or both.
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { unlinkSync } from "node:fs"
-import { join } from "node:path"
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { test } from "node:test"
-import { cleanup, git, glb, human, open, png, read, rejects, standardProject, W, write } from "./helpers.ts"
+import { canonicalJson, cleanup, git, glb, human, open, png, read, rejects, snapshotFile, standardProject, W, write } from "./helpers.ts"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any
@@ -54,29 +54,29 @@ test("a unit item shows a pair, a file and a committed model as captures of the 
     ["before", "Helm in game · Today", "ok", "git", "Unreal"],
     ["after", "Helm in game · Fixed", "ok", "git", "Unreal"]
   ])
-  assert.deepEqual(item.parts[1].leaves.map((leaf: Any) => [leaf.key, leaf.kind, leaf.storage]), [["", "image", "catalog"]])
+  assert.deepEqual(item.parts[1].leaves.map((leaf: Any) => [leaf.key, leaf.kind, leaf.storage]), [["", "image", "local"]])
   // A file at a commit is referenced as that commit's blob, whatever revision named it.
   assert.deepEqual(item.parts[2].leaves.map((leaf: Any) => [leaf.key, leaf.kind, leaf.storage]), [["before", "model", "git"], ["after", "model", "git"]])
   const record = read(dir, `.catalog/reviews/${submission.id}/submission.json`).items[0]
-  assert.equal(record.parts[2].evidence.pair.before.ref.git.commit, v1)
-  assert.equal(record.parts[2].evidence.pair.after.ref.git.commit, git(dir, "rev-parse", "HEAD").trim())
+  assert.equal(record.parts[2].snapshot.pair.before.ref.git.commit, v1)
+  assert.equal(record.parts[2].snapshot.pair.after.ref.git.commit, git(dir, "rev-parse", "HEAD").trim())
   assert.deepEqual(item.views.map((view: Any) => [view.part, view.caption, view.shows]), [["capture:1", "Helm in game", "icon"], ["capture:2", "Native pixels", "icon"], ["capture:3", "Source model", "icon"], ["icon", "Iron Helm · Icon", "icon"]])
   // A capture is a way of showing the item's only part, never decided itself.
   assert.deepEqual(item.parts.map((part: Any) => [part.id, part.reviewable, part.shows ?? "-"]), [["capture:1", false, "icon"], ["capture:2", false, "icon"], ["capture:3", false, "icon"], ["icon", true, "-"]])
   assert.equal(item.summary.total, 1)
   await rejects(run("review.decide", { submission: submission.id, item: item.id, verdicts: { "capture:2": "changes" } }), "invalid")
-  const after = await app.evidenceMedia(submission.id, item.id, "capture:1", "after")
+  const after = await app.snapshotMedia(submission.id, item.id, "capture:1", "after")
   assert.equal(after.mime, "image/png")
 
   await run("review.decide", { submission: submission.id, item: item.id, whole: "approved" })
   const helm = await app.run("unit.get", { id: "armor/helm" })
   assert.equal(helm.review.parts.find((part: Any) => part.id === "icon").verdict, "approved")
-  assert.ok(!helm.review.parts.some((part: Any) => part.id.startsWith("capture:")), "captures are item evidence, not content parts")
+  assert.ok(!helm.review.parts.some((part: Any) => part.id.startsWith("capture:")), "captures belong to the item, not to content parts")
   assert.deepEqual(helm.history[0].changedParts, [], "a capture never reads as content that changed")
   assert.equal((await app.run("inbox", {})).counts.changed, 0)
-  await rejects(app.run("evidence.compare", { a: { submission: submission.id, item: item.id, part: "capture:1" } }), "invalid")
-  // Two frozen captures compare like any frozen evidence.
-  const compared = await app.run("evidence.compare", { a: { submission: submission.id, item: item.id, part: "capture:1" }, b: { submission: submission.id, item: item.id, part: "capture:1" } })
+  await rejects(app.run("snapshot.compare", { a: { submission: submission.id, item: item.id, part: "capture:1" } }), "invalid")
+  // Two frozen captures compare like any other submitted parts.
+  const compared = await app.run("snapshot.compare", { a: { submission: submission.id, item: item.id, part: "capture:1" }, b: { submission: submission.id, item: item.id, part: "capture:1" } })
   assert.deepEqual(compared.rows.map((row: Any) => [row.key, row.identical]), [["before", true], ["after", true]])
   // No content parts chosen: the unit is decided as a whole, and its capture shows it.
   const only = await run("review.submit", { items: [{ target: { kind: "unit", id: "armor/boots" }, parts: [], captures: [{ label: "Boots in game", file: "captures/clip.png" }] }] })
@@ -132,12 +132,12 @@ test("work items hold captures or a text to decide; every input is checked befor
   await run("review.decide", { submission: submission.id, item: review.items[0].id, whole: "rejected", partComments: { item: "Keep the pulse" } })
   assert.equal((await app.run("review.list", { state: "rejected" })).total, 1)
   assert.equal((await app.run("problems", {})).problems.length, 0)
-  await rejects(app.run("evidence.compare", { a: { submission: submission.id, item: review.items[0].id, part: "item" } }), "invalid")
-  // Frozen capture bytes are evidence: when they are removed, that is reported and never replaced.
+  await rejects(app.run("snapshot.compare", { a: { submission: submission.id, item: review.items[0].id, part: "item" } }), "invalid")
+  // When this machine's copy of a capture is gone it reads as absent, never as another file.
   const record = read(dir, `.catalog/reviews/${submission.id}/submission.json`)
-  unlinkSync(join(dir, record.items[1].parts[0].evidence.pair.after.ref.store))
+  unlinkSync(snapshotFile(dir, record.items[1].parts[0].snapshot.pair.after.ref.snapshot))
   const after = (await app.run("review.get", { submission: submission.id })).items[1].parts[0].leaves[1]
-  assert.equal(after.status, "missing")
+  assert.equal(after.status, "absent")
   cleanup(dir)
 })
 
@@ -176,24 +176,24 @@ test("work decides what it names; each capture shows one of those parts or the w
 
 // Records as another checkout writes them (items without a target, captures with a renderer, an
 // `item` part, a decision); they travel in Git and must read as they were written.
-test("hand-written format 2 records decode: work items, capture pairs and a decision", async () => {
+test("hand-written format 3 records decode: work items, capture pairs and a decision", async () => {
   const dir = await standardProject()
-  write(dir, ".catalog/format.json", { format: 2 })
-  const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
+  write(dir, ".catalog/format.json", { format: 3 })
+  const sha = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex")
+  // Stored snapshots live in this machine's store, named by their digest.
   const store = (bytes: Uint8Array, extension: string) => {
     const digest = sha(bytes)
-    const path = `.catalog/evidence/${digest.slice(0, 2)}/${digest}.${extension}`
-    write(dir, path, bytes)
-    return { digest, path }
+    const name = `${digest}.${extension}`
+    mkdirSync(dirname(snapshotFile(dir, name)), { recursive: true })
+    writeFileSync(snapshotFile(dir, name), bytes)
+    return { digest, name }
   }
   const leaf = (bytes: Uint8Array, asset: string, name: string) => {
-    const { digest, path } = store(bytes, "png")
-    return { kind: "image", digest, sha256: digest, size: bytes.length, mime: "image/png", asset, path: name, ref: { store: path }, renderer: "Unreal" }
+    const { digest, name: stored } = store(bytes, "png")
+    return { kind: "image", digest, sha256: digest, size: bytes.length, mime: "image/png", asset, path: name, ref: { snapshot: stored }, renderer: "Unreal" }
   }
-  const definition = (value: unknown) => {
-    const { digest, path } = store(Buffer.from(JSON.stringify(value)), "json")
-    return { sha256: digest, ref: { store: path } }
-  }
+  // A definition is inline, named by the digest of its canonical JSON.
+  const definition = (value: unknown) => ({ sha256: sha(canonicalJson(value)), value })
   const before = png(6, 4, [10, 10, 10, 255])
   const after = png(6, 4, [250, 250, 250, 255])
   const text = { text: "Halve the pulse." }
@@ -217,7 +217,7 @@ test("hand-written format 2 records decode: work items, capture pairs and a deci
           id: "capture:1",
           label: "Whole frame",
           renderer: "Unreal",
-          evidence: { digest: createHash("sha256").update(JSON.stringify({ after: sha(after), before: sha(before) })).digest("hex"), pair: { before: leaf(before, "capture:1/before", "before.png"), after: leaf(after, "capture:1/after", "after.png") }, labels: ["Before", "After"], renderer: "Unreal" }
+          snapshot: { digest: createHash("sha256").update(JSON.stringify({ after: sha(after), before: sha(before) })).digest("hex"), pair: { before: leaf(before, "capture:1/before", "before.png"), after: leaf(after, "capture:1/after", "after.png") }, labels: ["Before", "After"], renderer: "Unreal" }
         }],
         views: [{ id: "vw_0trial0001", part: "capture:1", leaf: null, caption: "Whole frame", camera: null, state: null }]
       },
@@ -228,7 +228,7 @@ test("hand-written format 2 records decode: work items, capture pairs and a deci
         text: "Halve the pulse.",
         kind: "work",
         definition: definition({ title: "Torches flicker less?", ...text, captures: [] }),
-        parts: [{ id: "item", label: "Decision", evidence: { kind: "attributes", attrs: text, digest: createHash("sha256").update(JSON.stringify(text)).digest("hex") } }],
+        parts: [{ id: "item", label: "Decision", snapshot: { kind: "attributes", attrs: text, digest: createHash("sha256").update(JSON.stringify(text)).digest("hex") } }],
         views: []
       },
       {
@@ -237,7 +237,7 @@ test("hand-written format 2 records decode: work items, capture pairs and a deci
         title: "Iron Helm",
         kind: "unit",
         definition: definition({ id: "armor/helm" }),
-        parts: [{ id: "capture:1", label: "In game", evidence: leaf(after, "capture:1", "after.png") }],
+        parts: [{ id: "capture:1", label: "In game", snapshot: leaf(after, "capture:1", "after.png") }],
         views: [{ id: "vw_0trial0002", part: "capture:1", leaf: null, caption: "In game", camera: null, state: null }]
       }
     ]
@@ -255,7 +255,7 @@ test("hand-written format 2 records decode: work items, capture pairs and a deci
     ["armor/helm", null, "undecided", ["capture:1:ok"]]
   ])
   assert.deepEqual(review.items[0].parts[0].pairLabels, ["Before", "After"])
-  assert.equal((await app.evidenceMedia("sub_0trial0001", "it_0trial0001", "capture:1", "before")).sha256, sha(before))
+  assert.equal((await app.snapshotMedia("sub_0trial0001", "it_0trial0001", "capture:1", "before")).sha256, sha(before))
   // A unit item of captures only: it is waiting on the unit, and nothing of the unit changed.
   const helm = await app.run("unit.get", { id: "armor/helm" })
   assert.deepEqual([helm.waiting.length, helm.review.parts.every((part: Any) => !part.id.startsWith("capture:"))], [1, true])

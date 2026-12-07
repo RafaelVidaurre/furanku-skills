@@ -16,7 +16,7 @@ export interface Policy {
   readonly verdicts: ReadonlyArray<string>
   readonly referenceRoles: ReadonlyArray<string>
   readonly presentSubmission: (record: SubmissionRecord) => SubmissionRecord
-  /** Preserve an existing evidence-only decision when plugin defaults would remove every option. */
+  /** Preserve an existing decision made only on supporting material when plugin defaults would remove every option. */
   frozenTargets(parts: ReadonlyArray<FrozenPart>): ReadonlyArray<FrozenPart>
   /** False for supporting material: shown with a submission, never counted or decided. */
   reviewable(part: { readonly id: string; readonly role?: string | null | undefined; readonly shows?: string | null | undefined }): boolean

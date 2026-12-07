@@ -36,7 +36,7 @@ export const ensureHashed = (p: Projection, assets: Iterable<string>): Effect.Ef
     yield* media.persist
   })
 
-/** Every asset a target's parts show: what must be hashed to compare the target with frozen evidence. */
+/** Every asset a target's parts show: what must be hashed to compare the target with what a submission froze. */
 export const targetAssets = (p: Projection, target: Target): Array<string> => {
   const parts = target.kind === "unit"
     ? (p.snapshot.unitsById.get(target.id)?.links ?? []).map((link) => link.asset)

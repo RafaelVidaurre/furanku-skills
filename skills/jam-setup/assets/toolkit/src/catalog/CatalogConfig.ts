@@ -19,7 +19,10 @@ const NonEmpty = Schema.String.check(Schema.isNonEmpty())
 const Review = Schema.Struct({
   resolver: Schema.optionalKey(NonEmpty).annotate({ description: "Verdict resolver: latest (default), strictest, or one a plugin registers" }),
   referenceRoles: Schema.optionalKey(Schema.Array(NonEmpty)).annotate({ description: "Roles that are supporting material, not approval targets" }),
-  verdicts: Schema.optionalKey(Schema.Array(Schema.Literals(["approved", "changes", "rejected"]))).annotate({ description: "Verdicts reviewers may give" })
+  verdicts: Schema.optionalKey(Schema.Array(Schema.Literals(["approved", "changes", "rejected"]))).annotate({ description: "Verdicts reviewers may give" }),
+  keepSnapshotsDays: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
+    description: "Days this machine keeps its copies of submitted files after every review using them is decided or withdrawn (default 30; 0: as soon as decided). Copies Git holds go sooner"
+  })
 })
 
 const Display = Schema.Struct({
@@ -60,6 +63,8 @@ export interface ResolvedConfig {
     readonly resolver: string
     readonly referenceRoles: ReadonlyArray<string> | undefined
     readonly verdicts: ReadonlyArray<string>
+    /** Days a stored snapshot is kept once every submission using it stopped waiting. */
+    readonly keepSnapshotsDays: number
   }
   /** How images are shown for types that do not say. */
   readonly display: { readonly pixelArt: boolean }
@@ -90,7 +95,8 @@ const fromFile = (file: typeof CatalogConfigFile.Type): ResolvedConfig => ({
   review: {
     resolver: file.review?.resolver ?? "latest",
     referenceRoles: file.review?.referenceRoles,
-    verdicts: file.review?.verdicts ?? ["approved", "changes", "rejected"]
+    verdicts: file.review?.verdicts ?? ["approved", "changes", "rejected"],
+    keepSnapshotsDays: file.review?.keepSnapshotsDays ?? 30
   },
   display: { pixelArt: file.display?.pixelArt === true }
 })

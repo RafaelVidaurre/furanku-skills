@@ -2,7 +2,7 @@
 // pure function from the old form to the current one; a file already in the current form comes
 // back unchanged, so planning the same project twice plans nothing the second time. Nothing here
 // reads or writes a file: the command gathers the inputs and `apply.ts` writes the plan.
-import { isRecord } from "../../kernel/hash.ts"
+import { canonical, isRecord, sha256 } from "../../kernel/hash.ts"
 import { unitPath } from "../model/retired.ts"
 import { RENAMED } from "../Actions.ts"
 import { CONFIG_FILE } from "../CatalogConfig.ts"
@@ -10,7 +10,7 @@ import { ITEM_PART } from "../model/parts.ts"
 import type { RecordKind } from "../model/types.ts"
 import { DEFAULT_MANIFEST } from "../plugins/manifest.ts"
 import { hasConflictMarkers } from "../records/files.ts"
-import { FORMAT, FORMAT_FILE, KINDS, RECORDS_DIR } from "../records/layout.ts"
+import { FORMAT, FORMAT_2_STORE, FORMAT_2_STORE_PATH, FORMAT_FILE, KINDS, RECORDS_DIR } from "../records/layout.ts"
 
 type Json = Record<string, unknown>
 
@@ -35,15 +35,33 @@ export interface Output {
   readonly as: RecordKind | "config" | "manifest" | "unit" | "marker"
 }
 
+/** A format 2 copy of a submitted file, kept in this machine's snapshot store under `name`. */
+export interface Copy {
+  readonly from: string
+  readonly name: string
+  readonly sha256: string
+}
+
 export interface Plan {
   readonly format: { readonly from: number; readonly to: number }
   readonly changes: ReadonlyArray<Change>
   readonly warnings: ReadonlyArray<string>
+  /** What the user does after the migration (commit a deletion). */
+  readonly notes: ReadonlyArray<string>
   readonly writes: ReadonlyArray<Output>
-  /** Files and folders removed after every write is in place (moved files, the request journal). */
+  /** Copied into the snapshot store before anything else is written. */
+  readonly copies: ReadonlyArray<Copy>
+  /** Files and folders removed after every write is in place (moved files, the request journal, .catalog/evidence). */
   readonly removals: ReadonlyArray<string>
   /** Files it cannot read or migrate; any of these refuses the whole migration. */
   readonly errors: ReadonlyArray<{ readonly file: string; readonly error: string }>
+}
+
+/** A file under `.catalog/evidence/`: the SHA-256 of its bytes, and the text of a `.json` one. */
+export interface StoredFile {
+  readonly path: string
+  readonly sha256: string
+  readonly text?: string
 }
 
 export interface Inputs {
@@ -53,6 +71,8 @@ export interface Inputs {
   /** Every `.json` file under the record folders of `.catalog/` and `.catalog/categories.json`. */
   readonly records: ReadonlyArray<SourceFile>
   readonly marker: SourceFile | null
+  /** Every file under `.catalog/evidence/`; null when that folder does not exist. */
+  readonly stored?: ReadonlyArray<StoredFile> | null
   /** Whether `.catalog/.local/requests/` exists. */
   readonly journal: boolean
   /** Files and folders in scope that could not be read (a symbolic link, no permission). */
@@ -92,7 +112,7 @@ export interface Migrated {
   readonly warnings: ReadonlyArray<string>
 }
 
-const REVIEW_V3 = ["resolver", "referenceRoles", "verdicts"]
+const REVIEW_V3 = ["resolver", "referenceRoles", "verdicts", "keepSnapshotsDays"]
 const CONFIG_V3 = ["$schema", "version", "plugins", "review", "display"]
 
 /** Keep the keys version 3 knows; name the others in a warning. */
@@ -357,11 +377,85 @@ const textParts = (record: Json, textItems: ReadonlySet<string>): Json => {
   }
 }
 
-const migrateSubmission = (record: Json, textItems: ReadonlySet<string>) =>
+// Format 2 → 3: snapshot copies leave Git, definitions are kept inline.
+
+interface SnapshotContext {
+  /** The files under .catalog/evidence by path. */
+  readonly stored: ReadonlyMap<string, StoredFile>
+  /** The stored copies the migrated records name: only these are kept. */
+  readonly named: Set<string>
+  readonly warn: (warning: string) => void
+}
+
+/** User data inside a snapshot (attributes, a combined preview's settings, an inline definition) is never rewritten. */
+const OPAQUE = new Set(["attrs", "config", "value"])
+
+/** Rewrite every value under `key` in a submission, outside user data. */
+const deepRewrite = (value: unknown, key: string, rewrite: (entry: unknown) => unknown): unknown => {
+  if (Array.isArray(value)) return value.map((entry) => deepRewrite(entry, key, rewrite))
+  if (!isRecord(value)) return value
+  return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, OPAQUE.has(name) ? entry : name === key ? rewrite(deepRewrite(entry, key, rewrite)) : deepRewrite(entry, key, rewrite)]))
+}
+
+/** `{ store: ".catalog/evidence/aa/<sha>.<ext>" }` → `{ snapshot: "<sha>.<ext>" }`. */
+const storedRef = (ref: unknown, context: SnapshotContext): unknown => {
+  // A record already in format 3 keeps its copy too, when a merge brought it back under .catalog/evidence.
+  if (isRecord(ref) && typeof ref["snapshot"] === "string") context.named.add(`${FORMAT_2_STORE}/${ref["snapshot"].slice(0, 2)}/${ref["snapshot"]}`)
+  if (!isRecord(ref) || typeof ref["store"] !== "string") return ref
+  const match = FORMAT_2_STORE_PATH.exec(ref["store"])
+  if (match === null || match[1] !== match[2]!.slice(0, 2)) throw new Error(`snapshot reference ${ref["store"]} is not a copy under ${FORMAT_2_STORE}/`)
+  context.named.add(ref["store"])
+  return { snapshot: `${match[2]}${match[3] ?? ""}` }
+}
+
+/** `{ sha256, ref }` → `{ sha256, value }` from the stored copy; `{ sha256 }` alone when there is none. */
+const inlineDefinition = (definition: unknown, file: string, context: SnapshotContext): unknown => {
+  if (!isRecord(definition) || definition["ref"] === undefined) return definition
+  const digest = definition["sha256"]
+  const ref = definition["ref"]
+  const copy = isRecord(ref) && typeof ref["store"] === "string" ? context.stored.get(ref["store"]) : undefined
+  if (copy?.text !== undefined && copy.sha256 === digest) {
+    try {
+      const value = JSON.parse(copy.text) as unknown
+      if (sha256(canonical(value)) === digest) return { sha256: digest, value }
+    } catch {
+      // Reported below as a definition without its copy.
+    }
+  }
+  context.warn(`${file}: definition ${String(digest)} has no readable copy under ${FORMAT_2_STORE}/, so only its digest is kept; that submission's definition comparison shows no earlier fields`)
+  return { sha256: digest }
+}
+
+const snapshotFields = (record: Json): Json => {
+  if (!Array.isArray(record["items"])) return record
+  return {
+    ...record,
+    items: record["items"].map((item, index) => {
+      if (!isRecord(item)) return item
+      const where = `items[${index}]`
+      return {
+        ...item,
+        ...(Array.isArray(item["parts"]) ? { parts: item["parts"].map((p, at) => (isRecord(p) ? renameKey(p, "evidence", "snapshot", `${where}.parts[${at}]`) : p)) } : {}),
+        ...(Array.isArray(item["views"])
+          ? {
+            views: item["views"].map((view, at) =>
+              isRecord(view) && isRecord(view["before"]) ? { ...view, before: renameKey(view["before"], "evidence", "snapshot", `${where}.views[${at}].before`) } : view
+            )
+          }
+          : {})
+      }
+    })
+  }
+}
+
+const migrateSubmission = (record: Json, textItems: ReadonlySet<string>, file: string, context: SnapshotContext) =>
   stepwise(record, [
     ["context → checkout", (r) => renameKey(r, "context", "checkout")],
     ["note → brief", (r) => renameKey(r, "note", "brief")],
     ["work item part decision → item", (r) => textParts(r, textItems)],
+    ["definitions kept inline", (r) => deepRewrite(r, "definition", (definition) => inlineDefinition(definition, file, context)) as Json],
+    ["evidence → snapshot", snapshotFields],
+    ["stored copies → snapshot store", (r) => deepRewrite(r, "ref", (ref) => storedRef(ref, context)) as Json],
     BINDING
   ])
 
@@ -447,6 +541,8 @@ export const planMigration = (inputs: Inputs): Plan => {
 
   // Records: read every one first, since a work item's part is named in other records.
   const parsed: Array<Parsed & { readonly kind: RecordKind; readonly format: 1 | 2 }> = []
+  const stored = inputs.stored ?? null
+  const context: SnapshotContext = { stored: new Map((stored ?? []).map((file) => [file.path, file])), named: new Set(), warn: (warning) => warnings.push(warning) }
   for (const file of inputs.records) {
     const relative = file.path.slice(RECORDS_DIR.length + 1)
     const known = recordKindOf(relative)
@@ -461,10 +557,10 @@ export const planMigration = (inputs: Inputs): Plan => {
   }
   const textItems = textItemsOf(parsed.filter((entry) => entry.kind === "submission").map((entry) => entry.value))
   const existing = new Map(parsed.map((entry) => [entry.relative, entry]))
-  let oldFormat = parsed.some((entry) => entry.format === 1)
+  const formatOne = parsed.some((entry) => entry.format === 1)
   const migrateRecord = (entry: (typeof parsed)[number]) =>
     entry.kind === "submission"
-      ? migrateSubmission(entry.value, textItems)
+      ? migrateSubmission(entry.value, textItems, entry.file.path, context)
       : entry.kind === "decision"
       ? migrateDecision(entry.value, textItems)
       : entry.kind === "note"
@@ -485,7 +581,6 @@ export const planMigration = (inputs: Inputs): Plan => {
     const target = KINDS[entry.kind].file(next as never)
     if (target === entry.relative) {
       if (!same(next, entry.value)) {
-        oldFormat = true
         writes.push({ path: entry.file.path, value: next, as: entry.kind })
         changes.push({ file: entry.file.path, action: "rewrite", why })
       }
@@ -511,13 +606,32 @@ export const planMigration = (inputs: Inputs): Plan => {
     changes.push({ file: entry.file.path, action: "move", to, why })
   }
 
+  // Format 2's copies of submitted files: each verified copy a record names goes to this
+  // machine's snapshot store (definitions are inline now), then the tracked folder is deleted.
+  const copies: Array<Copy> = []
+  const notes: Array<string> = []
+  if (stored !== null) {
+    for (const file of stored) {
+      const match = FORMAT_2_STORE_PATH.exec(file.path)
+      if (match === null || match[1] !== match[2]!.slice(0, 2)) warnings.push(`${file.path} is not a copy of a submitted file; it is deleted with ${FORMAT_2_STORE}/`)
+      else if (!context.named.has(file.path)) continue
+      else if (file.sha256 !== match[2]) warnings.push(`${file.path}: its bytes do not match its name, so it is not kept; a submission naming it shows that file as not on this machine`)
+      else copies.push({ from: file.path, name: `${match[2]}${match[3] ?? ""}`, sha256: file.sha256 })
+    }
+    removals.push(FORMAT_2_STORE)
+    changes.push({ file: `${FORMAT_2_STORE}/`, action: "delete", why: `copies of submitted files are kept outside the repository (${copies.length} kept in this machine's snapshot store)` })
+    notes.push(`Commit the deletion of ${FORMAT_2_STORE}/. The space those files already take in Git history comes back only by rewriting history (see docs/catalog-migration.md).`)
+  }
+
   // The marker: written once any record exists, so the engine knows the layout.
   const marker = inputs.marker === null ? null : parse(inputs.marker)
   const markerFormat = isRecord(marker) && typeof marker["format"] === "number" ? marker["format"] : null
   if (inputs.marker !== null && marker !== undefined && markerFormat === null) errors.push({ file: FORMAT_FILE, error: `expected { "format": <n> }` })
   if (markerFormat !== null && markerFormat > FORMAT) errors.push({ file: FORMAT_FILE, error: `format ${markerFormat} is newer than this toolkit's (${FORMAT}); update the toolkit` })
-  const from = oldFormat || (markerFormat !== null && markerFormat < FORMAT) || (inputs.marker === null && parsed.length > 0) ? 1 : markerFormat ?? FORMAT
-  if (parsed.length > 0 && (inputs.marker === null || (markerFormat !== null && markerFormat < FORMAT))) {
+  // Format 1 had no marker; a marker names the format the records are in.
+  const unmarked = inputs.marker === null && (parsed.length > 0 || stored !== null)
+  const from = formatOne || unmarked ? 1 : markerFormat ?? FORMAT
+  if (unmarked || (markerFormat !== null && markerFormat < FORMAT)) {
     writes.push({ path: FORMAT_FILE, value: { format: FORMAT }, as: "marker" })
     changes.push({ file: FORMAT_FILE, action: inputs.marker === null ? "create" : "rewrite", why: `records are in format ${FORMAT}` })
   }
@@ -526,5 +640,5 @@ export const planMigration = (inputs: Inputs): Plan => {
     removals.push(JOURNAL_DIR)
     changes.push({ file: `${JOURNAL_DIR}/`, action: "delete", why: "request ids recorded before the migration cannot be replayed after it" })
   }
-  return { format: { from, to: FORMAT }, changes, warnings, writes, removals, errors }
+  return { format: { from, to: FORMAT }, changes, warnings: [...new Set(warnings)], notes, writes, copies, removals, errors }
 }

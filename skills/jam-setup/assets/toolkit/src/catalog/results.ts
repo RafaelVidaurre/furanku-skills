@@ -185,7 +185,7 @@ const SubmissionFields = {
   revision: Num.annotate({ description: "Pass as expectedRevision to review.update or review.withdraw" }),
   counts: Schema.Struct({ items: Num, waiting: Num, approved: Num, changes: Num, rejected: Num })
 }
-/** A submission with each item's state and counts, without evidence. */
+/** A submission with each item's state and counts, without what its parts show. */
 export const SubmissionView = Schema.Struct({ ...SubmissionFields, items: Schema.Array(Schema.Struct(ItemHeaderFields)) })
 
 const ItemPart = Schema.Struct({
@@ -200,7 +200,7 @@ const ItemPart = Schema.Struct({
   renderer: opt(Str),
   shows: opt(Nullable(Str)),
   pairLabels: opt(Strings),
-  evidence: Schema.Struct({
+  snapshot: Schema.Struct({
     digest: Str,
     asset: Nullable(Str),
     path: Nullable(Str),
@@ -208,14 +208,14 @@ const ItemPart = Schema.Struct({
     mime: Nullable(Str),
     size: Nullable(Num),
     sha256: Nullable(Str),
-    storage: Nullable(Schema.Literals(["git", "catalog"])),
+    storage: Nullable(Schema.Literals(["git", "local"])).annotate({ description: "Where the submitted bytes are kept: a Git blob, or a copy on the machine they were submitted on" }),
     unit: Nullable(Str),
     crop: CropOut,
     sheet: SheetOut
   }),
-  leaves: Schema.Array(Open).annotate({ description: "Each frozen byte stream or attribute set of the part with its verified status and media URL" })
+  leaves: Schema.Array(Open).annotate({ description: "Each submitted byte stream or attribute set of the part with its media URL and status: ok; absent (the submitted file is not on this machine, which is no fault); missing, corrupt or unavailable" })
 })
-/** One submission in full: items with frozen parts, their evidence status and views. */
+/** One submission in full: items with their parts as submitted, whether each can be read, and views. */
 export const SubmissionDetailFields = {
   ...SubmissionFields,
   items: Schema.Array(Schema.Struct({

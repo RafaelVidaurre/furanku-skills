@@ -171,9 +171,9 @@ describe("project preview modules", () => {
     const fv = (await state(p)).viewer
     assert.equal(fv.status, "ready")
     assert.equal(fv.shows.spacing, 1.75, "frozen config")
-    assert.ok(fv.files.ghosts.every((u: string) => u.includes("/media/evidence/") && u.includes("leaf=base")), "frozen base bytes, not current")
-    assert.ok(fv.files.models.every((u: string) => u.includes("/media/evidence/")))
-    const c = await app.run("evidence.compare", { a: { submission: rv.id, item: rv.items[0].id, part: "preview" }, b: "current" })
+    assert.ok(fv.files.ghosts.every((u: string) => u.includes("/media/snapshot/") && u.includes("leaf=base")), "frozen base bytes, not current")
+    assert.ok(fv.files.models.every((u: string) => u.includes("/media/snapshot/")))
+    const c = await app.run("snapshot.compare", { a: { submission: rv.id, item: rv.items[0].id, part: "preview" }, b: "current" })
     assert.equal(c.rows.find((r: Any) => r.key === "base").a.sha256, frozen["base"])
     assert.notEqual(c.rows.find((r: Any) => r.key === "base").b.sha256, frozen["base"])
     await shot(p, "preview-lineup-frozen")
@@ -379,7 +379,7 @@ describe("interaction coverage", () => {
     const p = await page()
     let release: () => void = () => undefined
     const gate = new Promise<void>((r) => { release = r })
-    await p.route("**/media/evidence/**", async (route) => {
+    await p.route("**/media/snapshot/**", async (route) => {
       await gate
       await route.continue()
     })

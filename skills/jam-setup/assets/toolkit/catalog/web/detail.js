@@ -341,7 +341,7 @@ export function AssetDetail({ route }) {
     </header>
     <div class="d-body">
       <div class="d-main">
-        <div class="stage"><${AssetStage} a=${shown} key=${shown.sha256 ?? a.id} shows=${{ asset: a.id, sha256: shown.sha256, version: old ? 'evidence' : 'current' }} />
+        <div class="stage"><${AssetStage} a=${shown} key=${shown.sha256 ?? a.id} shows=${{ asset: a.id, sha256: shown.sha256, version: old ? 'snapshot' : 'current' }} />
           <details class="disclosure"><summary>Version history</summary><div class="versions" role="list">${d.versions.map((v) => html`<div class=${`version${(old ? v.sha256 === old.sha256 : v.current) ? ' on' : ''}`} role="listitem">
             <button class="link mono" onClick=${() => setQ({ rev: v.current ? null : v.sha256 })}>${shortHash(v.sha256)}</button>
             <span class="muted small">${v.current ? 'Current' : `Reviewed ${ago(v.firstSeen)} ago · ${v.submissions.map((s) => s.ref).join(', ')}`} · ${fmtSize(v.size)}</span>

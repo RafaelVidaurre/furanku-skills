@@ -2,9 +2,9 @@
 // P6) through public seams.
 //
 // Asserted over HTTP in http.test.ts (S1, P1 and P3 there), as in the original:
-// - S1: `GET <leaf.url>` of a linked-out evidence blob does not answer 200 and its body lacks the
+// - S1: `GET <leaf.url>` of a linked-out stored snapshot does not answer 200 and its body lacks the
 //   outside file's bytes; the same URL does not answer 200 once the record is invalid. Here the
-//   same reads go through `evidenceMedia` and must reject.
+//   same reads go through `snapshotMedia` and must reject.
 // - P1: the actions ran as `POST /api/run/<action>` against a running server. Here they run
 //   through `app.run` on one long-lived catalog.
 // - P3: `GET /project/module/lineup` answers 200 with the module text and
@@ -13,7 +13,7 @@ import assert from "node:assert/strict"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
-import { cleanup, git, glb, human, human2, makeProject, open, png, read, rejects, standardProject, tmp, W, write } from "./helpers.ts"
+import { cleanup, git, glb, human, human2, makeProject, open, png, read, rejects, snapshotFile, standardProject, storedSnapshots, tmp, W, write } from "./helpers.ts"
 
 interface Problem {
   readonly subject: string
@@ -45,37 +45,37 @@ const attempt = (read: Promise<{ readonly bytes: Uint8Array }>): Promise<{ reado
 const returned = (outcome: { readonly media: { readonly bytes: Uint8Array } | null; readonly error: unknown }): string =>
   `${outcome.media ? Buffer.from(outcome.media.bytes).toString("latin1") : ""}\n${String((outcome.error as Error | null)?.message ?? "")}\n${JSON.stringify(outcome.error)}`
 
-test("S1 evidence reads never follow links out of .catalog and require complete references", async () => {
+test("S1 snapshot reads never follow links out of the snapshot store and require complete references", async () => {
   const dir = await standardProject()
-  write(dir, "art/helm.png", png(4, 4, [1, 2, 3, 255])) // dirty: stored as catalog evidence
+  write(dir, "art/helm.png", png(4, 4, [1, 2, 3, 255])) // dirty: copied into the snapshot store
   const app = await open(dir)
   const s = await W(app)("review.submit", { items: [{ target: unit("armor/helm"), parts: ["icon"] }] })
   const rv = await app.run("review.get", { submission: s.submission.id })
   const item = rv.items[0]
   const part = item.parts[0]
   const leaf = part.leaves[0]
-  assert.equal(leaf.storage, "catalog")
+  assert.equal(leaf.storage, "local")
   // The ids address the leaf the url named: a second catalog serves the stored bytes while they are intact.
-  assert.equal((await (await open(dir)).evidenceMedia(rv.id, item.id, part.id, leaf.key)).sha256, leaf.sha256)
+  assert.equal((await (await open(dir)).snapshotMedia(rv.id, item.id, part.id, leaf.key)).sha256, leaf.sha256)
   const outside = tmp("cc-outside-")
   writeFileSync(join(outside, "secret.png"), Buffer.concat([png(2, 2), Buffer.from("SECRET")]))
-  const blob = join(dir, `.catalog/evidence/${leaf.sha256.slice(0, 2)}/${leaf.sha256}.png`)
+  const blob = snapshotFile(dir, `${leaf.sha256}.png`)
   unlinkSync(blob)
   symlinkSync(join(outside, "secret.png"), blob)
   // Was an HTTP fetch of leaf.url: status is not 200 and the body lacks SECRET.
-  const r = await attempt(app.evidenceMedia(rv.id, item.id, part.id, leaf.key))
+  const r = await attempt(app.snapshotMedia(rv.id, item.id, part.id, leaf.key))
   assert.equal(r.media, null, "the read is refused")
   assert.ok(r.error)
   assert.ok(!returned(r).includes("SECRET"))
   assert.notEqual((await app.run("review.get", { submission: rv.id })).items[0].parts[0].leaves[0].status, "ok")
   // A reference without its digest, or a store path not named by the digest, makes the record invalid.
   const rec = JSON.parse(readFileSync(subFile(dir, rv.id), "utf8"))
-  delete rec.items[0].parts[0].evidence.sha256
+  delete rec.items[0].parts[0].snapshot.sha256
   writeFileSync(subFile(dir, rv.id), JSON.stringify(rec))
-  assert.ok((await app.run("problems", {})).problems.some((p: Problem) => p.subject.includes(rv.id) && /evidence/.test(p.error)))
+  assert.ok((await app.run("problems", {})).problems.some((p: Problem) => p.subject.includes(rv.id) && /snapshot/.test(p.error)))
   await rejects(app.run("review.get", { submission: rv.id }), "not_found")
   // Was an HTTP fetch of leaf.url: status is not 200.
-  await rejects(app.evidenceMedia(rv.id, item.id, part.id, leaf.key))
+  await rejects(app.snapshotMedia(rv.id, item.id, part.id, leaf.key))
   cleanup(dir, outside)
 })
 
@@ -212,11 +212,10 @@ test("S6/P5 catalog Review: validated before any effect; reuses only waiting ite
   const dir = await standardProject()
   const app = await open(dir)
   const run = W(app)
-  const evidenceCount = (): number => (existsSync(join(dir, ".catalog/evidence")) ? readdirSync(join(dir, ".catalog/evidence"), { recursive: true }).length : 0)
   await rejects(run("review.decideCurrent", { target: unit("armor/helm"), whole: "bogus" }), "invalid")
   await rejects(run("review.decideCurrent", { target: unit("armor/helm"), verdicts: { nope: "approved" } }), "invalid")
   assert.equal((await app.run("review.list", { state: "all" })).total, 0)
-  assert.equal(evidenceCount(), 0, "no frozen blobs from a rejected action")
+  assert.deepEqual(storedSnapshots(dir), [], "no stored copies from a rejected action")
   const first = await run("review.decideCurrent", { target: unit("armor/helm"), whole: "approved" })
   assert.equal(first.createdSubmission, true)
   // The item is fully decided: a repeated review submits current content again.
@@ -319,7 +318,7 @@ test("P3 a project preview declaration is frozen with its module, config, base a
   assert.deepEqual(it.parts[0].leaves.map((l: { key: string }) => l.key).sort(), ["armor/a/model", "armor/b/model", "base"])
   // The base changes later: the frozen side keeps the reviewed base bytes.
   write(dir, "art/stand.glb", await glb({ size: 5 }))
-  const c = await app.run("evidence.compare", { a: { submission: rv.id, item: it.id, part: "preview" }, b: "current" })
+  const c = await app.run("snapshot.compare", { a: { submission: rv.id, item: it.id, part: "preview" }, b: "current" })
   const base = c.rows.find((r: { key: string }) => r.key === "base")
   assert.notEqual(base.a.sha256, base.b.sha256)
   assert.match(base.a.url, /leaf=base/)

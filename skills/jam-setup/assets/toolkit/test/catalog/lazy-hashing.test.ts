@@ -100,7 +100,7 @@ test("the digest is computed where it is needed, once per version of a file: det
   let submitted: Any
   assert.equal(await hashedBy(app, async () => { submitted = await run("review.submit", { items: [{ target: unit("armor/big-10") }, { target: unit("armor/big-11") }] }) }), 2)
   const review = await app.run("review.get", { submission: submitted.submission.id })
-  assert.equal(review.items[0].parts.find((p: Any) => p.id === "icon").evidence.sha256, sha("art/big-10.png"))
+  assert.equal(review.items[0].parts.find((p: Any) => p.id === "icon").snapshot.sha256, sha("art/big-10.png"))
   // A waiting review asks nothing of lists.
   assert.equal(await hashedBy(app, () => app.run("unit.search", { pageSize: 200 })), 0)
   // A verdict: "changed since" compares digests, so decided parts are the files a list may hash.
@@ -115,7 +115,7 @@ test("the digest is computed where it is needed, once per version of a file: det
   // Reviewing current content compares it with what waits, then freezes it.
   assert.equal(await hashedBy(app, () => run("review.decideCurrent", { target: unit("armor/big-30"), whole: "approved" })), 1)
   // Comparing frozen evidence with the current file.
-  const compared = await app.run("evidence.compare", { a: { submission: review.id, item: review.items[1].id, part: "icon" } })
+  const compared = await app.run("snapshot.compare", { a: { submission: review.id, item: review.items[1].id, part: "icon" } })
   assert.deepEqual([compared.identical, compared.rows[0].b.sha256], [true, sha("art/big-11.png")])
   // A collection's preview names its inputs by digest; its member cards do not.
   assert.equal(await hashedBy(app, () => app.run("collection.get", { id: "outfit/big" })), 0, "the built-in preview shows models; these members have none")

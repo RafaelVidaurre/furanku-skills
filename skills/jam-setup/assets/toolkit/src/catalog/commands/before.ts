@@ -1,14 +1,14 @@
-// Before/after views. A submission view may show its evidence against a "before" side: a project
-// file under the asset roots, or an earlier submission's frozen media. Both sides are the same
-// kind of media. The before side is frozen like part evidence but is never a reviewable part: it
-// only changes how the view is shown.
+// Before/after views. A submission view may show what it shows against a "before" side: a project
+// file under the asset roots, or a file an earlier submission froze. Both sides are the same kind
+// of media. The before side is frozen like a part but is never a reviewable part: it only changes
+// how the view is shown.
 import * as Effect from "effect/Effect"
 import { fail, type ToolError } from "../../kernel/errors.ts"
 import { isNonEmpty } from "../../kernel/hash.ts"
-import { Evidence } from "../Evidence.ts"
+import { Snapshots } from "../Snapshots.ts"
 import { MediaKinds } from "../MediaKinds.ts"
-import type { FrozenView, LeafEvidence, MediaFacts, ViewBefore } from "../model/types.ts"
-import { frozenPart, leaves } from "../queries/evidence.ts"
+import type { FrozenView, LeafSnapshot, MediaFacts, ViewBefore } from "../model/types.ts"
+import { frozenPart, leaves } from "../queries/snapshots.ts"
 import { isImageCrop, type ImagePresentation } from "../model/image.ts"
 import { parseSheet } from "../model/sheet.ts"
 import { type FreezeEnv, freezeFile, withPresentation } from "./freeze.ts"
@@ -30,7 +30,7 @@ export interface BeforePlan {
   readonly afterLabel: string
   readonly file?: { readonly path: string; readonly facts: MediaFacts } & ImagePresentation
   readonly from?: NonNullable<ViewBefore["from"]>
-  readonly evidence?: LeafEvidence
+  readonly snapshot?: LeafSnapshot
 }
 
 const LEAF_KEYS = ["digest", "asset", "path", "kind", "mime", "size", "sha256", "ref", "sheet", "crop"] as const
@@ -43,7 +43,7 @@ export const planBefore = (
   env: FreezeEnv,
   view: { readonly part: string; readonly before: BeforeInput; readonly afterLabel?: string | null | undefined },
   shownKind: string | null
-): Effect.Effect<BeforePlan, ToolError, Evidence | MediaKinds> =>
+): Effect.Effect<BeforePlan, ToolError, Snapshots | MediaKinds> =>
   Effect.gen(function*() {
     const before = view.before
     if ((before.path != null) === (before.submission != null)) return yield* fail("invalid", "view before needs either a path or submission, item and part")
@@ -72,31 +72,34 @@ export const planBefore = (
     }
     if (before.sheet != null || before.crop != null) {
       const field = before.sheet != null ? "sheet" : "crop"
-      return yield* fail("invalid", `before ${field} belongs to a file before side; earlier evidence keeps the ${field} it was reviewed with`)
+      return yield* fail("invalid", `before ${field} belongs to a file before side; an earlier submission's file keeps the ${field} it was reviewed with`)
     }
     if (!isNonEmpty(before.submission) || !isNonEmpty(before.item) || !isNonEmpty(before.part)) {
       return yield* fail("invalid", "view before needs submission, item and part (leaf is optional)")
     }
     const earlier = yield* frozenPart(env.projection, before.submission, before.item, before.part)
-    const leaf = leaves(env.projection, earlier.part.evidence, earlier.part.label).find((candidate) => candidate.key === (before.leaf ?? ""))?.evidence
+    const leaf = leaves(env.projection, earlier.part.snapshot, earlier.part.label).find((candidate) => candidate.key === (before.leaf ?? ""))?.snapshot
     if (!leaf?.ref) return yield* fail("invalid", `${before.part}${before.leaf ? ` leaf ${before.leaf}` : ""} in ${before.submission} has no single image, video or model`)
-    const read = yield* (yield* Evidence).readRef(leaf.ref, leaf.sha256)
-    if (read.status !== "ok") return yield* fail("invalid", `earlier evidence is not readable: ${read.error}`)
+    const snapshots = yield* Snapshots
+    const read = yield* snapshots.readRef(leaf.ref, leaf.sha256, leaf.path)
+    if (read.status !== "ok") return yield* fail("invalid", `the earlier submission's file cannot be read: ${read.error}`)
     if (leaf.kind !== shownKind) return yield* mismatch(leaf.kind)
+    // This submission uses the same copy: it is kept on this machine while the submission waits.
+    yield* snapshots.retain(leaf.ref, read.bytes)
     const source = leaf as unknown as Record<string, unknown>
     return {
       ...labels,
       from: { submission: before.submission, item: before.item, part: before.part, ...(before.leaf ? { leaf: before.leaf } : {}) },
-      evidence: Object.fromEntries(LEAF_KEYS.filter((key) => source[key] != null).map((key) => [key, source[key]])) as unknown as LeafEvidence
+      snapshot: Object.fromEntries(LEAF_KEYS.filter((key) => source[key] != null).map((key) => [key, source[key]])) as unknown as LeafSnapshot
     }
   })
 
 /** Attach planned before sides to built views (same order as requested). */
-export const freezeBefores = (env: FreezeEnv, views: ReadonlyArray<FrozenView>, plans: ReadonlyArray<BeforePlan | null> | undefined): Effect.Effect<Array<FrozenView>, ToolError, Evidence | MediaKinds> =>
+export const freezeBefores = (env: FreezeEnv, views: ReadonlyArray<FrozenView>, plans: ReadonlyArray<BeforePlan | null> | undefined): Effect.Effect<Array<FrozenView>, ToolError, Snapshots | MediaKinds> =>
   Effect.forEach(views, (view, index) =>
     Effect.gen(function*() {
       const plan = plans?.[index]
       if (!plan) return view
-      const evidence = plan.file ? withPresentation(yield* freezeFile(env, plan.file.path, plan.file.path, plan.file.facts.kind ?? null, plan.file.facts), plan.file) : plan.evidence!
-      return { ...view, before: { label: plan.label, evidence, ...(plan.from ? { from: plan.from } : {}) }, afterLabel: plan.afterLabel }
+      const snapshot = plan.file ? withPresentation(yield* freezeFile(env, plan.file.path, plan.file.path, plan.file.facts.kind ?? null, plan.file.facts), plan.file) : plan.snapshot!
+      return { ...view, before: { label: plan.label, snapshot, ...(plan.from ? { from: plan.from } : {}) }, afterLabel: plan.afterLabel }
     }))

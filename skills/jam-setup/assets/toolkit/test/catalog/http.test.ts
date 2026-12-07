@@ -11,7 +11,7 @@ import { readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { definePlugin } from "../../src/catalog/plugin.ts"
-import { cleanup, git, makeProject, png, read, standardProject, tmp, tone, W, write } from "./helpers.ts"
+import { cleanup, git, makeProject, png, read, snapshotFile, standardProject, tmp, tone, W, write } from "./helpers.ts"
 import { json, post, raw, startServer } from "./server.ts"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -26,7 +26,7 @@ test("T15/T21 HTTP actions: discovery, browser identity, same validation, and a 
   try {
     const listed: Array<Any> = json(await raw(s.port, { path: "/api/actions" })).actions
     const actions = listed.map((a) => a.name)
-    for (const a of ["unit.search", "note.create", "review.submit", "review.decide", "evidence.compare", "viewer.open", "viewer.capture", "viewer.control"]) assert.ok(actions.includes(a), a)
+    for (const a of ["unit.search", "note.create", "review.submit", "review.decide", "snapshot.compare", "viewer.open", "viewer.capture", "viewer.control"]) assert.ok(actions.includes(a), a)
     // Viewer actions are told apart from the actions that run anywhere, and publish their inputs too.
     assert.deepEqual([listed.find((a) => a.name === "viewer.open").access, listed.find((a) => a.name === "viewer.open").requires], ["read", ["server"]])
     assert.ok(listed.find((a) => a.name === "viewer.open").input.properties.target)
@@ -81,7 +81,7 @@ test("T22 security: loopback host/origin checks, write headers, body limits, tra
     assert.equal((await raw(s.port, { method: "POST", path: "/api/run/note.create", headers: { "content-type": "application/json" }, body: "{}" })).status, 403, "missing request header")
     assert.equal((await raw(s.port, { method: "POST", path: "/api/run/note.list", headers: { "content-type": "text/plain", "x-catalog-request": "1" }, body: "{}" })).status, 415)
     assert.equal((await raw(s.port, { method: "POST", path: "/api/run/note.list", headers: { "content-type": "application/json", "x-catalog-request": "1" }, body: "x".repeat(1_100_000) })).status, 400)
-    for (const p of ["/../package.json", "/vendor/three/../../package.json", "/vendor/three/../../../../../../etc/passwd", "/media/asset/..%2F..%2Fpackage.json", "/media/asset/.git%2Fconfig", "/.catalog/.gitignore", "/media/evidence/x/y/z"]) {
+    for (const p of ["/../package.json", "/vendor/three/../../package.json", "/vendor/three/../../../../../../etc/passwd", "/media/asset/..%2F..%2Fpackage.json", "/media/asset/.git%2Fconfig", "/.catalog/.gitignore", "/media/snapshot/x/y/z"]) {
       assert.ok([400, 403, 404].includes((await raw(s.port, { path: p })).status), p)
     }
     const x = await app.run("unit.get", { id: "armor/x" })
@@ -152,7 +152,7 @@ test("who may talk to the server: the Host must name it, an Origin must be it, a
     const malformed = await raw(s.port, { method: "POST", path: "/api/run/note.list", headers: { "content-type": "application/json", "x-catalog-request": "1" }, body: "{ nope" })
     assert.deepEqual([malformed.status, json(malformed).error.message], [400, "request body is not valid JSON"])
     // Only reads on the routes that hand out files.
-    for (const path of ["/", "/app.js", asset("art/helm.png"), "/vendor/three/three.module.js", "/media/evidence/a/b/c", "/media/before/a/b/c", "/project/module/x", "/project/kind/x", "/api/actions", "/api/health"]) {
+    for (const path of ["/", "/app.js", asset("art/helm.png"), "/vendor/three/three.module.js", "/media/snapshot/a/b/c", "/media/before/a/b/c", "/project/module/x", "/project/kind/x", "/api/actions", "/api/health"]) {
       assert.ok([404, 405].includes((await raw(s.port, { method: "POST", path, headers: { "content-type": "application/json" }, body: "{}" })).status), `POST ${path}`)
     }
     assert.equal((await raw(s.port, { method: "DELETE", path: "/app.js" })).status, 405)
@@ -205,7 +205,7 @@ test("traversal on every route that serves files: nothing outside the web folder
 
     const up = ["..", "../..", "%2e%2e", "..%2f..", "%2e%2e%2f%2e%2e", "..%5c..", "%252e%252e", "....//"]
     const targets = ["secret.txt", "catalog.config.json", "catalog.manifest.json", ".git/config", ".git/HEAD", ".catalog/.gitignore", ".catalog/.local/private.png", "package.json"]
-    const prefixes = ["/", "/vendor/", "/vendor/three/", "/vendor/three-addons/", "/media/asset/", "/media/asset/art/", "/media/evidence/", `/media/evidence/${review.id}/${item.id}/`, "/media/before/", `/media/before/${review.id}/${item.id}/`, "/project/module/", "/project/kind/"]
+    const prefixes = ["/", "/vendor/", "/vendor/three/", "/vendor/three-addons/", "/media/asset/", "/media/asset/art/", "/media/snapshot/", `/media/snapshot/${review.id}/${item.id}/`, "/media/before/", `/media/before/${review.id}/${item.id}/`, "/project/module/", "/project/kind/"]
     const tried: Array<string> = []
     for (const prefix of prefixes) {
       for (const dots of up) {
@@ -230,8 +230,8 @@ test("traversal on every route that serves files: nothing outside the web folder
     for (const path of ["/vendor/", "/vendor/playwright/index.mjs", "/vendor/three/../package.json", "/vendor/preact/../package.json", "/vendor/effect/Effect.js", "/vendor/three/three.module.js.map"]) {
       assert.equal((await raw(s.port, { path })).status, 404, path)
     }
-    // An evidence address is three identifiers; anything else is not an address.
-    for (const path of [`/media/evidence/${review.id}`, `/media/evidence/${review.id}/${item.id}`, `/media/evidence/${review.id}/${item.id}/icon/extra`, `/media/before/${review.id}/${item.id}`, `/media/before/${review.id}/${item.id}/nope`]) {
+    // A snapshot address is three identifiers; anything else is not an address.
+    for (const path of [`/media/snapshot/${review.id}`, `/media/snapshot/${review.id}/${item.id}`, `/media/snapshot/${review.id}/${item.id}/icon/extra`, `/media/before/${review.id}/${item.id}`, `/media/before/${review.id}/${item.id}/nope`]) {
       assert.equal((await raw(s.port, { path })).status, 404, path)
     }
   } finally {
@@ -279,7 +279,7 @@ test("media answers: types from bytes, no sniffing, sandboxed, ranges, and cachi
     // A file whose bytes are not what its name says is never served as its name.
     const disguised = await raw(s.port, { path: asset("art/disguised.png") })
     assert.notEqual(disguised.status, 200)
-    // Frozen evidence and a view's before side are served the same way, by their identifiers.
+    // A submitted file and a view's before side are served the same way, by their identifiers.
     const submitted = await W(s.app)("review.submit", { items: [{ target: unit("sound/hello"), views: [{ part: "audio:art/voice.wav", caption: "Take", before: { path: "art/older.wav" } }] }] })
     const item = (await s.app.run("review.get", { submission: submitted.submission.id })).items[0]
     const frozen = await raw(s.port, { path: item.parts.find((p: Any) => p.leaves[0].kind === "audio").leaves[0].url })
@@ -297,9 +297,9 @@ test("media answers: types from bytes, no sniffing, sandboxed, ranges, and cachi
   }
 })
 
-test("S1 over HTTP: evidence linked out of .catalog is not served, and an invalid record serves nothing", async () => {
+test("S1 over HTTP: a stored snapshot linked out of the store is not served, and an invalid record serves nothing", async () => {
   const dir = await standardProject()
-  write(dir, "art/helm.png", png(4, 4, [1, 2, 3, 255])) // dirty: stored as catalog evidence
+  write(dir, "art/helm.png", png(4, 4, [1, 2, 3, 255])) // dirty: copied into the snapshot store
   const s = await startServer(dir)
   const outside = tmp("cc-outside-")
   try {
@@ -307,7 +307,7 @@ test("S1 over HTTP: evidence linked out of .catalog is not served, and an invali
     const leaf = (await s.app.run("review.get", { submission: submitted.submission.id })).items[0].parts[0].leaves[0]
     assert.equal((await raw(s.port, { path: leaf.url })).status, 200)
     writeFileSync(join(outside, "secret.png"), Buffer.concat([png(2, 2), Buffer.from("SECRET")]))
-    const blob = join(dir, `.catalog/evidence/${leaf.sha256.slice(0, 2)}/${leaf.sha256}.png`)
+    const blob = snapshotFile(dir, `${leaf.sha256}.png`)
     unlinkSync(blob)
     symlinkSync(join(outside, "secret.png"), blob)
     const linked = await raw(s.port, { path: leaf.url })
@@ -324,7 +324,7 @@ test("S1 over HTTP: evidence linked out of .catalog is not served, and an invali
     assert.equal((await raw(s.port, { path: leaf.url })).status, 200, "the intact blob is served again")
     const file = join(dir, `.catalog/reviews/${submitted.submission.id}/submission.json`)
     const record = JSON.parse(readFileSync(file, "utf8"))
-    delete record.items[0].parts[0].evidence.sha256
+    delete record.items[0].parts[0].snapshot.sha256
     writeFileSync(file, JSON.stringify(record))
     assert.notEqual((await raw(s.port, { path: leaf.url })).status, 200)
   } finally {

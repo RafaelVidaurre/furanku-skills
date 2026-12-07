@@ -207,12 +207,12 @@
                             }
                           ]
                         },
-                        "evidence": {}
+                        "snapshot": {}
                       },
                       "required": [
                         "id",
                         "label",
-                        "evidence"
+                        "snapshot"
                       ],
                       "additionalProperties": true
                     }
@@ -237,12 +237,12 @@
                           }
                         ]
                       },
-                      "evidence": {}
+                      "snapshot": {}
                     },
                     "required": [
                       "id",
                       "label",
-                      "evidence"
+                      "snapshot"
                     ],
                     "additionalProperties": true
                   }
@@ -369,12 +369,12 @@
                           }
                         ]
                       },
-                      "evidence": {}
+                      "snapshot": {}
                     },
                     "required": [
                       "id",
                       "label",
-                      "evidence"
+                      "snapshot"
                     ],
                     "additionalProperties": true
                   }
@@ -399,12 +399,12 @@
                         }
                       ]
                     },
-                    "evidence": {}
+                    "snapshot": {}
                   },
                   "required": [
                     "id",
                     "label",
-                    "evidence"
+                    "snapshot"
                   ],
                   "additionalProperties": true
                 }

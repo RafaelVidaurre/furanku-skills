@@ -10,9 +10,9 @@ import { fail, type ToolError } from "../../kernel/errors.ts"
 import { digest, isNonEmpty } from "../../kernel/hash.ts"
 import { Ids, nowIso } from "../../kernel/Ids.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
-import { Evidence } from "../Evidence.ts"
+import { definitionOf } from "../Snapshots.ts"
 import { collectionParts, ITEM_PART, unitParts, workPartId } from "../model/parts.ts"
-import type { Collection, FrozenPart, FrozenView, LeafEvidence, Part, SubmissionItem, SubmissionRecord, Unit } from "../model/types.ts"
+import type { Collection, FrozenPart, FrozenView, LeafSnapshot, Part, SubmissionItem, SubmissionRecord, Unit } from "../model/types.ts"
 import { factsOf, typeOf } from "../Projection.ts"
 import { type PreviewSpec, previewDigest, previewSpec } from "../queries/review.ts"
 import { submissionView } from "../queries/reviews.ts"
@@ -23,6 +23,7 @@ import { submissionAdvice } from "./advice.ts"
 import { type BeforePlan, freezeBefores, planBefore } from "./before.ts"
 import { CaptureInput, captureKind, captureLeaves, freezeCapture, type PlannedCapture, planCaptures } from "./captures.ts"
 import { freezeAsset, freezeDefinition, type FreezeEnv, freezeUnitParts } from "./freeze.ts"
+import { releaseAfter } from "./release.ts"
 
 const Vec3 = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite])
 const ViewInput = Schema.Struct({
@@ -52,13 +53,13 @@ const ViewInput = Schema.Struct({
       description: "With path: [x, y, width, height] of a still image in whole source pixels"
     }),
     sheet: optional(Schema.Record(Schema.String, Schema.Unknown)).annotate({ description: "With path: the file is an animation cut by this sheet ({ fps, loop?, grid | frames }), played in step with the view's own" })
-  })).annotate({ description: "Show this view against a project file ({path}, and optional crop or sheet) or earlier frozen evidence ({submission, item, part, leaf?})" }),
+  })).annotate({ description: "Show this view against a project file ({path}, and optional crop or sheet) or a file an earlier submission froze ({submission, item, part, leaf?})" }),
   afterLabel: optional(Schema.String)
 })
 const ItemInput = Schema.Struct({
   target: optional(refOf(["unit", "collection"])).annotate({ description: "A unit or collection. Leave it out for work that is not catalog content; the item then needs a title and captures or text" }),
   title: optional(Schema.String),
-  text: optional(Schema.String).annotate({ description: "Markdown shown above this item's evidence: only what differs for this item (at most 4000 characters). Work with text and no captures is a proposal, decided as one part, item" }),
+  text: optional(Schema.String).annotate({ description: "Markdown shown above what this item shows: only what differs for this item (at most 4000 characters). Work with text and no captures is a proposal, decided as one part, item" }),
   parts: optional(Schema.Array(Schema.String)).annotate({ description: "Content part ids to decide (default: every reviewable part; [] for none)" }),
   decide: optional(Schema.Array(Schema.Struct({
     id: Schema.String.annotate({ description: "Lowercase letters, digits and hyphens; becomes part item:<id>" }),
@@ -260,7 +261,6 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
     const p = env.projection
     const { spec } = plan
     const id = yield* (yield* Ids).next("it")
-    const evidence = yield* Evidence
     const titled = (fallback: string): string => (isNonEmpty(spec.title) ? spec.title.trim() : fallback)
     const text = isNonEmpty(spec.text) ? { text: spec.text.trim() } : {}
     const choose = spec.choose === "one" ? { choose: "one" as const } : {}
@@ -269,7 +269,7 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
     // Work parts hold what was asked; the item part of a text-only item keeps its text as before.
     const work = plan.work.map((part): FrozenPart => {
       const attrs = part.id === ITEM_PART && isNonEmpty(spec.text) ? { text: spec.text.trim() } : { label: part.label }
-      return { id: part.id, label: part.label, evidence: { kind: "attributes", attrs, digest: digest(attrs) } }
+      return { id: part.id, label: part.label, snapshot: { kind: "attributes", attrs, digest: digest(attrs) } }
     })
     const captureOf = (part: FrozenPart): PlannedCapture | undefined => plan.captures.find((capture) => capture.id === part.id)
     const captionOf = (fallback: (part: FrozenPart) => string) => (part: FrozenPart): string => {
@@ -283,7 +283,7 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
     if (spec.target == null) {
       const title = titled("")
       const parts: Array<FrozenPart> = [...captured, ...work]
-      const definition = yield* evidence.freezeJson({
+      const definition = definitionOf({
         title,
         ...text,
         decide: plan.work.map((part) => ({ part: part.id, label: part.label })),
@@ -295,9 +295,9 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
     if (plan.unit) {
       const unit = plan.unit
       const frozen = yield* freezeUnitParts(env, unit, plan.chosen.map((part) => part.id))
-      const parts = [...captured, ...plan.chosen.map((part): FrozenPart => ({ id: part.id, label: part.label, role: part.role ?? null, asset: part.asset ?? null, evidence: frozen[part.id]! })), ...work]
+      const parts = [...captured, ...plan.chosen.map((part): FrozenPart => ({ id: part.id, label: part.label, role: part.role ?? null, asset: part.asset ?? null, snapshot: frozen[part.id]! })), ...work]
       const views = yield* buildViews(spec.views, parts, captionOf((part) => `${unit.name} · ${part.label}`), viewsOf((part) => (part.asset ? [{ part: part.id, caption: `${unit.name} · ${part.label}` }] : [])))
-      return { id, target: { kind: "unit", id: unit.id }, title: titled(unit.name), ...text, kind: "unit", definition: yield* freezeDefinition(env, unit), parts, views: yield* freezeBefores(env, views, plan.befores), ...choose }
+      return { id, target: { kind: "unit", id: unit.id }, title: titled(unit.name), ...text, kind: "unit", definition: freezeDefinition(env, unit), parts, views: yield* freezeBefores(env, views, plan.befores), ...choose }
     }
     const collection = plan.collection!
     const preview = plan.preview ?? null
@@ -305,7 +305,7 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
     const parts: Array<FrozenPart> = [...captured]
     for (const part of plan.chosen) {
       if (part.id === "preview" && preview) {
-        const members: Record<string, Record<string, LeafEvidence>> = {}
+        const members: Record<string, Record<string, LeafSnapshot>> = {}
         for (const [unit, shown] of Object.entries(preview.members)) {
           members[unit] = {}
           for (const member of shown) members[unit]![member.part] = yield* freezeAsset(env, member.asset)
@@ -318,7 +318,7 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
         parts.push({
           id: "preview",
           label: part.label,
-          evidence: { digest: previewDigest(preview, shaOf), module: preview.module, config: preview.config, roles: preview.roles, base, members, ...(preview.moduleSha ? { moduleSha: preview.moduleSha } : {}) }
+          snapshot: { digest: previewDigest(preview, shaOf), module: preview.module, config: preview.config, roles: preview.roles, base, members, ...(preview.moduleSha ? { moduleSha: preview.moduleSha } : {}) }
         })
         continue
       }
@@ -328,11 +328,11 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
         id: part.id,
         label: part.label,
         member: unit.id,
-        evidence: { digest: digest(Object.fromEntries(Object.entries(leaves).map(([key, leaf]) => [key, leaf.digest]))), unit: unit.id, definition: yield* freezeDefinition(env, unit), parts: leaves }
+        snapshot: { digest: digest(Object.fromEntries(Object.entries(leaves).map(([key, leaf]) => [key, leaf.digest]))), unit: unit.id, definition: freezeDefinition(env, unit), parts: leaves }
       })
     }
     parts.push(...work)
-    const definition = yield* evidence.freezeJson({ id: collection.id, name: collection.name, kind: collection.kind, members: collection.members })
+    const definition = definitionOf({ id: collection.id, name: collection.name, kind: collection.kind, members: collection.members })
     const views = yield* buildViews(spec.views, parts, captionOf((part) => `${collection.name} · ${part.label}`), viewsOf((part) => {
       if (part.id === "preview") return [{ part: "preview", caption: `${collection.name} · ${part.label}` }]
       // A member is shown by its thumbnail asset, addressed as a leaf of the member part.
@@ -400,7 +400,7 @@ export const SubmitOutput = Linked({
 
 export const submitAction = write(
   "review.submit",
-  "Explicitly submit units, collections or work for review; freezes definitions and file bytes. title names what is submitted; ask is the question the person answers; brief, changes and limits are Markdown that apply to every item, shown on the review's overview. Items are only what the person decides, and an item's text holds only what differs for it. An item's parts are what is decided: content parts, plus decide entries; with neither, the one part item. Captures (evidence rendered outside the catalog, stored as capture:<n>) are ways of showing a part (shows) or the whole item, never decided. An item without a target is work and holds captures, text or both. A view may add before ({path} of a project file under the asset roots, or {submission, item, part, leaf?} of earlier evidence; optional label) and afterLabel to show its evidence as a before/after comparison",
+  "Explicitly submit units, collections or work for review; freezes definitions and file bytes. title names what is submitted; ask is the question the person answers; brief, changes and limits are Markdown that apply to every item, shown on the review's overview. Items are only what the person decides, and an item's text holds only what differs for it. An item's parts are what is decided: content parts, plus decide entries; with neither, the one part item. Captures (pictures or clips rendered outside the catalog, stored as capture:<n>) are ways of showing a part (shows) or the whole item, never decided. An item without a target is work and holds captures, text or both. A view may add before ({path} of a project file under the asset roots, or {submission, item, part, leaf?} of a file an earlier submission froze; optional label) and afterLabel to show it as a before/after comparison",
   SubmitInput,
   SubmitOutput,
   "reviews",
@@ -409,6 +409,8 @@ export const submitAction = write(
       const prior = yield* priorRequest(env.projection, "submission", env.requestId, env.requestBinding)
       if (prior) return { submission: submissionView(env.projection, prior), replayed: true }
       const created = yield* submit(input, env)
+      // The submission it replaces waits on nobody now.
+      if (created.supersedes) yield* releaseAfter(env, [created.supersedes])
       const root = (yield* ProjectFiles).root
       const projection = env.projection
       // A target unit's models, by role label, for noticing one the submission left out.

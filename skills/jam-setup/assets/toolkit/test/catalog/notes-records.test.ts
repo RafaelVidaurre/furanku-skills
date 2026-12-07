@@ -175,7 +175,7 @@ test("the first record written creates .catalog/format.json; reads write nothing
   await app.run("note.list", {})
   assert.ok(!existsSync(join(dir, ".catalog/format.json")), "reading writes no marker")
   await W(app)("note.create", { target: { kind: "unit", id: "armor/helm" }, body: "First" })
-  assert.deepEqual(read(dir, ".catalog/format.json"), { format: 2 })
+  assert.deepEqual(read(dir, ".catalog/format.json"), { format: 3 })
   cleanup(dir)
 })
 
