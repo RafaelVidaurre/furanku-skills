@@ -309,6 +309,27 @@ test("a running server reads nothing for an action while nothing changed, and an
   }
 })
 
+test("a running server reads again the facts of only the media file that changed", async () => {
+  const dir = await standardProject()
+  const s = await startServer(dir)
+  const mediaChecks = async () => (await stats(s.app)).mediaChecks
+  try {
+    const coat = async () => (await s.app.run("asset.get", { id: "art/coat.png" })).asset
+    const old = await coat()
+    const boots = (await s.app.run("asset.get", { id: "art/boots.png" })).asset
+    const before = await mediaChecks()
+    const bytes = png(6, 6, [9, 9, 9, 255])
+    writeFileSync(join(dir, "art/coat.png"), bytes)
+    const now = await coat()
+    assert.deepEqual([now.size, now.version === old.version], [bytes.length, false], "the change is in the very next answer")
+    assert.equal(await mediaChecks() - before, 1, "one file changed: one file is read again")
+    assert.deepEqual((await s.app.run("asset.get", { id: "art/boots.png" })).asset, boots, "the others keep their facts")
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})
+
 test("a running server asks a source that declares the folders it scans for its inputs only after a change there", async () => {
   const dir = tmp("cc-scans-")
   git(dir, "init", "-q")

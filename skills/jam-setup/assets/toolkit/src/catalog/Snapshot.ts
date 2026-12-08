@@ -93,6 +93,8 @@ export class Snapshot extends Context.Service<Snapshot, {
   readonly loads: Effect.Effect<Readonly<Record<string, number>>>
   /** How many times a source's inputs were fingerprinted (read to tell whether they changed). */
   readonly checks: Effect.Effect<number>
+  /** How many times a media file's facts were read. */
+  readonly mediaChecks: Effect.Effect<number>
 }>()("jam/catalog/Snapshot") {
   static readonly layerNoDeps: Layer.Layer<Snapshot, never, ProjectFiles | MediaKinds | Changes> = Layer.effect(
     Snapshot,
@@ -102,6 +104,7 @@ export class Snapshot extends Context.Service<Snapshot, {
       const changes = yield* Changes
       const loads: Record<string, number> = {}
       let checks = 0
+      let mediaChecks = 0
       const fingerprinted = (inputs: ReadonlyArray<string>): Effect.Effect<string> => Effect.suspend(() => (checks++, fingerprint(files, inputs)))
       let pluginSignature: string | null = null
       let states = new Map<string, SourceState>()
@@ -257,16 +260,25 @@ export class Snapshot extends Context.Service<Snapshot, {
           }
           const { data, signature } = core
           const factsMark = yield* changes.mark
-          // No media file (nor a folder holding one) changed since their facts were read: they still hold.
+          // What changed since the facts of these same assets were read; null when unknown.
+          let touched: ReadonlySet<string> | null = null
           if (last !== null && factsOf !== null && factsOf.core === core) {
-            const changed = yield* changes.since(factsOf.mark)
-            if (changed !== null && !factsOf.concerns(changed)) {
+            touched = yield* changes.since(factsOf.mark)
+            // No media file (nor a folder holding one) changed: they all still hold.
+            if (touched !== null && !factsOf.concerns(touched)) {
               factsOf = { ...factsOf, mark: factsMark }
               return last
             }
           }
+          const prior = touched !== null ? last!.facts : null
           const within = assetFiles(files.root, data.assetRoots)
-          const facts = yield* Effect.forEach(data.assets, (asset) => media.facts(asset, plugins.mediaKinds, within), { concurrency: 16 })
+          // Only an asset whose file, a folder holding it, or a companion changed is read again.
+          const facts = yield* Effect.forEach(data.assets, (asset) => {
+            const before = prior?.get(asset.id)
+            return before !== undefined && !concerns([asset.path, ...(before.watch ?? [])])(touched!)
+              ? Effect.succeed(before)
+              : Effect.suspend(() => (mediaChecks++, media.facts(asset, plugins.mediaKinds, within)))
+          }, { concurrency: 16 })
           yield* media.persist
           const mediaSignature = sha256(data.assets.map((asset, index) => {
             const fact = facts[index]!
@@ -281,7 +293,7 @@ export class Snapshot extends Context.Service<Snapshot, {
           return last
         })
 
-      return { current, loads: Effect.sync(() => ({ ...loads })), checks: Effect.sync(() => checks) }
+      return { current, loads: Effect.sync(() => ({ ...loads })), checks: Effect.sync(() => checks), mediaChecks: Effect.sync(() => mediaChecks) }
     })
   )
 }

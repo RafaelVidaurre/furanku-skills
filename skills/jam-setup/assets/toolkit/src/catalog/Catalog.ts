@@ -61,6 +61,8 @@ export interface CatalogStats {
   readonly sourceLoads: Readonly<Record<string, number>>
   /** Times a source's inputs were read to tell whether they changed. */
   readonly inputChecks: number
+  /** Media files whose facts were read again (their file, a folder holding it, or a companion changed). */
+  readonly mediaChecks: number
   readonly filesHashed: number
   readonly probesMeasured: number
 }
@@ -360,6 +362,7 @@ export class Catalog extends Context.Service<Catalog, {
             recordsParsed: recordStats.parsed,
             sourceLoads: yield* snapshots.loads,
             inputChecks: yield* snapshots.checks,
+            mediaChecks: yield* snapshots.mediaChecks,
             filesHashed: yield* media.hashed,
             probesMeasured: yield* facts.measured
           }

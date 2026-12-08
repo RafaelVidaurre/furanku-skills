@@ -83,10 +83,17 @@ export async function boot() {
 // ---------- Libraries and their project-defined unit scopes ----------
 // Keep empty scopes out of navigation, while keeping their addresses valid.
 const allScopes = () => session.schema?.scopes ?? [];
+// unitScopes names every unit (thousands in a large project) and renders ask for scopes many
+// times each: the answer is worked out once per schema.
+let shownFor = null, shownScopes = [];
 export const scopes = () => {
-  const used = new Set(Object.values(session.schema?.unitScopes ?? {}));
-  const shown = allScopes().filter((s) => used.has(s.id));
-  return shown.length > 0 ? shown : allScopes().slice(0, 1);
+  if (shownFor !== session.schema) {
+    shownFor = session.schema;
+    const used = new Set(Object.values(session.schema?.unitScopes ?? {}));
+    const shown = allScopes().filter((s) => used.has(s.id));
+    shownScopes = shown.length > 0 ? shown : allScopes().slice(0, 1);
+  }
+  return shownScopes;
 };
 export const scopeOf = (section) => allScopes().find((s) => s.id === section) ?? null;
 export const defaultScope = () => scopes()[0]?.id ?? 'main';
