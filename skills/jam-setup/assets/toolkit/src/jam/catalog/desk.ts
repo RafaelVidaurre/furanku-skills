@@ -86,6 +86,8 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
               fix: `record the review subject with --file <role>=<path> using a displayable recipe output, or ${relay}`
             })
           }
+          // A recorded text file is the proposal the person adopts: named, never an unnamed note.
+          const proposed = proposal ? [{ id: "file-1", label: `${words(record.files[0]!.role)} · ${stem(record.files[0]!.path)}`.slice(0, LABEL_MAX) }] : []
           const views = [
             ...targets.map((part) => ({ part: part.id, caption: caption(`${step.title}: ${part.label}`) })),
             ...captures.map((file, index) => ({ part: `capture:${index + 1}`, caption: caption(`${step.title}: ${file.label}`) }))
@@ -93,7 +95,7 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
           const brief = TEXT.has(extensionOf(run.brief.path)) ? yield* files.readText(run.brief.path).pipe(Effect.catch(() => Effect.succeed(null))) : null
           const budget = budgetOf(context)
           const title = `${run.workflow ? runKey(run) : run.id} · ${step.title}`
-          const labels = [...targets.map((part) => part.label), ...captures.map((file) => file.label)]
+          const labels = [...targets.map((part) => part.label), ...captures.map((file) => file.label), ...proposed.map((entry) => entry.label)]
           const { ask, brief: note } = reviewNote({
             run,
             recipeTitle: context.recipe.title,
@@ -103,7 +105,7 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
             brief,
             parts: labels
           })
-          const decide = captures.map((file) => ({ id: file.shows, label: file.label }))
+          const decide = [...captures.map((file) => ({ id: file.shows, label: file.label })), ...proposed]
           const item = {
             ...(detail === null ? { title } : { target: { kind: "unit" as const, id: run.id }, parts: targets.map((part) => part.id) }),
             ...(decide.length ? { decide } : {}),

@@ -106,33 +106,37 @@ test("work items hold captures or a text to decide; every input is checked befor
     [{ captures: [{ label: "a", file: "captures/clip.png" }] }, "invalid"],
     [{ title: "x" }, "invalid"],
     [{ title: "x", text: "y", parts: ["icon"] }, "invalid"],
+    // Text alone reads as a note to read first: it goes in brief, never in an item to decide.
+    [{ title: "What changed and what to judge", text: "**Why:** the owner asked for it." }, "invalid"],
     [{ title: "x", decide: [{ id: "Design", label: "Design" }], captures: [{ label: "a", file: "captures/clip.png" }] }, "invalid"],
     [{ title: "x", decide: [{ id: "design", label: "Design" }, { id: "design", label: "Again" }], captures: [{ label: "a", file: "captures/clip.png" }] }, "invalid"],
     [{ title: "x", decide: [{ id: "design", label: "Design" }], captures: [{ label: "a", file: "captures/clip.png", shows: "colour" }] }, "invalid"]
   ]
-  for (const [item, code] of refused) await rejects(run("review.submit", { items: [{ title: "ok", text: "fine" }, item] }), code)
+  for (const [item, code] of refused) await rejects(run("review.submit", { items: [{ title: "ok", text: "fine", decide: [{ id: "ok", label: "Ok" }] }, item] }), code)
   assert.equal((await app.run("review.list", {})).total, 0, "a refused submission writes nothing")
+  const explainer = await rejects(run("review.submit", { items: [{ title: "What to judge", text: "Read this first." }] }), "invalid")
+  assert.match(explainer.fix, /brief/, "the refusal says where a note to read first goes")
 
   // What the catalog's own viewer captured is a capture too; it lives under .catalog/.local.
   write(dir, ".catalog/.local/captures/shot.png", png(5, 5, [9, 99, 9, 255]))
   const { submission } = await run("review.submit", {
     title: "Night pass",
     items: [
-      { title: "Torches flicker less?", text: "Halve the pulse." },
+      { title: "Torches flicker less?", text: "Halve the pulse.", decide: [{ id: "pulse", label: "Halve the torch pulse" }] },
       { title: "Torchlight", text: "Warm floors return.", captures: [{ label: "Whole frame", renderer: "Unreal", before: "captures/before.png", after: ".catalog/.local/captures/shot.png" }] }
     ]
   })
   const review = await app.run("review.get", { submission: submission.id })
   assert.deepEqual(review.items.map((item: Any) => [item.target, item.targetExists, item.text, item.parts.map((part: Any) => part.id)]), [
-    [null, null, "Halve the pulse.", ["item"]],
+    [null, null, "Halve the pulse.", ["item:pulse"]],
     [null, null, "Warm floors return.", ["capture:1", "item"]]
   ])
   assert.deepEqual(review.items[1].parts.map((part: Any) => [part.id, part.label, part.reviewable, part.shows ?? "-"]), [["capture:1", "Whole frame", false, "item"], ["item", "Torchlight", true, "-"]])
   assert.deepEqual(review.items[0].views, [], "a text to decide has nothing to show but its text")
-  await run("review.decide", { submission: submission.id, item: review.items[0].id, whole: "rejected", partComments: { item: "Keep the pulse" } })
+  await run("review.decide", { submission: submission.id, item: review.items[0].id, whole: "rejected", partComments: { "item:pulse": "Keep the pulse" } })
   assert.equal((await app.run("review.list", { state: "rejected" })).total, 1)
   assert.equal((await app.run("problems", {})).problems.length, 0)
-  await rejects(app.run("snapshot.compare", { a: { submission: submission.id, item: review.items[0].id, part: "item" } }), "invalid")
+  await rejects(app.run("snapshot.compare", { a: { submission: submission.id, item: review.items[0].id, part: "item:pulse" } }), "invalid")
   // When this machine's copy of a capture is gone it reads as absent, never as another file.
   const record = read(dir, `.catalog/reviews/${submission.id}/submission.json`)
   unlinkSync(snapshotFile(dir, record.items[1].parts[0].snapshot.pair.after.ref.snapshot))

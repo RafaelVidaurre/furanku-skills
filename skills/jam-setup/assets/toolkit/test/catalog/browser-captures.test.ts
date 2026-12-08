@@ -40,7 +40,7 @@ test("captures and work items in the review page; pixel art keeps hard texels an
           text: "Warm floors return; the fog no longer swallows the stairs.\nCompare the stair landing.",
           captures: [{ label: "Whole frame", renderer: "Unreal", before: "shots/before.png", after: "shots/after.png", labels: ["Before the lighting pass on the lower crypt", "After the lighting pass"] }]
         },
-        { title: "Torches flicker less?", text: "Halve the pulse rate of every torch in the crypt." },
+        { title: "Torches flicker less?", text: "Halve the pulse rate of every torch in the crypt.", decide: [{ id: "pulse", label: "Halve the torch pulse" }] },
         { target: { kind: "unit", id: "armor/helm" }, parts: ["icon"], captures: [{ label: "Helm in game", renderer: "Unreal", file: "shots/close.png" }] }
       ]
     })
@@ -75,11 +75,11 @@ test("captures and work items in the review page; pixel art keeps hard texels an
     await page.locator('.note .view-chip:has-text("Whole frame")').waitFor()
     await page.screenshot({ path: `${OUT}/view-note-1440.png` })
 
-    // A text-only item is one decision.
+    // A proposal with only text is decided as what it names.
     await page.goto(`${s.url}#/reviews/s/${submission.id}/${text.id}`)
     await page.locator(".item-text").waitFor()
     assert.equal(await page.locator(".item-view .stage").count(), 0)
-    assert.deepEqual(await page.locator(".comp-row .part-select").allInnerTexts(), ["Torches flicker less?"], "decided as one part, named after the item")
+    assert.deepEqual(await page.locator(".comp-row .part-select").allInnerTexts(), ["Halve the torch pulse"], "decided as the one part it names")
     await page.screenshot({ path: `${OUT}/decision-1440.png` })
 
     // A unit item: its capture first, then its content, which follows the pixel-art policy.

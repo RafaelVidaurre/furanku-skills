@@ -59,7 +59,7 @@ const ViewInput = Schema.Struct({
 const ItemInput = Schema.Struct({
   target: optional(refOf(["unit", "collection"])).annotate({ description: "A unit or collection. Leave it out for work that is not catalog content; the item then needs a title and captures or text" }),
   title: optional(Schema.String),
-  text: optional(Schema.String).annotate({ description: "Markdown shown above what this item shows: only what differs for this item (at most 4000 characters). Work with text and no captures is a proposal, decided as one part, item" }),
+  text: optional(Schema.String).annotate({ description: "Markdown shown above what this item shows: only what differs for this item (at most 4000 characters). Work with text and no captures needs decide naming what the person adopts; a note to read first goes in the submission's brief" }),
   parts: optional(Schema.Array(Schema.String)).annotate({ description: "Content part ids to decide (default: every reviewable part; [] for none)" }),
   decide: optional(Schema.Array(Schema.Struct({
     id: Schema.String.annotate({ description: "Lowercase letters, digits and hyphens; becomes part item:<id>" }),
@@ -181,6 +181,12 @@ const planItem = (env: FreezeEnv, spec: ItemSpec): Freezing<Plan> =>
     if (spec.target == null) {
       if (!isNonEmpty(spec.title)) return yield* fail("invalid", "an item without a target needs a title")
       if (captures.length === 0 && !isNonEmpty(spec.text)) return yield* fail("invalid", "an item without a target needs captures or text")
+      // Text alone reads as a note, and a note is not a decision: a proposal names what it decides.
+      if (captures.length === 0 && (spec.decide ?? []).length === 0) {
+        return yield* fail("invalid", `${spec.title.trim()} holds only text, so the person has nothing named to decide`, {
+          fix: "move a note to read first into brief and the question into ask; a proposal names what the person adopts with decide ([{id, label}])"
+        })
+      }
       if (spec.parts != null) return yield* fail("invalid", "parts select content parts, and this item has no target; name what is decided with decide")
       const work = yield* workParts(spec, [], spec.title.trim(), captures.length)
       yield* checkViews(spec.views, captures.map(capturePart), withCaptures(() => [""]))
@@ -400,7 +406,7 @@ export const SubmitOutput = Linked({
 
 export const submitAction = write(
   "review.submit",
-  "Explicitly submit units, collections or work for review; freezes definitions and file bytes. title names what is submitted; ask is the question the person answers; brief, changes and limits are Markdown that apply to every item, shown on the review's overview. Items are only what the person decides, and an item's text holds only what differs for it. An item's parts are what is decided: content parts, plus decide entries; with neither, the one part item. Captures (pictures or clips rendered outside the catalog, stored as capture:<n>) are ways of showing a part (shows) or the whole item, never decided. An item without a target is work and holds captures, text or both. A view may add before ({path} of a project file under the asset roots, or {submission, item, part, leaf?} of a file an earlier submission froze; optional label) and afterLabel to show it as a before/after comparison",
+  "Explicitly submit units, collections or work for review; freezes definitions and file bytes. title names what is submitted; ask is the question the person answers; brief, changes and limits are Markdown that apply to every item, shown on the review's overview. Items are only what the person decides, and an item's text holds only what differs for it. An item's parts are what is decided: content parts, plus decide entries; with neither, the one part item. Captures (pictures or clips rendered outside the catalog, stored as capture:<n>) are ways of showing a part (shows) or the whole item, never decided. An item without a target is work and holds captures, text or both; with text alone it names what is decided with decide, as notes go in brief. A view may add before ({path} of a project file under the asset roots, or {submission, item, part, leaf?} of a file an earlier submission froze; optional label) and afterLabel to show it as a before/after comparison",
   SubmitInput,
   SubmitOutput,
   "reviews",
