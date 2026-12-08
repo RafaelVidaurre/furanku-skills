@@ -43,3 +43,46 @@ test("review.submit advises on stitched before/afters, left-out models, angle re
     cleanup(dir)
   }
 })
+
+test("review.submit warns, never refuses, when a submission looks like one thing split into several decisions", async () => {
+  const dir = await standardProject()
+  write(dir, "shots/gate.png", png(4, 4, [1, 1, 1, 255]))
+  write(dir, "shots/band.png", png(4, 4, [2, 2, 2, 255]))
+  write(dir, "shots/today.png", png(4, 4, [3, 3, 3, 255]))
+  try {
+    const app = await open(dir)
+    const run = W(app)
+    // One change, one item per place, no ask: every item silently becomes an approval.
+    const split = await run("review.submit", {
+      title: "Border land",
+      items: [
+        { title: "At the gate", captures: [{ label: "Gate", before: "shots/today.png", after: "shots/gate.png" }] },
+        { title: "In the band", captures: [{ label: "Band", before: "shots/today.png", after: "shots/band.png" }] },
+        { title: "Gate again", captures: [{ label: "Gate", file: "shots/gate.png" }] },
+        { target: { kind: "unit", id: "armor/helm" }, parts: ["icon"] },
+        { target: { kind: "unit", id: "armor/helm" }, parts: ["icon"], title: "Helm again" }
+      ]
+    })
+    const advice = split.advice as Array<string>
+    const says = (pattern: RegExp) => assert.ok(advice.some((line) => pattern.test(line)), `${pattern}\n${advice.join("\n")}`)
+    says(/"Iron Helm", "Helm again" all show armor\/helm, so the person decides it 2 times/)
+    says(/"At the gate", "Gate again" show the same file/)
+    says(/"At the gate", "In the band", "Gate again" name no decision/)
+    says(/Several items and no ask/)
+    assert.ok(!advice.some((line) => /"In the band".*same file/.test(line)), "a shared before side is a baseline, not the same thing")
+    assert.equal((await app.run("review.get", { submission: split.submission.id })).items.length, 5, "the submission is recorded as given")
+
+    // Separate decisions, each named, with the question asked: nothing to say.
+    const named = await run("review.submit", {
+      title: "Two props",
+      ask: "Keep each prop's new metal?",
+      items: [
+        { title: "Candelabrum", decide: [{ id: "metal", label: "Candelabrum metal" }], captures: [{ label: "Lit", file: "shots/gate.png" }] },
+        { title: "Sconce", decide: [{ id: "metal", label: "Sconce metal" }], captures: [{ label: "Lit", file: "shots/band.png" }] }
+      ]
+    })
+    assert.equal(named.advice, undefined, JSON.stringify(named.advice))
+  } finally {
+    cleanup(dir)
+  }
+})

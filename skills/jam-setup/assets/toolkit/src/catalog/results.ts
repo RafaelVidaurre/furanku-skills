@@ -222,6 +222,7 @@ export const SubmissionDetailFields = {
     ...ItemHeaderFields,
     parts: Schema.Array(ItemPart),
     views: Schema.Array(Open).annotate({ description: "Captioned views of the item's parts, with a verified before side when they have one" }),
+    groups: Schema.Array(Schema.Struct({ title: Str, text: Nullable(Str) })).annotate({ description: "Headings the item's views are grouped under (a view's group names one), in order; never decided" }),
     attributes: Schema.Unknown,
     kind: opt(Schema.Literals(["unit", "collection", "work"])),
     preview: Nullable(Open)

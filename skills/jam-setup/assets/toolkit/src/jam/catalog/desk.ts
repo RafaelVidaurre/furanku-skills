@@ -68,8 +68,13 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
             return record.files.some((file) => file.role === part.role && file.path === link.asset.path)
           })
           const outputs = detail === null ? record.files.filter((file) => capturable(file.path)) : []
+          // A role whose files are named views of one thing (a turnaround's front, side and back) is
+          // one decision, each file a view of it; any other file is decided on its own.
+          const viewRoles = new Set((step.produces ?? []).filter((output) => output.keys !== undefined).map((output) => output.role))
+          const roleId = (role: string) => `role-${role.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 34) || "files"}`
           const captures = outputs.map((file, index) => ({
-            file: file.path, sha256: file.sha256, label: `${words(file.role)} · ${stem(file.path)}`.slice(0, LABEL_MAX), shows: `file-${index + 1}`
+            file: file.path, sha256: file.sha256, label: `${words(file.role)} · ${stem(file.path)}`.slice(0, LABEL_MAX),
+            shows: viewRoles.has(file.role) ? roleId(file.role) : `file-${index + 1}`
           }))
           let proposal: string | undefined
           if (run.workflow && targets.length + captures.length === 0 && record.files.length === 1) {
@@ -95,7 +100,8 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
           const brief = TEXT.has(extensionOf(run.brief.path)) ? yield* files.readText(run.brief.path).pipe(Effect.catch(() => Effect.succeed(null))) : null
           const budget = budgetOf(context)
           const title = `${run.workflow ? runKey(run) : run.id} · ${step.title}`
-          const labels = [...targets.map((part) => part.label), ...captures.map((file) => file.label), ...proposed.map((entry) => entry.label)]
+          const decisions = new Map(captures.map((file) => [file.shows, file.shows.startsWith("role-") ? words(outputs.find((out) => roleId(out.role) === file.shows)!.role) : file.label]))
+          const labels = [...targets.map((part) => part.label), ...decisions.values(), ...proposed.map((entry) => entry.label)]
           const { ask, brief: note } = reviewNote({
             run,
             recipeTitle: context.recipe.title,
@@ -105,7 +111,7 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
             brief,
             parts: labels
           })
-          const decide = [...captures.map((file) => ({ id: file.shows, label: file.label })), ...proposed]
+          const decide = [...[...decisions].map(([id, label]) => ({ id, label: label.slice(0, LABEL_MAX) })), ...proposed]
           const item = {
             ...(detail === null ? { title } : { target: { kind: "unit" as const, id: run.id }, parts: targets.map((part) => part.id) }),
             ...(decide.length ? { decide } : {}),

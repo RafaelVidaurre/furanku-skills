@@ -140,7 +140,7 @@ const submissionDetail = (p: Projection, snapshots: Snapshots["Service"], submis
           return frozen === undefined ? null : frozen.shows !== undefined ? frozen.shows : state.parts.some((part) => part.id === frozen.id && part.reviewable) ? frozen.id : null
         }
         const views = yield* Effect.forEach(item.views, (frozen) => Effect.map(viewOf(snapshots, submission.id, item.id, frozen), (view) => ({ ...view, shows: showsOf(frozen.part) })))
-        return { ...view, parts, views, attributes: item.attributes ?? null, kind: item.kind, preview: framePreview(p, item) }
+        return { ...view, parts, views, groups: (item.groups ?? []).map((group) => ({ title: group.title, text: group.text ?? null })), attributes: item.attributes ?? null, kind: item.kind, preview: framePreview(p, item) }
       })),
     (items) => frame(p, submission, items)
   )

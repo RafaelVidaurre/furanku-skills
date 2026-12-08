@@ -265,3 +265,34 @@ test("hand-written format 3 records decode: work items, capture pairs and a deci
   assert.deepEqual([helm.waiting.length, helm.review.parts.every((part: Any) => !part.id.startsWith("capture:"))], [1, true])
   cleanup(dir)
 })
+
+test("one change shown in several places is one item: its views are grouped under headings with notes, and only the item is decided", async () => {
+  const { dir } = await project()
+  const app = await open(dir)
+  const run = W(app)
+  const item = (group: object) => ({
+    title: "Border land walkable",
+    text: "The dirt band is walkable map.",
+    captures: [
+      { label: "Gate, near", file: "captures/after.png", group: "At the gate" },
+      { label: "Gate, far", before: "captures/before.png", after: "captures/clip.png", group: "At the gate" },
+      { label: "Coast", file: "captures/clip.png", group: "West coast" }
+    ],
+    ...group
+  })
+  const { submission } = await run("review.submit", { items: [item({ groups: [{ title: "West coast", text: "Sand foot by the sea." }] })] })
+  const got = (await app.run("review.get", { submission: submission.id })).items[0]
+  // Listed groups come first, in order; the rest follow in the order views name them.
+  assert.deepEqual(got.groups, [{ title: "West coast", text: "Sand foot by the sea." }, { title: "At the gate", text: null }])
+  assert.deepEqual(got.views.map((view: Any) => [view.caption, view.group]), [["Gate, near", "At the gate"], ["Gate, far", "At the gate"], ["Coast", "West coast"]])
+  assert.deepEqual(got.parts.filter((part: Any) => part.reviewable).map((part: Any) => part.label), ["Border land walkable"], "the groups and their views are never decided")
+  // A view chosen by the submitter keeps its capture's group unless it names its own.
+  const chosen = await run("review.submit", { items: [item({ views: [{ part: "capture:3" }, { part: "capture:1", group: "Close" }] })] })
+  assert.deepEqual((await app.run("review.get", { submission: chosen.submission.id })).items[0].views.map((view: Any) => view.group), ["West coast", "Close"])
+
+  for (const groups of [[{ title: "Nowhere" }], [{ title: "At the gate" }, { title: "At the gate" }], [{ title: "x".repeat(121) }], [{ title: "At the gate", text: "y".repeat(1001) }]]) {
+    await rejects(run("review.submit", { items: [item({ groups })] }), "invalid")
+  }
+  const empty = await rejects(run("review.submit", { items: [item({ groups: [{ title: "Nowhere" }] })] }), "invalid")
+  assert.match(empty.message, /group Nowhere has no views/)
+})

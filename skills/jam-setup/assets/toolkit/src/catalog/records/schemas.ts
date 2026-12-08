@@ -15,6 +15,8 @@ export const CATEGORY = /^[^/\s][^/]{0,63}(\/[^/\s][^/]{0,63}){0,7}$/u
 export const PART_COMMENT_MAX = 5000
 /** Longest text of each submission-wide field, in characters. */
 export const SUBMISSION_TEXT = { ask: 300, brief: 5000, changes: 2000, limits: 2000 } as const
+/** A view group of a submission item: its heading and its optional Markdown note. */
+export const VIEW_GROUP = { title: 120, text: 1000, max: 50 } as const
 export const isTag = (value: unknown): value is string => typeof value === "string" && TAG.test(value)
 export const isCategory = (value: unknown): value is string => typeof value === "string" && CATEGORY.test(value)
 
@@ -212,7 +214,9 @@ const SubmissionItem = Schema.Struct({
   views: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
   preview: nullable(Schema.Struct({ module: text(100) })),
   // The parts are options: the person picks one of them, or none.
-  choose: Schema.optionalKey(Schema.Literal("one"))
+  choose: Schema.optionalKey(Schema.Literal("one")),
+  // Headings that group the item's views, in order, each with an optional note; never decided.
+  groups: Schema.optionalKey(Schema.Array(Schema.Struct({ title: text(VIEW_GROUP.title), text: Schema.optionalKey(text(VIEW_GROUP.text)) })))
 }).check(Schema.makeFilter((item) => {
   if (!validDefinition(item.definition)) return "item definition is invalid"
   if (!item.parts.every(validPartSnapshot)) return `item ${item.id} parts or their snapshots are invalid`
@@ -225,6 +229,9 @@ const SubmissionItem = Schema.Struct({
     if (part.shows !== null && !item.parts.some((other) => other.id === part.shows && !CAPTURE_PART.test(other.id))) return `item ${item.id}: ${part.id} shows ${part.shows}, which is not a part of the item`
   }
   if (new Set(item.parts.map((part) => part.id)).size !== item.parts.length) return "duplicate part ids"
+  const groups = (item.groups ?? []).map((group) => group.title)
+  if (new Set(groups).size !== groups.length) return `item ${item.id}: a view group appears twice`
+  if (!item.views.every((view) => view["group"] == null || groups.includes(view["group"] as string))) return `item ${item.id}: a view names a group the item does not list`
   const viewsValid = item.views.every((view) =>
     /^vw_[a-z0-9]+$/.test(String(view["id"] ?? "")) && isText(view["caption"], 300) && item.parts.some((part) => part.id === view["part"]) &&
     (view["leaf"] == null || isText(view["leaf"], 1200)) && validCamera(view["camera"]) && validViewState(view["state"]) && validBefore(view)

@@ -35,6 +35,7 @@ const CaptureFile = Schema.Union([
 export const CaptureInput = Schema.Struct({
   label: Schema.String.annotate({ description: "What the capture shows (at most 300 characters)" }),
   caption: optional(Schema.String).annotate({ description: "Caption of its view (default: the label)" }),
+  group: optional(Schema.String).annotate({ description: "The heading its view is shown under, with other views of the same thing (a place, an angle, a lighting): at most 120 characters" }),
   renderer: optional(Schema.String).annotate({ description: "Who rendered it, shown as a badge (for example a game engine)" }),
   shows: optional(Schema.String).annotate({ description: "The part this capture shows: a part id of the item's target, or the id of one of the item's decide entries. Default: the item's only part, or the whole item when it has several" }),
   file: optional(CaptureFile),
@@ -73,6 +74,7 @@ export interface PlannedCapture {
   readonly id: string
   readonly label: string
   readonly caption: string | null
+  readonly group: string | null
   readonly renderer: string | null
   /** The part named by the request, resolved against the item's parts when the item is planned. */
   readonly shows: string | null
@@ -188,7 +190,7 @@ export const planCaptures = (env: FreezeEnv, specs: ReadonlyArray<CaptureSpec> |
         const what = `capture ${index + 1}`
         const label = yield* text(spec.label, 300, `${what} label`)
         if (label === null) return yield* fail("invalid", `${what} needs a label`)
-        const base = { id: `capture:${index + 1}`, label, caption: yield* text(spec.caption, 300, `${what} caption`), renderer: yield* text(spec.renderer, 100, `${what} renderer`), shows: yield* text(spec.shows, 600, `${what} shows`) }
+        const base = { id: `capture:${index + 1}`, label, caption: yield* text(spec.caption, 300, `${what} caption`), group: yield* text(spec.group, 120, `${what} group`), renderer: yield* text(spec.renderer, 100, `${what} renderer`), shows: yield* text(spec.shows, 600, `${what} shows`) }
         const paired = spec.before != null || spec.after != null
         if ((spec.file != null) === paired) return yield* fail("invalid", `${what}: give either file, or before and after`)
         if (spec.file != null) {

@@ -12,14 +12,14 @@ import { Ids, nowIso } from "../../kernel/Ids.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { definitionOf } from "../Snapshots.ts"
 import { collectionParts, ITEM_PART, unitParts, workPartId } from "../model/parts.ts"
-import type { Collection, FrozenPart, FrozenView, LeafSnapshot, Part, SubmissionItem, SubmissionRecord, Unit } from "../model/types.ts"
+import type { Collection, FrozenPart, FrozenView, LeafSnapshot, Part, SubmissionItem, SubmissionRecord, Unit, ViewGroup } from "../model/types.ts"
 import { factsOf, typeOf } from "../Projection.ts"
 import { type PreviewSpec, previewDigest, previewSpec } from "../queries/review.ts"
 import { submissionView } from "../queries/reviews.ts"
 import { Records } from "../Records.ts"
-import { SUBMISSION_TEXT } from "../records/schemas.ts"
+import { SUBMISSION_TEXT, VIEW_GROUP } from "../records/schemas.ts"
 import { Linked, SubmissionView, Written } from "../results.ts"
-import { submissionAdvice } from "./advice.ts"
+import { splitAdvice, submissionAdvice } from "./advice.ts"
 import { type BeforePlan, freezeBefores, planBefore } from "./before.ts"
 import { CaptureInput, captureKind, captureLeaves, freezeCapture, type PlannedCapture, planCaptures } from "./captures.ts"
 import { freezeAsset, freezeDefinition, type FreezeEnv, freezeUnitParts } from "./freeze.ts"
@@ -54,7 +54,8 @@ const ViewInput = Schema.Struct({
     }),
     sheet: optional(Schema.Record(Schema.String, Schema.Unknown)).annotate({ description: "With path: the file is an animation cut by this sheet ({ fps, loop?, grid | frames }), played in step with the view's own" })
   })).annotate({ description: "Show this view against a project file ({path}, and optional crop or sheet) or a file an earlier submission froze ({submission, item, part, leaf?})" }),
-  afterLabel: optional(Schema.String)
+  afterLabel: optional(Schema.String),
+  group: optional(Schema.String).annotate({ description: "The heading this view is shown under, with other views of the same thing (at most 120 characters)" })
 })
 const ItemInput = Schema.Struct({
   target: optional(refOf(["unit", "collection"])).annotate({ description: "A unit or collection. Leave it out for work that is not catalog content; the item then needs a title and captures or text" }),
@@ -69,7 +70,11 @@ const ItemInput = Schema.Struct({
   captures: optional(Schema.Array(CaptureInput)).annotate({
     description: "Ways of showing the item, rendered outside the catalog: {label, file} or {label, before, after, labels?}, where a file is a checkout path or {revision, path}. Each is shown as a view and names the part it shows; it is never decided itself. renderer names who rendered it"
   }),
-  views: optional(Schema.Array(ViewInput))
+  views: optional(Schema.Array(ViewInput)),
+  groups: optional(Schema.Array(Schema.Struct({
+    title: Schema.String.annotate({ description: "The heading, as views and captures name it in group" }),
+    text: optional(Schema.String).annotate({ description: "Markdown shown under the heading: what these views show (at most 1000 characters)" })
+  }))).annotate({ description: "Headings that group this item's views (a place, an angle, a lighting), in order, each with an optional note. Groups show one thing in several ways and are never decided; views name them in group. Groups no view names are refused" })
 })
 export const SubmitInput = Schema.Struct({
   title: optional(Schema.String).annotate({ description: "What the submission holds, as a name (\"Creature remakes, 14 designs\"); the request goes in ask" }),
@@ -159,6 +164,35 @@ const resolveShows = (captures: ReadonlyArray<PlannedCapture>, decided: Readonly
   })
 
 const capturePart = (capture: PlannedCapture): Part => ({ id: capture.id, label: capture.label })
+
+/** The group a view of a capture falls under when the view names none: the capture's own. */
+const groupOfCapture = (plan: Plan) => (part: string): string | null => plan.captures.find((capture) => capture.id === part)?.group ?? null
+
+/**
+ * The item's view groups: those it lists, in order, then any its views name, in order of first use.
+ * A listed group no view names is refused, so every heading has something under it.
+ */
+const planGroups = (plan: Plan): Effect.Effect<ReadonlyArray<ViewGroup>, ToolError> =>
+  Effect.gen(function*() {
+    const { spec } = plan
+    const named = spec.views
+      ? spec.views.map((view) => (isNonEmpty(view.group) ? view.group.trim() : groupOfCapture(plan)(view.part)))
+      : plan.captures.map((capture) => capture.group)
+    for (const group of spec.views ?? []) if (group.group != null && (!isNonEmpty(group.group) || group.group.length > VIEW_GROUP.title)) return yield* fail("invalid", `a view group must be text of at most ${VIEW_GROUP.title} characters`)
+    const listed = spec.groups ?? []
+    if (listed.length > VIEW_GROUP.max) return yield* fail("invalid", `an item lists at most ${VIEW_GROUP.max} groups`)
+    const groups: Array<ViewGroup> = []
+    for (const group of listed) {
+      if (!isNonEmpty(group.title) || group.title.length > VIEW_GROUP.title) return yield* fail("invalid", `a group title must be text of at most ${VIEW_GROUP.title} characters`)
+      if (group.text != null && group.text.length > VIEW_GROUP.text) return yield* fail("invalid", `group ${group.title} text must be at most ${VIEW_GROUP.text} characters`)
+      const title = group.title.trim()
+      if (groups.some((other) => other.title === title)) return yield* fail("invalid", `group ${title} is listed twice`)
+      if (!named.includes(title)) return yield* fail("invalid", `group ${title} has no views`, { fix: "name it in the group of the views or captures it holds, or leave it out" })
+      groups.push({ title, ...(isNonEmpty(group.text) ? { text: group.text.trim() } : {}) })
+    }
+    for (const title of named) if (title !== null && !groups.some((group) => group.title === title)) groups.push({ title })
+    return groups
+  })
 
 /** Validate one item request completely, without any effect on the project. */
 const planItem = (env: FreezeEnv, spec: ItemSpec): Freezing<Plan> =>
@@ -250,16 +284,17 @@ interface ViewSeed {
   readonly part: string
   readonly leaf?: string | undefined
   readonly caption: string
+  readonly group?: string | null
 }
 
 /** The views of an item: the requested ones, or one default view per part that shows media. */
-const buildViews = (requested: ItemSpec["views"], parts: ReadonlyArray<FrozenPart>, caption: (part: FrozenPart) => string, defaults: (part: FrozenPart) => ReadonlyArray<ViewSeed>): Effect.Effect<Array<FrozenView>, never, Ids> =>
+const buildViews = (requested: ItemSpec["views"], parts: ReadonlyArray<FrozenPart>, caption: (part: FrozenPart) => string, defaults: (part: FrozenPart) => ReadonlyArray<ViewSeed>, groupOf: (part: string) => string | null): Effect.Effect<Array<FrozenView>, never, Ids> =>
   Effect.gen(function*() {
     const ids = yield* Ids
     const seeds = requested
-      ? requested.map((view) => ({ part: view.part, leaf: view.leaf ?? null, caption: isNonEmpty(view.caption) ? view.caption.trim() : caption(parts.find((part) => part.id === view.part)!), camera: view.camera ?? null, state: view.state ?? null }))
-      : parts.flatMap(defaults).map((view) => ({ part: view.part, leaf: view.leaf ?? null, caption: view.caption, camera: null, state: null }))
-    return yield* Effect.forEach(seeds, (seed) => Effect.map(ids.next("vw"), (id): FrozenView => ({ id, ...seed })))
+      ? requested.map((view) => ({ part: view.part, leaf: view.leaf ?? null, caption: isNonEmpty(view.caption) ? view.caption.trim() : caption(parts.find((part) => part.id === view.part)!), camera: view.camera ?? null, state: view.state ?? null, group: isNonEmpty(view.group) ? view.group.trim() : groupOf(view.part) }))
+      : parts.flatMap(defaults).map((view) => ({ part: view.part, leaf: view.leaf ?? null, caption: view.caption, camera: null, state: null, group: view.group ?? null }))
+    return yield* Effect.forEach(seeds, ({ group, ...seed }) => Effect.map(ids.next("vw"), (id): FrozenView => ({ id, ...seed, ...(group ? { group } : {}) })))
   })
 
 const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
@@ -284,7 +319,7 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
     }
     const viewsOf = (fallback: (part: FrozenPart) => ReadonlyArray<ViewSeed>) => (part: FrozenPart): ReadonlyArray<ViewSeed> => {
       const capture = captureOf(part)
-      return capture ? [{ part: part.id, caption: capture.caption ?? capture.label }] : fallback(part)
+      return capture ? [{ part: part.id, caption: capture.caption ?? capture.label, group: capture.group }] : fallback(part)
     }
     if (spec.target == null) {
       const title = titled("")
@@ -295,14 +330,14 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
         decide: plan.work.map((part) => ({ part: part.id, label: part.label })),
         captures: plan.captures.map((capture, index) => ({ part: capture.id, label: capture.label, caption: capture.caption, renderer: capture.renderer, shows: plan.shows[index] ?? null }))
       })
-      const views = yield* buildViews(spec.views, parts, captionOf((part) => part.label), viewsOf(() => []))
+      const views = yield* buildViews(spec.views, parts, captionOf((part) => part.label), viewsOf(() => []), groupOfCapture(plan))
       return { id, target: null, title, ...text, kind: "work", definition, parts, views: yield* freezeBefores(env, views, plan.befores), ...choose }
     }
     if (plan.unit) {
       const unit = plan.unit
       const frozen = yield* freezeUnitParts(env, unit, plan.chosen.map((part) => part.id))
       const parts = [...captured, ...plan.chosen.map((part): FrozenPart => ({ id: part.id, label: part.label, role: part.role ?? null, asset: part.asset ?? null, snapshot: frozen[part.id]! })), ...work]
-      const views = yield* buildViews(spec.views, parts, captionOf((part) => `${unit.name} · ${part.label}`), viewsOf((part) => (part.asset ? [{ part: part.id, caption: `${unit.name} · ${part.label}` }] : [])))
+      const views = yield* buildViews(spec.views, parts, captionOf((part) => `${unit.name} · ${part.label}`), viewsOf((part) => (part.asset ? [{ part: part.id, caption: `${unit.name} · ${part.label}` }] : [])), groupOfCapture(plan))
       return { id, target: { kind: "unit", id: unit.id }, title: titled(unit.name), ...text, kind: "unit", definition: freezeDefinition(env, unit), parts, views: yield* freezeBefores(env, views, plan.befores), ...choose }
     }
     const collection = plan.collection!
@@ -348,7 +383,7 @@ const freezeItem = (env: FreezeEnv, plan: Plan): Freezing<SubmissionItem> =>
       const link = unit.links.find((candidate) => candidate.role === type.thumb) ?? unit.links[0]
       const shown = link && unitParts(unit, type).find((own) => own.asset === link.asset && own.role === link.role)
       return shown ? [{ part: part.id, leaf: `${unit.id}/${shown.id}`, caption: `${unit.name} · ${type.roles.find((role) => role.key === link.role)?.label ?? link.role}` }] : []
-    }))
+    }), groupOfCapture(plan))
     return {
       id,
       target: { kind: "collection", id: collection.id },
@@ -378,7 +413,9 @@ export const submit = (input: typeof SubmitInput.Type, env: WriteEnv, requestId:
     const freezing: FreezeEnv = { ...env, within: assetFiles((yield* ProjectFiles).root, p.snapshot.assetRoots) }
     // Every item is checked before the first byte is frozen.
     const plans = yield* Effect.forEach(input.items, (spec) => planItem(freezing, spec))
-    const items = yield* Effect.forEach(plans, (plan) => freezeItem(freezing, plan))
+    const groups = yield* Effect.forEach(plans, planGroups)
+    const items = yield* Effect.forEach(plans, (plan, index) =>
+      Effect.map(freezeItem(freezing, plan), (item): SubmissionItem => (groups[index]!.length > 0 ? { ...item, groups: groups[index]! } : item)))
     const first = items[0]!
     const record: SubmissionRecord = {
       id: yield* (yield* Ids).next("sub"),
@@ -401,7 +438,7 @@ export const submit = (input: typeof SubmitInput.Type, env: WriteEnv, requestId:
 /** The submission as created, with its route. */
 export const SubmitOutput = Linked({
   ...Written({ submission: SubmissionView }).fields,
-  advice: Schema.optional(Schema.Array(Schema.String)).annotate({ description: "Ways of showing this work that the review page offers and the submission did not use: a before/after drawn as one picture, a unit's model left out, renders of one model from several angles, animation clips no view plays. Correct the submission with review.update, or submit again with supersedes" })
+  advice: Schema.optional(Schema.Array(Schema.String)).annotate({ description: "What looks like one thing split into several decisions (one target or file in several items, items that name no decision, several items without ask), and ways of showing this work that the review page offers and the submission did not use: a before/after drawn as one picture, a unit's model left out, renders of one model from several angles, animation clips no view plays. Correct the submission with review.update, or submit again with supersedes" })
 })
 
 export const submitAction = write(
@@ -427,7 +464,7 @@ export const submitAction = write(
         return unit.links.filter((link) => projection.snapshot.assetsById.get(link.asset)?.kind === "model")
           .map((link) => type.roles.find((role) => role.key === link.role)?.label ?? link.role)
       }
-      const advice = yield* Effect.promise(() => submissionAdvice(root, created.items as never, unitModels))
+      const advice = [...splitAdvice(created), ...yield* Effect.promise(() => submissionAdvice(root, created.items as never, unitModels))]
       return { submission: submissionView(env.projection, created), ...(advice.length > 0 ? { advice: [...advice] } : {}) }
     })
 )

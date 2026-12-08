@@ -62,3 +62,45 @@ export const submissionAdvice = async (
   }
   return advice
 }
+
+const CAPTURE = /^capture:\d+$/
+const WORK_ITEM = "item"
+const quoted = (titles: ReadonlyArray<string>): string => titles.map((title) => `"${title}"`).join(", ")
+const SPLIT_FIX = "if they show one thing, submit one item and put every view of it in that item, grouped with group (a place, an angle, a lighting)"
+
+interface SplitItem {
+  readonly title: string
+  readonly target: { readonly kind: string; readonly id: string } | null
+  readonly parts: ReadonlyArray<{ readonly id: string; readonly snapshot: { readonly sha256?: string; readonly pair?: { readonly after: { readonly sha256?: string } } } }>
+}
+
+/**
+ * Advice when a submission looks like one thing split into several decisions. The tool cannot know
+ * what the items mean, so it names only what it can see: one target or one file in several items,
+ * and several items that do not say what each decides, or what is asked. It never refuses.
+ */
+export const splitAdvice = (submission: { readonly ask?: string | null; readonly items: ReadonlyArray<SplitItem> }): ReadonlyArray<string> => {
+  const { items } = submission
+  if (items.length < 2) return []
+  const advice: Array<string> = []
+  const byTarget = new Map<string, Array<string>>()
+  for (const item of items) if (item.target) byTarget.set(item.target.id, [...(byTarget.get(item.target.id) ?? []), item.title])
+  for (const [target, titles] of byTarget) if (titles.length > 1) advice.push(`${quoted(titles)} all show ${target}, so the person decides it ${titles.length} times: ${SPLIT_FIX}.`)
+  // The file each capture shows: the after side of a pair, as a before side is often a shared baseline.
+  const byFile = new Map<string, Set<string>>()
+  for (const item of items) for (const part of item.parts) {
+    if (!CAPTURE.test(part.id)) continue
+    const sha = part.snapshot.pair?.after.sha256 ?? part.snapshot.sha256
+    if (sha) byFile.set(sha, new Set([...(byFile.get(sha) ?? []), item.title]))
+  }
+  for (const titles of new Set([...byFile.values()].filter((titles) => titles.size > 1).map((titles) => quoted([...titles])))) {
+    advice.push(`${titles} show the same file: ${SPLIT_FIX}.`)
+  }
+  // Work that names no decision is decided as itself, so each such item is one more approval.
+  const unnamed = items.filter((item) => item.target === null && item.parts.every((part) => CAPTURE.test(part.id) || part.id === WORK_ITEM)).map((item) => item.title)
+  if (unnamed.length > 0) {
+    advice.push(`Each item is a decision of its own, and ${quoted(unnamed)} ${unnamed.length === 1 ? "names" : "name"} no decision (no target, no decide). If they show one thing, submit one item with every view in it, grouped with group; if they are separate decisions, name each with decide ([{id, label}]).`)
+  }
+  if (!submission.ask?.trim()) advice.push("Several items and no ask: say in one sentence what the person decides; it is also the check that each item is a decision of its own.")
+  return advice
+}

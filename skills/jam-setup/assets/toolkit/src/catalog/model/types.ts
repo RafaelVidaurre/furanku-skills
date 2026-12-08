@@ -351,6 +351,14 @@ export interface FrozenView {
   readonly state: unknown
   readonly before?: ViewBefore
   readonly afterLabel?: string
+  /** The heading this view is shown under, one of its item's groups. */
+  readonly group?: string
+}
+
+/** A heading that groups an item's views, with an optional note. It is never decided. */
+export interface ViewGroup {
+  readonly title: string
+  readonly text?: string
 }
 
 export interface SubmissionItem {
@@ -368,6 +376,8 @@ export interface SubmissionItem {
   readonly preview?: { readonly module: string; readonly label?: string; readonly represents?: string } | null
   /** "one": the parts are options and the person picks one of them, or none. */
   readonly choose?: "one"
+  /** The headings its views are grouped under, in order. */
+  readonly groups?: ReadonlyArray<ViewGroup>
 }
 
 export interface SubmissionRecord {
