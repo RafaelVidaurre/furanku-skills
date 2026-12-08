@@ -152,7 +152,8 @@ test("a static prop can enter at delivery and skip the engine stages when no ada
   invoke("run", "start", "prop", "imported", "--from", "delivery", "--brief-text", "Existing prop")
   const choice = invoke("pipeline", "start", "jam/prop", "--input", '{"run":"imported:1"}')
   let visit = invoke("pipeline", "done", choice.run, choice.visit, "--claim", choice.claim, "--outcome", "create")
-  while (visit.state === "continue") visit = invoke("pipeline", "next", visit.run)
+  // Automatic advance may yield at its work limit on a slow machine; next resumes it.
+  while (visit.state === "continue" || (visit.status === "waiting" && visit.command?.[0] === "next")) visit = invoke("pipeline", "next", visit.run)
   assert.equal(visit.inputs.evidence.step.id, "delivery")
   const history = invoke("pipeline", "history", visit.run)
   for (const step of ["collision", "import"]) {
