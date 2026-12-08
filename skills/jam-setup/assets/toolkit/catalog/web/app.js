@@ -242,4 +242,22 @@ function Side({ route }) {
 // Media kinds a plugin adds bring their viewer as a module; load them before the first page is
 // drawn, and again whenever the schema changes.
 onSchema((schema) => loadKindModules(schema.mediaKinds, catalog));
-boot().then(() => render(html`<${App} />`, document.getElementById('root')), (e) => { document.getElementById('root').textContent = `The catalog could not start: ${e.message}`; });
+
+// Views keep their own boundary; this one catches the navigation and header, which would otherwise
+// unmount the whole page and leave it blank.
+function Root() {
+  const [error] = useErrorBoundary((e) => console.error(e));
+  if (error) return html`<div class="boot"><div class="boot-notice" role="alert"><p>The catalog stopped because part of the page failed to render.</p><p class="muted small mono">${error.message}</p><button class="btn" onClick=${() => location.reload()}>Reload</button></div></div>`;
+  return html`<${App} />`;
+}
+
+// boot.js shows the loading state until here, and the failure when starting does not finish.
+boot().then(() => {
+  const root = document.getElementById('root');
+  root.replaceChildren();
+  document.documentElement.dataset.catalog = 'started';
+  render(html`<${Root} />`, root);
+}).catch((e) => {
+  console.error(e);
+  window.catalogStartFailed('The catalog could not start.', e.message);
+});

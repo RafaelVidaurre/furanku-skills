@@ -23,7 +23,10 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; }
 .link { color: var(--accent); } .link:hover { text-decoration: underline; }
 .spin { width: 18px; height: 18px; border: 2px solid var(--line2); border-top-color: var(--accent); border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.boot { display: grid; place-items: center; height: 100vh; }
+.boot { display: grid; place-items: center; height: 100vh; padding: 16px; }
+.boot-notice { display: grid; justify-items: center; gap: 10px; max-width: 420px; text-align: center; color: var(--muted); }
+.boot-notice[role=alert] { color: var(--text); }
+.boot-notice p { margin: 0; overflow-wrap: anywhere; }
 .ic { flex: none; }
 
 /* Buttons */
