@@ -920,7 +920,7 @@ audio-thumb canvas { width: 100%; height: 100%; object-fit: fill; }
 /* A review stage shown full screen keeps its views and steps through them below the view. */
 .stage.stage-full { position: fixed; inset: 0; z-index: 60; border: 0; border-radius: 0; overflow: hidden; }
 .stage-full > .stage-view { flex: 1; height: auto; min-height: 0; }
-.stage-full > .strip, .stage-full > .caption-bar { display: none; }
+.stage-full > .strip, .stage-full > .view-gallery, .stage-full > .caption-bar { display: none; }
 .stage-full .cmp.full .cmp-side .viewer, .stage-full .cmp.full .frame, .stage-full .cmp.full .slider { height: calc(100vh - 165px); height: calc(100dvh - 165px); }
 .full-nav { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .full-step { min-width: 56px; min-height: 36px; justify-content: center; }
@@ -977,9 +977,8 @@ audio-thumb canvas { width: 100%; height: 100%; object-fit: fill; }
 .decide-count { padding: 6px 12px 2px; }
 .decide-count-x { opacity: .8; }
 .gallery-h { padding: 6px 10px 0; }
-.view-tile.has-thumb { padding: 4px; max-width: 132px; }
-.view-thumb { display: block; width: 120px; height: 68px; object-fit: cover; border-radius: 4px; background: var(--hover); }
-.view-tile-l { display: inline-flex; align-items: center; gap: 5px; max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.view-tile.has-thumb { padding: 4px; max-width: 120px; }
+.view-tile-l { display: inline-flex; align-items: center; gap: 5px; max-width: 110px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .view-group-h { align-self: center; }
 .group-note { padding: 4px 10px 8px; font-size: 12.5px; }
 .group-note .md { display: inline; }

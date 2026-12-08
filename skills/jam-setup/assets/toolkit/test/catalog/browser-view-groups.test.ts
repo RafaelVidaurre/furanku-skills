@@ -43,8 +43,8 @@ test("an item's views are grouped under headings with thumbnails and a note, and
     assert.deepEqual(await page.locator(".view-group-h").allTextContents(), ["At the gate", "West coast"])
     assert.deepEqual(await page.locator(".view-tile .view-tile-l").allInnerTexts(), ["Gate, near", "Gate, far", "Coast"])
     // Every view here is an image (or the after side of one), so each tile shows its picture.
-    assert.equal(await page.locator(".view-tile img.view-thumb").count(), 3)
-    await page.locator(".view-tile img.view-thumb").first().evaluate((image: HTMLImageElement) => image.decode())
+    assert.equal(await page.locator(".view-tile .thumb img").count(), 3)
+    await page.locator(".view-tile .thumb img").first().evaluate((image: HTMLImageElement) => image.decode())
     // The note of the group the shown view belongs to.
     assert.match(await page.locator(".group-note").innerText(), /At the gate\s*Where you stood: the brown band is walkable\./)
     // One decision, named; the views are not parts to decide.
