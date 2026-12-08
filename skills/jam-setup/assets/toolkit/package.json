@@ -1,6 +1,6 @@
 {
   "name": "jam-toolkit",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "private": true,
   "type": "module",
   "description": "Jam workflows, run records, spending ledger, providers, engine adapters and the content catalog.",
