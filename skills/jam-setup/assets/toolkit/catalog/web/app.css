@@ -972,3 +972,15 @@ audio-thumb canvas { width: 100%; height: 100%; object-fit: fill; }
 .viewer-sprite:active { cursor: grabbing; }
 
 .workflow-progress { margin: .75rem 0; padding-inline-start: .7rem; border-inline-start: 2px solid currentColor; font-size: .88rem; line-height: 1.4; }
+
+/* A review item's views: grouped tiles with thumbnails; what is decided is named in the decision panel. */
+.decide-count { padding: 6px 12px 2px; }
+.decide-count-x { opacity: .8; }
+.gallery-h { padding: 6px 10px 0; }
+.view-tile.has-thumb { padding: 4px; max-width: 132px; }
+.view-thumb { display: block; width: 120px; height: 68px; object-fit: cover; border-radius: 4px; background: var(--hover); }
+.view-tile-l { display: inline-flex; align-items: center; gap: 5px; max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.view-group-h { align-self: center; }
+.group-note { padding: 4px 10px 8px; font-size: 12.5px; }
+.group-note .md { display: inline; }
+.you-decide { margin: 2px 0 8px; font-size: 13px; }

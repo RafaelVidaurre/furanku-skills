@@ -251,9 +251,10 @@ export function SubmissionView({ route }) {
         </div>
         <${ReviewPager} subId=${subId} route=${route} />
       </div>
-      <div class="rows" role="list">${overviewable && html`<a role="listitem" class=${`row overview-row${onOverview ? ' sel' : ''}`} aria-current=${onOverview ? 'true' : undefined} href=${href({ section: 'reviews', kind: 's', id: subId, member: OVERVIEW })}>
+      <div class="decide-count muted small" id="sub-decisions">To decide (${sub.items.length})<span class="decide-count-x"> · each item is one decision; its views are not</span></div>
+      <div class="rows" role="list" aria-labelledby="sub-decisions">${overviewable && html`<a role="listitem" class=${`row overview-row${onOverview ? ' sel' : ''}`} aria-current=${onOverview ? 'true' : undefined} href=${href({ section: 'reviews', kind: 's', id: subId, member: OVERVIEW })}>
         <span class="row-main"><span class="row-name">Overview</span><span class="row-sub">${briefParts(sub)}</span></span></a>`}${sub.items.map((it) => html`<a key=${it.id} role="listitem" class=${`row${it.id === itemId ? ' sel' : ''}`} aria-current=${it.id === itemId ? 'true' : undefined} href=${href({ section: 'reviews', kind: 's', id: subId, member: it.id })}>
-        <span class="row-main"><span class="row-name">${it.title}</span><span class="row-sub">${!it.target ? 'Work' : it.target.kind === 'collection' ? 'Collection' : scopeOf(it.targetScope)?.label ?? 'Unit'} · ${STATE_LABEL[it.state]}${it.target && !it.targetExists ? ' · removed from catalog' : ''}</span></span><${VerdictBar} parts=${it.parts.filter(p => p.reviewable !== false)} /></a>`)}</div>
+        <span class="row-main"><span class="row-name">${it.title}</span><span class="row-sub">${!it.target ? 'Work' : it.target.kind === 'collection' ? 'Collection' : scopeOf(it.targetScope)?.label ?? 'Unit'} · ${STATE_LABEL[it.state]}${it.target && !it.targetExists ? ' · removed from catalog' : ''}${it.views.length > 1 ? ` · ${it.views.length} views` : ''}</span></span><${VerdictBar} parts=${it.parts.filter(p => p.reviewable !== false)} /></a>`)}</div>
     </aside>
     ${item && html`<${ItemView} key=${item.id} sub=${sub} item=${item} view=${view} viewError=${unavailable} setView=${setView} idx=${idx} goItem=${goItem} />`}
     ${onOverview && html`<${Overview} sub=${sub} goItem=${goItem} />`}
@@ -322,6 +323,29 @@ function Overview({ sub, goItem }) {
       <div class="submission-note"><${BriefSections} sub=${sub} /></div>
       <button class="btn primary sm" onClick=${() => goItem(first.id)}>Start with ${first.title}</button>
     </div>
+  </div>`;
+}
+
+// The pictures a view shows in its tile: an image's own file, or the after side of an image pair.
+function thumbOf(item, v) {
+  const p = item.parts.find((x) => x.id === v.part);
+  if (!p?.leaves) return null;
+  const l = v.leaf ? p.leaves.find((x) => x.key === v.leaf) : p.pairLabels ? p.leaves[1] : (p.leaves.find((x) => x.url) ?? p.leaves[0]);
+  return l && l.kind === 'image' && l.url && l.status === 'ok' && !l.sheet ? l.url : null;
+}
+
+// The ways an item is shown, grouped under their headings (a place, an angle, a lighting). Views
+// are never decided: the gallery says so, and the decision panel names what is.
+function ViewGallery({ item, views, view, setView, label }) {
+  const groups = item.groups ?? [];
+  const sections = [{ title: null, views: views.filter((v) => !v.group || !groups.some((g) => g.title === v.group)) },
+    ...groups.map((g) => ({ title: g.title, views: views.filter((v) => v.group === g.title) }))].filter((x) => x.views.length > 0);
+  const note = view?.group && groups.find((g) => g.title === view.group)?.text;
+  const tile = (v) => { const src = thumbOf(item, v); return html`<button key=${v.id} role="tab" aria-selected=${v === view} tabindex=${v === view ? 0 : -1} class=${`tile view-tile${src ? ' has-thumb' : ''}${v === view ? ' on' : ''}`} onClick=${() => v !== view && setView(v.id)}>${src && html`<img class="view-thumb" src=${src} alt="" loading="lazy" />`}<span class="view-tile-l">${v.before && html`<span class="view-cmp" title=${`${v.before.label} / ${v.afterLabel} comparison`}><${Icon} name="split" size=${11} /></span>`}${label(v)}</span></button>`; };
+  return html`<div class="view-gallery">
+    ${views.length > 1 && html`<div class="gallery-h muted small">${views.length} views${groups.length ? ` in ${groups.length} ${groups.length === 1 ? 'group' : 'groups'}` : ''} · shown to help you judge, not decided</div>`}
+    <div class="strip" role="tablist" aria-label="Views">${sections.map((x) => html`${x.title && html`<span class="strip-group view-group-h" key=${`g:${x.title}`}>${x.title}</span>`}${x.views.map(tile)}`)}</div>
+    ${note && html`<div class="group-note"><strong>${view.group}</strong><${Markdown} text=${note} label=${`About ${view.group}`} /></div>`}
   </div>`;
 }
 
@@ -499,7 +523,10 @@ function ItemView({ sub, item, view, viewError, setView, idx, goItem }) {
   // Views are ways of showing the item: of a decided part, or of a capture (which shows a part or
   // the whole item). Views of reference material are listed apart, as supporting views.
   const sourceOf = (v) => item.parts.find((p) => p.id === v.part);
-  const primaryViews = item.views.filter((v) => sourceOf(v)?.reviewable !== false || sourceOf(v)?.shows !== undefined);
+  // In the order the gallery shows them: ungrouped views first, then each group in turn.
+  const groupRank = (v) => (item.groups ?? []).findIndex((g) => g.title === v.group) + 1;
+  const primaryViews = item.views.filter((v) => sourceOf(v)?.reviewable !== false || sourceOf(v)?.shows !== undefined)
+    .map((v, i) => [v, i]).sort(([a, i], [b, j]) => groupRank(a) - groupRank(b) || i - j).map(([v]) => v);
   // Content follows its type's display policy; a capture is a renderer's own pixels and keeps smooth scaling.
   const pixelView = !!view && !isCapture(item.parts.find((p) => p.id === view.part)) && pixelArt(item.targetType);
   const references = item.views.filter((v) => !primaryViews.includes(v));
@@ -550,7 +577,7 @@ function ItemView({ sub, item, view, viewError, setView, idx, goItem }) {
           ${full && html`<header class="dialog-h"><span class="caption">${view ? viewLabel(view) : ''}</span><span class="push"></span><button class="icon-btn" onClick=${() => setFull(false)} aria-label="Close full screen" autofocus><${Icon} name="x" /></button></header>`}
           <div id="review-preview" ref=${stageRef} tabindex="-1" aria-label="Preview" class=${`stage-view${view?.before || isPair(item, view) ? ' compare-view' : ''}${pixelView ? ' pixel-art' : ''}`} data-viewer-root data-active="true"><${SnapshotStage} sub=${sub} item=${item} view=${view} viewError=${viewError} /></div>
           ${full && html`<nav class="full-nav" aria-label="Views">${viewPager('btn full-step', 18)}</nav>`}
-          ${primaryViews.length > 0 && html`<div class="strip" role="tablist" aria-label="Views">${primaryViews.map((v) => html`<button key=${v.id} role="tab" aria-selected=${v === view} tabindex=${v === view ? 0 : -1} class=${`tile view-tile${v === view ? ' on' : ''}`} onClick=${() => v !== view && setView(v.id)}>${v.before && html`<span class="view-cmp" title=${`${v.before.label} / ${v.afterLabel} comparison`}><${Icon} name="split" size=${11} /></span>`}${viewLabel(v)}</button>`)}</div>`}
+          ${primaryViews.length > 0 && html`<${ViewGallery} item=${item} views=${primaryViews} view=${view} setView=${setView} label=${viewLabel} />`}
           ${view && html`<div class="asset-line caption-bar" ...${swipe}>
             ${viewPager('icon-btn sm', 12)}
             <span class="caption">${viewLabel(view)}</span>
@@ -570,6 +597,7 @@ function ItemView({ sub, item, view, viewError, setView, idx, goItem }) {
       <div class="d-side">
         <section class=${`block${d.editing ? ' editing' : ''}`} aria-label="Decision" ref=${decisionRef}>
           <header class="block-h"><h3>Decision</h3><${VerdictBar} parts=${parts} /><span class="muted small">${STATE_LABEL[item.state]}</span></header>
+          <p class="you-decide"><span class="muted small">${chooses ? 'You pick one of' : 'You decide'}</span> ${parts.map((p, i) => html`${i ? ', ' : ''}<strong key=${p.id}>${p.label}</strong>`)}</p>
           ${d.editing && html`<div class="editing-line"><${Icon} name="edit" size=${12} /><span>Editing the verdict</span>${d.editing.by && html`<${Person} by=${d.editing.by} />`}<span class="muted">${ago(d.editing.at)}</span></div>`}
           ${chooses
             ? html`<${ChoiceDecision} parts=${parts} pick=${d.pick} pickVerdict=${d.pickVerdict} onPick=${(pick) => { update({ pick, pickVerdict: 'approved' }); if (pick && pick !== 'none') showPart(pick); }} onPickVerdict=${(pickVerdict) => update({ pickVerdict })} previewed=${previewed} viewFor=${viewFor} onShow=${showPart} onViewAttributes=${() => selectPart('attributes')} />`

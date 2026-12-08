@@ -75,12 +75,12 @@ Look before you submit: capture each part the person will judge and open the ima
 
 Which file formats each viewer reads is in `tools/jam/src/catalog/README.md` ("Media kinds and probes"); `jam catalog doctor` lists a file the page cannot show under `unreadable-media`. `review.submit` returns `advice` when a submission misses one of these. Submit again with `supersedes` (a view's caption, camera or state can be changed in place with `review.update`) before giving the person the link.
 
-An item separates what is decided from how it is shown:
+**Count the decisions first; one item per decision.** An item is one thing the person decides (a model, a change, a design), and everything that shows it is a view inside that item, never an item of its own: angles, places, zoom levels, lighting, before/after, close-ups, a clip. A change seen in five places is one item with five groups of views, not five items to approve. Different things decided separately (eleven props, each keeping its own fix) are different items, each naming its decision with a target or `decide`.
 
-- **Parts** are what the person gives a verdict on: a unit's content parts (`parts`), or for anything else the entries of `decide` (`[{ "id": "design", "label": "Design" }]`). An item with none of either is decided as one part, `item`.
-- **Views** are ways of showing: camera angles, an old/new comparison, a concept sheet, an engine screenshot. Each has a caption naming what it shows, and is never decided. A person can leave a note on one view when the point is visible there.
+- **Parts** are what the person gives a verdict on: a unit's content parts (`parts`), or for anything else the entries of `decide` (`[{ "id": "design", "label": "Design" }]`). An item with none of either is decided as one part, `item`, named after the item.
+- **Views** are ways of showing, each captioned, never decided. Group them with `group` on a capture or view ("At the gate (100,16,1)"), and give a group a short note in the item's `groups` (`[{ "title", "text" }]`). The page shows the groups as headings over thumbnails and says the views are not decided. A person can leave a note on one view.
 
-Show the output the person is deciding. Include another angle or comparison only when they need it to judge that output. Keep process evidence, QA captures and logs in the run record. Several angles of one thing are views of one part.
+Show the output the person is deciding, and another angle or comparison only when they need it to judge it; process evidence, QA captures and logs stay in the run record. `review.submit` returns `advice` when a submission looks split: one target or one file in several items, several items that name no decision, several items without `ask`. It cannot know what the items mean, so read the advice against your count of decisions.
 
 Alternatives to pick from (concepts, variants) are one item with `"choose": "one"`, one option per `decide` entry (or content part), each shown by its own views. The person picks one, takes it as it is or with changes, or answers that none of them works and says what would. Never submit alternatives as separate items to approve and reject.
 
