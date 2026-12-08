@@ -302,6 +302,15 @@ test("serve runs in the foreground, records itself, and closes in order when ask
   }
 })
 
+test("a server whose checkout is removed stops by itself, whoever started it", async () => {
+  const dir = await standardProject()
+  const server = opened(dir)
+  assert.ok(alive(server.pid))
+  cleanup(dir)
+  assert.ok(await gone(server.pid), "nobody is left to stop it, so it stops itself")
+  await assert.rejects(fetch(server.url))
+})
+
 test("viewer actions are listed everywhere and need a server to run", async () => {
   const dir = await standardProject()
   const run = cli(dir)

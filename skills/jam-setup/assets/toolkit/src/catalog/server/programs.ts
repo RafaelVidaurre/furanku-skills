@@ -2,6 +2,7 @@
 // module loads the HTTP stack, so the command group imports it only when one of them runs.
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import { existsSync } from "node:fs"
 import * as fsp from "node:fs/promises"
 import * as nodePath from "node:path"
 import { Output } from "../../kernel/cli.ts"
@@ -17,8 +18,24 @@ import { CatalogServer, type ServeOptions } from "./Server.ts"
 
 type Services = Catalog | ServerState | ProjectFiles | Git | Output
 
-/** Serve until interrupted (Ctrl+C, a stop signal); the server is closed in order on the way out. */
-export const serve = (options: ServeOptions): Effect.Effect<never, ToolError, Services> => {
+/** How often a server checks that its checkout is still there. */
+const ROOT_CHECK = "2 seconds"
+
+/**
+ * Ends once the checkout's folder is gone. A server whose checkout was deleted (a removed
+ * worktree, a temporary project) serves nothing, and with nobody left to stop it, it would run
+ * until the machine restarts.
+ */
+const rootRemoved = (root: string): Effect.Effect<void> =>
+  Effect.gen(function*() {
+    while (existsSync(root)) yield* Effect.sleep(ROOT_CHECK)
+  })
+
+/**
+ * Serve until interrupted (Ctrl+C, a stop signal) or until the checkout's folder is removed; the
+ * server is closed in order on the way out.
+ */
+export const serve = (options: ServeOptions): Effect.Effect<void, ToolError, Services> => {
   const announce = Layer.effectDiscard(Effect.gen(function*() {
     const server = yield* CatalogServer
     const output = yield* Output
@@ -29,7 +46,11 @@ export const serve = (options: ServeOptions): Effect.Effect<never, ToolError, Se
     )
     if (options.record && !server.recorded) yield* output.note("another catalog server is already recorded for this checkout; this one is not (`jam catalog status` shows which)")
   }))
-  return Layer.launch(announce.pipe(Layer.provide(CatalogServer.layer(options))))
+  return Effect.gen(function*() {
+    const root = (yield* ProjectFiles).root
+    yield* Effect.raceFirst(Layer.launch(announce.pipe(Layer.provide(CatalogServer.layer(options)))), rootRemoved(root))
+    yield* (yield* Output).note(`stopped: the checkout at ${root} was removed`)
+  })
 }
 
 export interface CaptureRequest {

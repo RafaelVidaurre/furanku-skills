@@ -83,7 +83,7 @@ const serve = Command.make(
       const { serve: program } = yield* Effect.promise(() => import("./programs.ts"))
       return yield* program({ ...identity(), port, record: true, allowOrigins, startedBy: process.env[STARTED_BY] === "open" ? "open" : "serve" })
     })
-).pipe(Command.withDescription("Serve the catalog in the foreground until interrupted (127.0.0.1 only)"))
+).pipe(Command.withDescription("Serve the catalog in the foreground until interrupted or its checkout is removed (127.0.0.1 only)"))
 
 const TARGET = /^(unit|collection|asset|submission):(.+)$/
 const targetOf = (text: string, part: Option.Option<string>, view: Option.Option<string>): Effect.Effect<ViewerTarget, ToolError> => {
