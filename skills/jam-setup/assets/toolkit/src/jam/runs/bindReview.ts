@@ -102,7 +102,7 @@ export const bindReview = Command.make(
         parts: [...new Set(record.files.map((file) => words(file.role)))]
       })
       const waited = yield* attemptPromise("ask for the review", () =>
-        jam<{ publication?: { route?: string }; review?: { items?: ReadonlyArray<{ id: string; label: string }> } }>(root, [
+        jam<{ publication?: { route?: string }; review?: { items?: ReadonlyArray<{ id: string; label: string; slot?: string | null; views?: ReadonlyArray<string> }> } }>(root, [
           "pipeline", "wait", run, visit, "--claim", claim,
           "--reason", `Review ${step.title.toLowerCase()} of ${attemptKey}`,
           "--question", question,
@@ -112,7 +112,8 @@ export const bindReview = Command.make(
       )
       const route = waited.publication?.route
       // The items the person judges; an agent relaying their answer names each by its id.
-      const items = (waited.review?.items ?? []).map(({ id, label }) => ({ id, label }))
+      // A record judged once lists the files shown with it as its views.
+      const items = (waited.review?.items ?? []).map(({ id, label, slot, views }) => ({ id, label, ...(views ? { slot: slot ?? null, views } : {}) }))
       yield* (yield* Output).emit(
         { run, visit, activeRun: held.activeRun, submission, receipt: staged.receipt, items, ...(route ? { route } : {}), next: ["pipeline", "review-watch", held.activeRun, visit] },
         `Waiting for the person's review in the overmaind viewer${route ? ` (${route})` : ""}. Open it with: jam pipeline viewer`

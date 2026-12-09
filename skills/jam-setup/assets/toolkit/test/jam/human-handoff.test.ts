@@ -72,7 +72,8 @@ test("a person's overmaind review of a Jam candidate is recorded in the catalog 
   assert.equal(part.verdict, "changes")
   assert.equal(part.decision?.by.kind, "human")
   assert.equal(part.decision?.relay, undefined, "an answer in the viewer is the person's own")
-  assert.match(part.decision!.comment, /Close\.\nConcept: Make the lid taller/)
+  // The record is one item: its comment is about the record, with no file named.
+  assert.match(part.decision!.comment, /^Close\.\nMake the lid taller$/)
 
   // The same answer arriving again (same visit, same question) records nothing new.
   const again = {
@@ -241,17 +242,19 @@ test("a person plays each sound take in the overmaind viewer and their review de
   const visit = run("pipeline", "done", first.run, first.visit, "--claim", first.claim)
   assert.equal(visit.inputs.evidence.action, "review")
   const asked = run("pipeline", "review", first.run, visit.visit, "--claim", visit.claim)
-  assert.equal(asked.items.length, 2)
+  // The record is decided once; each take is a view of it.
+  assert.deepEqual(asked.items.map((item: { slot: string | null; views: string[] }) => [item.slot, item.views.length]), [[null, 2]])
 
   const viewer = await openViewer(executable, root, env)
   const drawn = await openReview(viewer, first.run)
-  assert.deepEqual(drawn.review.items.map((item) => item.mediaType), ["audio/wav", "audio/wav"])
-  assert.equal((await fetch(new URL(drawn.review.items[0]!.url, viewer))).headers.get("content-type"), "audio/wav")
-  const answered = await answerReview(viewer, first.run, (item) => (item.id === drawn.review.items[0]!.id ? { verdict: "approved" } : { verdict: "rejected", comment: "Too shrill" }))
+  const [take] = drawn.review.items as unknown as { views: { mediaType: string; url: string }[] }[]
+  assert.deepEqual(take!.views.map((view) => view.mediaType), ["audio/wav", "audio/wav"])
+  assert.equal((await fetch(new URL(take!.views[1]!.url, viewer))).headers.get("content-type"), "audio/wav")
+  const answered = await answerReview(viewer, first.run, () => ({ verdict: "changes", comment: "The high take is too shrill" }))
   assert.deepEqual([answered.status, answered.body], [200, { answered: true }])
   const status = run("run", "status", "bell:1").steps.find((s: { step: string }) => s.step === "sound")
   assert.equal(status.state, "revise")
-  assert.match(status.reason, /Too shrill/)
+  assert.match(status.reason, /too shrill/)
   const next = run("pipeline", "review-watch", visit.activeRun, visit.visit, "--seconds", "0")
   assert.equal(next.inputs.evidence.action, "work")
 })

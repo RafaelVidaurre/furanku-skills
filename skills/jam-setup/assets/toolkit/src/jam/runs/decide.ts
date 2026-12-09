@@ -52,11 +52,15 @@ export const outcomeFor = (outcomes: ReadonlyArray<string>, verdict: Verdict): s
 export const overall = (items: ReadonlyArray<{ readonly verdict: Verdict }>): Verdict =>
   items.every((item) => item.verdict === "approved") ? "approved" : items.every((item) => item.verdict === "rejected") ? "rejected" : "changes"
 
-/** The person's words, then what they said about each item whose verdict differs from the whole or carries a comment. */
+/**
+ * The person's words, then what they said about each item whose verdict differs from the whole or carries a comment.
+ * An item that is the whole record (overmaind judging each publication once) needs no label: its comment is about the record.
+ */
 const commentOf = (words: string | null, items: ReadonlyArray<Item>, verdict: Verdict): string =>
   [
     ...(words ? [words] : []),
     ...items.flatMap((item) =>
+      item.slot === null && items.length === 1 ? (item.comment ? [item.comment] : []) :
       item.comment ? [`${item.label}${item.verdict === verdict ? "" : ` (${WORDS[item.verdict as Verdict]})`}: ${item.comment}`]
       : item.verdict === verdict ? [] : [`${item.label}: ${WORDS[item.verdict as Verdict]}`])
   ].join("\n")

@@ -20,6 +20,7 @@
       "kinds": {
         "catalog": {
           "label": "Catalog review",
+          "items": "publications",
           "verdicts": [
             { "name": "approved", "label": "Approve", "note": "Accept it as it is." },
             { "name": "changes", "label": "Needs changes", "note": "Send it back to be reworked from this one; say what to change." },
