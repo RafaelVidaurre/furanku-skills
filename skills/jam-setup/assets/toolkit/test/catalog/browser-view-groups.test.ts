@@ -1,5 +1,5 @@
 // One change shown in several places is one decision: the review page groups its views under their
-// headings with thumbnails, says the views are not decided, and names what is.
+// headings with thumbnails, and names what is decided.
 import assert from "node:assert/strict"
 import { mkdirSync } from "node:fs"
 import { test } from "node:test"
@@ -39,7 +39,7 @@ test("an item's views are grouped under headings with thumbnails and a note, and
     await page.locator(".view-gallery").waitFor()
     assert.match(await page.locator(".decide-count").innerText(), /^To decide \(1\)/)
     assert.match(await page.locator(".rows .row .row-sub").first().innerText(), / · 3 views$/)
-    assert.equal(await page.locator(".gallery-h").innerText(), "3 views in 2 groups · shown to help you judge, not decided")
+    assert.equal(await page.locator(".gallery-h").innerText(), "3 views in 2 groups")
     assert.deepEqual(await page.locator(".view-group-h").allTextContents(), ["At the gate", "West coast"])
     assert.deepEqual(await page.locator(".view-tile .view-tile-l").allInnerTexts(), ["Gate, near", "Gate, far", "Coast"])
     // Every view here is an image (or the after side of one), so each tile shows its picture.

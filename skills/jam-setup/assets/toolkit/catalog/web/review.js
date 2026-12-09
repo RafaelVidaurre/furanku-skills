@@ -251,7 +251,7 @@ export function SubmissionView({ route }) {
         </div>
         <${ReviewPager} subId=${subId} route=${route} />
       </div>
-      <div class="decide-count muted small" id="sub-decisions">To decide (${sub.items.length})<span class="decide-count-x"> · each item is one decision; its views are not</span></div>
+      <div class="decide-count muted small" id="sub-decisions">To decide (${sub.items.length})</div>
       <div class="rows" role="list" aria-labelledby="sub-decisions">${overviewable && html`<a role="listitem" class=${`row overview-row${onOverview ? ' sel' : ''}`} aria-current=${onOverview ? 'true' : undefined} href=${href({ section: 'reviews', kind: 's', id: subId, member: OVERVIEW })}>
         <span class="row-main"><span class="row-name">Overview</span><span class="row-sub">${briefParts(sub)}</span></span></a>`}${sub.items.map((it) => html`<a key=${it.id} role="listitem" class=${`row${it.id === itemId ? ' sel' : ''}`} aria-current=${it.id === itemId ? 'true' : undefined} href=${href({ section: 'reviews', kind: 's', id: subId, member: it.id })}>
         <span class="row-main"><span class="row-name">${it.title}</span><span class="row-sub">${!it.target ? 'Work' : it.target.kind === 'collection' ? 'Collection' : scopeOf(it.targetScope)?.label ?? 'Unit'} · ${STATE_LABEL[it.state]}${it.target && !it.targetExists ? ' · removed from catalog' : ''}${it.views.length > 1 ? ` · ${it.views.length} views` : ''}</span></span><${VerdictBar} parts=${it.parts.filter(p => p.reviewable !== false)} /></a>`)}</div>
@@ -344,7 +344,7 @@ function ViewGallery({ item, views, view, setView, label }) {
   const note = view?.group && groups.find((g) => g.title === view.group)?.text;
   const tile = (v) => { const thumb = thumbOf(item, v); return html`<button key=${v.id} role="tab" aria-selected=${v === view} tabindex=${v === view ? 0 : -1} class=${`tile view-tile${thumb ? ' has-thumb' : ''}${v === view ? ' on' : ''}`} onClick=${() => v !== view && setView(v.id)}>${thumb && html`<${Thumb} asset=${thumb} size=${64} pixel=${false} />`}<span class="view-tile-l">${v.before && html`<span class="view-cmp" title=${`${v.before.label} / ${v.afterLabel} comparison`}><${Icon} name="split" size=${11} /></span>`}${label(v)}</span></button>`; };
   return html`<div class="view-gallery">
-    ${views.length > 1 && html`<div class="gallery-h muted small">${views.length} views${groups.length ? ` in ${groups.length} ${groups.length === 1 ? 'group' : 'groups'}` : ''} · shown to help you judge, not decided</div>`}
+    ${views.length > 1 && html`<div class="gallery-h muted small">${views.length} views${groups.length ? ` in ${groups.length} ${groups.length === 1 ? 'group' : 'groups'}` : ''}</div>`}
     <div class="strip" role="tablist" aria-label="Views">${sections.map((x) => html`${x.title && html`<span class="strip-group view-group-h" key=${`g:${x.title}`}>${x.title}</span>`}${x.views.map(tile)}`)}</div>
     ${note && html`<div class="group-note"><strong>${view.group}</strong><${Markdown} text=${note} label=${`About ${view.group}`} /></div>`}
   </div>`;
