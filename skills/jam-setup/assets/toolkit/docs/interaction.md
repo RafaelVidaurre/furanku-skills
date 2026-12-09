@@ -15,6 +15,8 @@ When the person says to stop asking, record it as standing authorization and pro
 
 Lead with the question in bold. Give two to four concrete choices, say which you recommend and why in a clause, and leave room for their own words or a reference image. Keep tool output, ids, logs and account details out of it. One provider, one step or one image round per question.
 
+When the question goes to the person through overmaind (`wait --question`), embed every image, model or sound they must judge in the question's Markdown as `![caption](path)`, with the path relative to the question file; the viewer shows them in the decision card.
+
 > **How should the player see the village?**
 >
 > - From above, with the whole layout visible (my suggestion for a builder).
