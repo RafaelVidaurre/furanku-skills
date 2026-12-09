@@ -201,7 +201,7 @@ export const assetGet = (p: Projection, facts: FactsService, id: string): Effect
           for (const decision of p.decisionsByItem.get(item.id) ?? []) {
             const verdict = decisionVerdicts(decision)[part.id]
             if (verdict) {
-              verdicts.push({ decision: decision.id, submission: submission.id, ref: shortRef(submission.id), item: item.id, part: part.id, partLabel: part.label, target: item.target, targetName: item.title, verdict, partComment: decision.partComments?.[part.id] ?? "", by: decision.by, at: decision.at, sha256: sha })
+              verdicts.push({ decision: decision.id, submission: submission.id, ref: shortRef(submission.id), item: item.id, part: part.id, partLabel: part.label, target: item.target, targetName: item.title, verdict, partComment: decision.partComments?.[part.id] ?? "", by: decision.by, ...(decision.relay === undefined ? {} : { relay: decision.relay }), at: decision.at, sha256: sha })
             }
           }
         }

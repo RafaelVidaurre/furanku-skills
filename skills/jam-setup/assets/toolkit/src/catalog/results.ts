@@ -376,6 +376,7 @@ export const AssetDetail = Linked({
     verdict: Str,
     partComment: Str,
     by: Actor,
+    relay: opt(Relay),
     at: Str,
     sha256: Str
   })),

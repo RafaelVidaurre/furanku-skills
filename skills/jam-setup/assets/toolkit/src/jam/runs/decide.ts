@@ -4,6 +4,8 @@
 //   jam/catalog  each item approved, needing changes or rejected
 //   jam/pick     exactly one item chosen: its record is accepted, any other record rejected;
 //                or none chosen with the person's words: every record goes back for a new round
+// A person answering in the viewer decides as this checkout's person; an answer an agent relayed
+// from elsewhere (answeredIn "relay") is recorded as that relay, with where it was given.
 import { readFileSync } from "node:fs"
 import * as Command from "effect/cli/Command"
 import * as Effect from "effect/Effect"
@@ -69,8 +71,10 @@ const readPayload = Effect.gen(function*() {
   if (!isRecord(input) || typeof input.visit !== "string" || typeof input.asked !== "string" || !Array.isArray(input.outcomes)
     || typeof input.kind !== "string" || !Object.hasOwn(KINDS, input.kind)
     || !input.outcomes.every((o) => typeof o === "string") || !Array.isArray(input.items) || input.items.length === 0
-    || (input.words !== null && input.words !== undefined && typeof input.words !== "string")) {
-    return yield* fail("invalid", `Expected an overmaind review of kind ${Object.keys(KINDS).join(" or ")}: visit, asked, outcomes and the judged items`)
+    || (input.words !== null && input.words !== undefined && typeof input.words !== "string")
+    || (input.answeredIn !== undefined && input.answeredIn !== "viewer" && input.answeredIn !== "relay")
+    || (input.answeredIn === "relay" && (typeof input.relay !== "string" || !input.relay.trim()))) {
+    return yield* fail("invalid", `Expected an overmaind review of kind ${Object.keys(KINDS).join(" or ")}: visit, asked, outcomes, the judged items and, for a relayed answer, where it was given`)
   }
   const kind = input.kind as string
   const verdicts = KINDS[kind]!
@@ -83,7 +87,9 @@ const readPayload = Effect.gen(function*() {
     const comment = typeof item.comment === "string" && item.comment.trim() ? item.comment.trim() : null
     items.push({ id: item.id, record: item.record, slot: typeof item.slot === "string" ? item.slot : null, label, verdict: item.verdict, comment })
   }
-  return { kind, visit: input.visit, asked: input.asked, outcomes: input.outcomes as string[], words: typeof input.words === "string" && input.words.trim() ? input.words.trim() : null, items }
+  // overmaind before 0.17.1 sends no answeredIn: every answer then came from the viewer.
+  const relay = input.answeredIn === "relay" ? (input.relay as string).trim() : null
+  return { kind, visit: input.visit, asked: input.asked, outcomes: input.outcomes as string[], words: typeof input.words === "string" && input.words.trim() ? input.words.trim() : null, items, relay }
 })
 
 export const decide = Command.make("decide", {}, () => Effect.gen(function*() {
@@ -121,7 +127,10 @@ export const decide = Command.make("decide", {}, () => Effect.gen(function*() {
   const decided = []
   for (const target of targets) {
     const submission = target.submission ?? (yield* requestReview({ run: target.run, step: target.step, record: target.record })).submission
-    yield* desk.record(submission, { verdict: target.verdict, comment: pickKind ? pickComment(review.words, target.items, chosen) : commentOf(review.words, target.items, target.verdict), request })
+    const comment = pickKind ? pickComment(review.words, target.items, chosen) : commentOf(review.words, target.items, target.verdict)
+    // A relay keeps what the person said; with no words, the verdict they gave is what was said.
+    const relay = review.relay === null ? {} : { relay: { channel: review.relay, words: comment || WORDS[target.verdict] } }
+    yield* desk.record(submission, { verdict: target.verdict, comment, request, ...relay })
     const { status } = yield* reviewedStatus(yield* runs.open(target.run))
     const step = status.steps.find((candidate) => candidate.step === target.step)
     decided.push({ run: target.run, step: target.step, record: target.record, submission, decision: DECISION[target.verdict], state: step?.state ?? null, ...(step?.reason ? { reason: step.reason } : {}) })
@@ -130,9 +139,10 @@ export const decide = Command.make("decide", {}, () => Effect.gen(function*() {
   // Every item travels with the result: the next step sees only the result, not overmaind's stored answer.
   const items = review.items.map(({ id, record, slot, label, verdict: given, comment }) => ({ id, record, slot, label, verdict: given, comment }))
   const pick = pickKind ? { chosen: chosen && { id: chosen.id, record: chosen.record, slot: chosen.slot, label: chosen.label, comment: chosen.comment } } : {}
-  const result = decided.length === 1 ? { ...decided[0]!, verdict, items, ...pick } : { verdict, decision: DECISION[verdict], records: decided, items, ...pick }
+  const relayed = review.relay === null ? {} : { relay: review.relay }
+  const result = decided.length === 1 ? { ...decided[0]!, verdict, items, ...pick, ...relayed } : { verdict, decision: DECISION[verdict], records: decided, items, ...pick, ...relayed }
   yield* (yield* Output).emit({ outcome, result }, `${outcome}: ${decided.map((d) => `${d.run} ${d.step} ${d.decision}`).join(", ")}`)
 })).pipe(described(
-  "Record a person's overmaind review of published Jam records in the catalog and name the visit's outcome. overmaind runs it with the review on stdin.",
+  "Record a person's overmaind review of published Jam records in the catalog and name the visit's outcome. overmaind runs it with the review on stdin; an answer an agent relayed is recorded as a relay.",
   "jam run decide --json < review.json"
 ))

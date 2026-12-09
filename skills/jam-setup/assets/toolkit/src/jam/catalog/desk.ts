@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { type ActionOutput, Catalog } from "../../catalog/Catalog.ts"
 import type { Actor } from "../../catalog/plugin.ts"
+import { PART_COMMENT_MAX } from "../../catalog/records/schemas.ts"
 import { fail } from "../../kernel/errors.ts"
 import { Git } from "../../kernel/Git.ts"
 import { extensionOf, sha256 } from "../../kernel/hash.ts"
@@ -26,6 +27,8 @@ interface Linked {
 type Decided = ActionOutput<"review.get">
 type DecidingDecision = NonNullable<Decided["items"][number]["parts"][number]["decision"]>
 
+/** Who decided, for an answer an agent relayed without naming the person. */
+const SOMEONE = "a person"
 const VIEW_MAX = 50
 const CAPTION_MAX = 300
 const LABEL_MAX = 300
@@ -185,15 +188,17 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
 
       // The person who answered at this checkout, as the catalog names a person deciding in it.
       const person = Effect.map((yield* Git).userName, (name): Actor => ({ name: name ?? "Local user", kind: "human" }))
+      // An answer given elsewhere names no one: the agent that passed it on records it as a relay.
+      const relayedBy = (relay: Relayed) => ({ actor, relay: { by: SOMEONE, channel: relay.channel.slice(0, 300), words: relay.words.slice(0, PART_COMMENT_MAX) } })
 
       const record: ReviewDesk["Service"]["record"] = (submission, judged) =>
         Effect.gen(function*() {
           const review = yield* catalog.run("review.get", { submission })
           if (review.withdrawn || review.replacedBy) return yield* fail("conflict", `review ${submission} was withdrawn or replaced`)
-          const by = yield* person
+          const { actor: by, relay } = judged.relay ? relayedBy(judged.relay) : { actor: yield* person, relay: undefined }
           // A whole verdict per item; the person's words and per-item comments say what it covers.
           for (const item of review.items) {
-            yield* catalog.run("review.decide", { submission, item: item.id, whole: judged.verdict, ...(judged.comment ? { comment: judged.comment } : {}) },
+            yield* catalog.run("review.decide", { submission, item: item.id, whole: judged.verdict, ...(judged.comment ? { comment: judged.comment } : {}), ...(relay ? { relay } : {}) },
               { actor: by, requestId: `${judged.request}:${item.id}`.slice(0, 200) })
           }
         })

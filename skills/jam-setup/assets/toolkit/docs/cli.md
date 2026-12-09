@@ -456,7 +456,7 @@ jam run observe --json
 
 ### run decide
 
-Record a person's overmaind review of published Jam records in the catalog and name the visit's outcome. overmaind runs it with the review on stdin.
+Record a person's overmaind review of published Jam records in the catalog and name the visit's outcome. overmaind runs it with the review on stdin; an answer an agent relayed is recorded as a relay.
 
 ```
 jam run decide

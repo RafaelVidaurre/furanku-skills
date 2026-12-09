@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { after, before, describe, it } from "node:test"
 import type { Browser, BrowserContextOptions } from "playwright"
-import { type App, cleanup, git, glb, human, makeProject, png, W, write } from "./helpers.ts"
+import { type App, agent, cleanup, git, glb, human, makeProject, png, W, write } from "./helpers.ts"
 import { browserOrSkip, newPage, screenshots, startServer, type TestPage, type TestServer, withTexture } from "./server.ts"
 
 type Any = any // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -420,6 +420,19 @@ describe("keyboard, layout and resources", () => {
     await p.click('[aria-label="Verdicts"] .ritem-actions button:has-text("Delete")')
     await p.waitForFunction(() => !document.querySelector('[aria-label="Verdicts"] .ritem'), null, { timeout: 3000 })
     assert.equal((await app.run("review.get", { submission: rv.id })).decisions.length, 0)
+    await done(p)
+  })
+
+  it("a relayed verdict says which agent relayed whose answer, and from where", async (t) => {
+    if ("skip" in found) return t.skip(found.skip)
+    const s = await W(app, human)("review.submit", { title: "Relayed verdict", items: [{ target: unit("lore/origin") }] })
+    const item = (await app.run("review.get", { submission: s.submission.id })).items[0]
+    await W(app, agent)("review.decide", { submission: s.submission.id, item: item.id, whole: "approved", relay: { by: "a person", channel: "team chat", words: "Ship it" } })
+    const p = await page()
+    await p.goto(`${base}#/reviews/s/${s.submission.id}/${item.id}`)
+    await settled(p)
+    const head = await p.textContent('[aria-label="Verdicts"] .ritem-h')
+    assert.match(head ?? "", /checker.*relayed a person's answer from team chat/)
     await done(p)
   })
 

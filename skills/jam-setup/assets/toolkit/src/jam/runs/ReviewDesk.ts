@@ -49,6 +49,8 @@ export interface Judged {
   readonly comment: string
   /** Recording the same request again changes nothing. */
   readonly request: string
+  /** An agent passed the answer on from where the person gave it: recorded as that agent's relay, not as this checkout's person. */
+  readonly relay?: Relayed
 }
 
 export class ReviewDesk extends Context.Service<ReviewDesk, {

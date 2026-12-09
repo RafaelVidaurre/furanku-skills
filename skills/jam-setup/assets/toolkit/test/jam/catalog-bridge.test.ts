@@ -97,6 +97,10 @@ describe("asking a person", () => {
     const read = (await app.run("review.get", { submission: review.submission })) as Any
     const decision = read.items[0].parts.find((part: Any) => part.decision !== null).decision
     assert.deepEqual([decision.by.kind, decision.relay.by], ["agent", "Rae Tester"], "the catalog keeps the agent as the actor")
+    const unit = (await app.run("unit.get", { id: "barrel" })) as Any
+    const history = (await app.run("asset.get", { id: unit.links[0].asset.path })) as Any
+    const verdict = history.verdicts.find((entry: Any) => entry.decision === decision.id)
+    assert.deepEqual([verdict.by.kind, verdict.relay.channel], ["agent", "chat"], "the asset's verdict history says the verdict was relayed")
   })
 
   it("a person's approval of every part accepts the step, with their name and the channel on record; an agent's approval does not", async () => {

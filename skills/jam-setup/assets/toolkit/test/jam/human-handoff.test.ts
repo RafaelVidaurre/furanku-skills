@@ -65,11 +65,12 @@ test("a person's overmaind review of a Jam candidate is recorded in the catalog 
   assert.equal(status.state, "revise")
   assert.match(status.reason, /Make the lid taller/)
   const catalog = openCatalog(root)
-  type Review = { items: { parts: { reviewable: boolean; verdict: string | null; decision: { comment: string; by: { kind: string } } | null }[] }[]; decisions: unknown[] }
+  type Review = { items: { parts: { reviewable: boolean; verdict: string | null; decision: { comment: string; by: { kind: string }; relay?: unknown } | null }[] }[]; decisions: unknown[] }
   const decided = await catalog.run("review.get", { submission: asked.submission }) as Review
   const part = decided.items[0]!.parts.find((p) => p.reviewable)!
   assert.equal(part.verdict, "changes")
   assert.equal(part.decision?.by.kind, "human")
+  assert.equal(part.decision?.relay, undefined, "an answer in the viewer is the person's own")
   assert.match(part.decision!.comment, /Close\.\nConcept: Make the lid taller/)
 
   // The same answer arriving again (same visit, same question) records nothing new.
@@ -90,6 +91,58 @@ test("a person's overmaind review of a Jam candidate is recorded in the catalog 
   const next = run("pipeline", "review-watch", visit.activeRun, visit.visit, "--seconds", "0")
   assert.equal(next.inputs.evidence.action, "work")
   assert.match(JSON.stringify(next.inputs.evidence), /Make the lid taller/)
+})
+
+test("an answer an agent relays from elsewhere is recorded as that relay, not as this checkout's person", { timeout: 180_000 }, async () => {
+  const root = catalogProject()
+  const executable = join(TOOLKIT, "jam.mjs")
+  const env = { ...process.env, JAM_ROOT: root, JAM_NO_INSTALL: "1", XDG_STATE_HOME: join(root, "local-state"), OVERMAIND_STATE_DIR: join(root, "local-state", "runs") }
+  const launch = (args: string[], input?: string) =>
+    spawnSync(process.execPath, [executable, ...args, "--json"], { cwd: root, encoding: "utf8", env, ...(input === undefined ? {} : { input }) })
+  const run = (...args: string[]) => {
+    const reply = launch(args)
+    assert.equal(reply.status, 0, reply.stderr || reply.stdout)
+    return JSON.parse(reply.stdout)
+  }
+  write(root, "tools/jam/jam.mjs", `await import(${JSON.stringify(pathToFileURL(executable).href)})\n`)
+  for (const file of ["overmaind-extension.json", "workflows/perform-and-publish.md"])
+    write(root, "tools/jam/" + file, readFileSync(join(TOOLKIT, file)))
+  run("recipe", "workflow", "image")
+  run("run", "start", "image", "sample", "--brief-text", "A concept to review", "--human", "concept")
+  const first = run("pipeline", "start", "jam/image", "--input", JSON.stringify({ run: "sample:1" }))
+  write(root, "work/.scratch/image.png", png(16, 16))
+  run("run", "record", "sample:1", "concept", "--file", "work/.scratch/image.png", "--tool", "fixture", "--note", "Candidate")
+  const visit = run("pipeline", "done", first.run, first.visit, "--claim", first.claim)
+  const asked = run("pipeline", "review", first.run, visit.visit, "--claim", visit.claim)
+  const current = run("run", "status", "sample:1").steps.find((s: { step: string }) => s.step === "concept").record
+  const since = run("pipeline", "history", visit.activeRun).visits.find((v: { id: string }) => v.id === visit.visit).waits.at(-1).since
+
+  // A relayed answer must say where it was given; refused, it records nothing.
+  const bare = { run: first.run, visit: visit.visit, step: "review", kind: "jam/catalog", asked: "2026-12-09T00:00:00.000Z", outcomes: ["done"], words: null, answeredIn: "relay", relay: null,
+    items: [{ id: asked.items[0].id, record: `sample:1/concept/${current}`, label: "Concept", verdict: "approved", comment: null }] }
+  assert.notEqual(launch(["run", "decide"], JSON.stringify(bare)).status, 0)
+  assert.equal(run("run", "status", "sample:1").steps.find((s: { step: string }) => s.step === "concept").state, "review")
+
+  // The person said yes in chat; an agent passes it on through overmaind.
+  run("pipeline", "answer", first.run, visit.visit, "--verdicts", JSON.stringify({ items: [{ id: asked.items[0].id, verdict: "approved" }] }), "--words", "Ship it", "--relay", "team chat")
+  const reviewed = run("pipeline", "history", visit.activeRun).visits.find((v: { id: string }) => v.id === visit.visit)
+  assert.deepEqual([reviewed.outcome, reviewed.result.decision, reviewed.result.relay], ["done", "accept", "team chat"])
+
+  type Decision = { by: { name: string; kind: string }; relay?: { by: string; channel: string; words: string }; comment: string }
+  const decided = await openCatalog(root).run("review.get", { submission: asked.submission }) as { decisions: Decision[] }
+  assert.equal(decided.decisions.length, 1)
+  const [decision] = decided.decisions
+  assert.equal(decision!.by.kind, "agent", "the agent that passed the answer on is the actor, not the checkout's git user")
+  assert.deepEqual(decision!.relay, { by: "a person", channel: "team chat", words: "Ship it" })
+  const step = run("run", "status", "sample:1").steps.find((s: { step: string }) => s.step === "concept")
+  assert.equal(step.state, "accepted")
+  assert.deepEqual([step.decided.via, step.decided.channel], ["relay", "team chat"])
+
+  // The same relayed answer arriving again records nothing new.
+  const again = { ...bare, asked: since, words: "Ship it", relay: "team chat" }
+  const replay = launch(["run", "decide"], JSON.stringify(again))
+  assert.equal(replay.status, 0, replay.stderr || replay.stdout)
+  assert.deepEqual((await openCatalog(root).run("review.get", { submission: asked.submission }) as { decisions: Decision[] }).decisions, decided.decisions)
 })
 
 test("a pick review accepts the one chosen candidate, or sends every candidate back for a new round, and a later round reviews again", { timeout: 180_000 }, () => {
