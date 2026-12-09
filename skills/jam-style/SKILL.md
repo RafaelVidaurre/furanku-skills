@@ -17,7 +17,7 @@ One operation: from "what should this game look like" to an approved library of 
    ```
 
    Done when the person has seen every image and the run holds them.
-4. **Converge.** Say which differences matter, recommend one direction with a reason from the game, and ask what to keep or change (`tools/jam/docs/style-exploration.md#converge`). Bind the choice visit with `jam pipeline review <root> <visit> --claim <claim>`. The reviewer names the chosen direction or requests changes in the submission. Repeat steps 3 and 4 until they settle on a direction. Done when the chosen and rejected qualities are in the next round's brief or the library.
+4. **Converge.** Say which differences matter, recommend one direction with a reason from the game, and ask what to keep or change (`tools/jam/docs/style-exploration.md#converge`). Ask for the choice with `jam pipeline review <root> <visit> --claim <claim>`. The reviewer approves the chosen direction or requests changes in the overmaind viewer. Repeat steps 3 and 4 until they settle on a direction. Done when the chosen and rejected qualities are in the next round's brief or the library.
 5. **Build and save the library**: at least three approved shots that cover the game's situations, saved to a tracked folder with their provenance, one style document, and the registration below (`tools/jam/docs/style-library.md`).
 
    ```

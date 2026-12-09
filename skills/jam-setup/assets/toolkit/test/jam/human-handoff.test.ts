@@ -4,32 +4,18 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { pathToFileURL } from "node:url"
-import { browserOrSkip, newPage } from "../catalog/server.ts"
-import { catalogProject } from "./catalog-support.ts"
+import { catalogProject, openCatalog } from "./catalog-support.ts"
 import { png, TOOLKIT, write } from "./fixtures.ts"
+import { answerReview, openReview, openViewer } from "./viewer-support.ts"
 
-test("a human decision in the catalog continues the exact visit across a catalog restart", { timeout: 180_000 }, async (t) => {
-  const available = await browserOrSkip()
-  if ("skip" in available) return t.skip(available.skip)
-  const { browser } = available
-  t.after(() => browser.close())
+test("a person's overmaind review of a Jam candidate is recorded in the catalog and decides the visit", { timeout: 180_000 }, async () => {
   const root = catalogProject()
   const executable = join(TOOLKIT, "jam.mjs")
-  const launch = (...args: string[]) =>
-    spawnSync(process.execPath, [executable, ...args, "--json"], {
-      cwd: root,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        JAM_ROOT: root,
-        JAM_NO_INSTALL: "1",
-        XDG_STATE_HOME: join(root, "local-state"),
-        OVERMAIND_STATE_DIR: join(root, "local-state", "runs"),
-        OVERMAIND_VIEWER_ORIGIN: "https://workflow.example"
-      }
-    })
+  const env = { ...process.env, JAM_ROOT: root, JAM_NO_INSTALL: "1", XDG_STATE_HOME: join(root, "local-state"), OVERMAIND_STATE_DIR: join(root, "local-state", "runs") }
+  const launch = (args: string[], input?: string) =>
+    spawnSync(process.execPath, [executable, ...args, "--json"], { cwd: root, encoding: "utf8", env, ...(input === undefined ? {} : { input }) })
   const run = (...args: string[]) => {
-    const reply = launch(...args)
+    const reply = launch(args)
     assert.equal(reply.status, 0, reply.stderr || reply.stdout)
     return JSON.parse(reply.stdout)
   }
@@ -43,31 +29,124 @@ test("a human decision in the catalog continues the exact visit across a catalog
   run("run", "record", "sample:1", "concept", "--file", "work/.scratch/image.png", "--tool", "fixture", "--note", "Candidate")
   const visit = run("pipeline", "done", first.run, first.visit, "--claim", first.claim)
   assert.equal(visit.inputs.evidence.action, "review")
-  assert.notEqual(launch("pipeline", "review", first.run, visit.visit, "--claim", "wrong").status, 0)
-  t.after(() => {
-    launch("catalog", "stop")
-  })
-  const bound = run("pipeline", "review", first.run, visit.visit, "--claim", visit.claim)
-  assert.ok(bound.url.includes(bound.submission))
-  const again = run("pipeline", "review", first.run, visit.visit, "--claim", visit.claim)
-  assert.equal(again.submission, bound.submission)
-  assert.equal(run("pipeline", "review-watch", first.run, visit.visit, "--seconds", "0").status, "waiting")
-  run("catalog", "stop")
-  const restarted = run("catalog", "open")
-  const page = await newPage(browser, { viewport: { width: 414, height: 896 } })
-  await page.goto(new URL(new URL(bound.url).hash, restarted.url).href)
-  await page.getByText("Your decision will continue the workflow.").waitFor()
-  await page.getByRole("button", { name: "Reject", exact: true }).click()
-  await page.getByRole("textbox", { name: "Comment", exact: true }).fill("Make the lid taller")
-  await page.getByRole("button", { name: "Save", exact: true }).click()
-  await page.getByText("Workflow continued to revision of Concept image.").waitFor({ timeout: 60_000 })
-  assert.equal(
-    await page.getByRole("link", { name: "Open workflow" }).getAttribute("href"),
-    "https://workflow.example/#/run/" + first.run
-  )
-  const next = run("pipeline", "review-watch", first.run, visit.visit, "--seconds", "0")
-  assert.equal(next.inputs.evidence.step.state, "rejected")
+  assert.notEqual(launch(["pipeline", "review", first.run, visit.visit, "--claim", "wrong"]).status, 0)
+
+  const asked = run("pipeline", "review", first.run, visit.visit, "--claim", visit.claim)
+  assert.ok(asked.submission && asked.receipt)
+  assert.deepEqual(asked.next, ["pipeline", "review-watch", visit.activeRun, visit.visit])
+  assert.equal(run("pipeline", "review-watch", visit.activeRun, visit.visit, "--seconds", "0").status, "waiting")
+  const waiting = run("pipeline", "history", visit.activeRun).visits.find((v: { id: string }) => v.id === visit.visit)
+  assert.equal(waiting.waits.at(-1).review, "jam/catalog")
+  assert.match(waiting.waits.at(-1).question, /A concept to review/)
+
+  // An unknown item or outcome records nothing and leaves the step waiting for the review.
+  const payload = (items: unknown[], outcomes = ["done"]) => JSON.stringify({ run: first.run, visit: visit.visit, step: "review", kind: "jam/catalog", asked: "2026-12-09T00:00:00.000Z", outcomes, words: null, items })
+  assert.notEqual(launch(["run", "decide"], payload([{ id: "x", record: "nobody:1/concept/r1", label: "Concept", verdict: "approved", comment: null }])).status, 0)
+  const current = run("run", "status", "sample:1").steps.find((s: { step: string }) => s.step === "concept").record
+  assert.notEqual(launch(["run", "decide"], payload([{ id: "x", record: `sample:1/concept/${current}`, label: "Concept", verdict: "approved", comment: null }], ["ship", "hold"])).status, 0)
+  assert.equal(run("run", "status", "sample:1").steps.find((s: { step: string }) => s.step === "concept").state, "review")
+
+  // The person answers in the overmaind viewer, which runs Jam's decide command.
+  const viewer = await openViewer(executable, root, env)
+  const drawn = await openReview(viewer, first.run)
+  assert.equal(drawn.review.label, "Catalog review")
+  assert.deepEqual(asked.items.map((item: { id: string }) => item.id), drawn.review.items.map((item) => item.id))
+  const answered = await answerReview(viewer, first.run, () => ({ verdict: "changes", comment: "Make the lid taller" }), "Close.")
+  assert.deepEqual([answered.status, answered.body], [200, { answered: true }])
+  const reviewed = run("pipeline", "history", visit.activeRun).visits.find((v: { id: string }) => v.id === visit.visit)
+  assert.equal(reviewed.outcome, "done")
+  assert.deepEqual([reviewed.result.verdict, reviewed.result.decision, reviewed.result.submission], ["changes", "revise", asked.submission])
+  assert.match(reviewed.result.reason, /Make the lid taller/)
+  assert.deepEqual(reviewed.result.items.map((item: { id: string; verdict: string; comment: string }) => [item.id, item.verdict, item.comment]), [[drawn.review.items[0]!.id, "changes", "Make the lid taller"]])
+  assert.equal(reviewed.answer.review.items[0].verdict, "changes")
+
+  const status = run("run", "status", "sample:1").steps.find((s: { step: string }) => s.step === "concept")
+  assert.equal(status.state, "revise")
+  assert.match(status.reason, /Make the lid taller/)
+  const catalog = openCatalog(root)
+  type Review = { items: { parts: { reviewable: boolean; verdict: string | null; decision: { comment: string; by: { kind: string } } | null }[] }[]; decisions: unknown[] }
+  const decided = await catalog.run("review.get", { submission: asked.submission }) as Review
+  const part = decided.items[0]!.parts.find((p) => p.reviewable)!
+  assert.equal(part.verdict, "changes")
+  assert.equal(part.decision?.by.kind, "human")
+  assert.match(part.decision!.comment, /Close\.\nConcept: Make the lid taller/)
+
+  // The same answer arriving again (same visit, same question) records nothing new.
+  const again = {
+    run: first.run, visit: visit.visit, step: "review", kind: "jam/catalog", asked: waiting.waits.at(-1).since, outcomes: ["done"], words: "Close.",
+    items: [{ id: drawn.review.items[0]!.id, record: `sample:1/concept/${status.record}`, label: "Concept", verdict: "changes", comment: "Make the lid taller" }]
+  }
+  const started = Date.now()
+  const replay = launch(["run", "decide"], JSON.stringify(again))
+  assert.equal(replay.status, 0, replay.stderr || replay.stdout)
+  assert.ok(Date.now() - started < 10_000, "overmaind stops a decide command after ten seconds")
+  assert.deepEqual(JSON.parse(replay.stdout).outcome, "done")
+  const replayed = await openCatalog(root).run("review.get", { submission: asked.submission }) as Review
+  assert.equal(decided.decisions.length, 1)
+  assert.deepEqual(replayed.decisions, decided.decisions)
+  assert.equal(run("run", "status", "sample:1").steps.find((s: { step: string }) => s.step === "concept").state, "revise")
+
+  const next = run("pipeline", "review-watch", visit.activeRun, visit.visit, "--seconds", "0")
+  assert.equal(next.inputs.evidence.action, "work")
   assert.match(JSON.stringify(next.inputs.evidence), /Make the lid taller/)
-  assert.notEqual(next.visit, visit.visit)
-  assert.deepEqual(page.errors, [])
+})
+
+test("a pick review accepts the one chosen candidate, or sends every candidate back for a new round, and a later round reviews again", { timeout: 180_000 }, () => {
+  const root = catalogProject()
+  const env = { ...process.env, JAM_ROOT: root, JAM_NO_INSTALL: "1", XDG_STATE_HOME: join(root, "local-state") }
+  const launch = (args: string[], input?: string) =>
+    spawnSync(process.execPath, [join(TOOLKIT, "jam.mjs"), ...args, "--json"], { cwd: root, encoding: "utf8", env, ...(input === undefined ? {} : { input }) })
+  const run = (...args: string[]) => {
+    const reply = launch(args)
+    assert.equal(reply.status, 0, reply.stderr || reply.stdout)
+    return JSON.parse(reply.stdout)
+  }
+  const concept = (subject: string) => run("run", "status", `${subject}:1`).steps.find((s: { step: string }) => s.step === "concept")
+  let round = 0
+  const paint = (subject: string) => {
+    write(root, `work/.scratch/${subject}-${++round}.png`, png(16, 16, [40 + round * 20, 90, 160]))
+    run("run", "record", `${subject}:1`, "concept", "--file", `work/.scratch/${subject}-${round}.png`, "--tool", "fixture", "--note", `Candidate ${round}`)
+    return { id: `${subject}${round}`.padEnd(16, "0") + ":concept", record: `${subject}:1/concept/${concept(subject).record}`, slot: "concept", label: subject, comment: null as string | null }
+  }
+  const decide = (kind: string, items: object[], words: string | null = null) => launch(["run", "decide"], JSON.stringify({
+    run: "r", visit: "v", step: "paint", kind, asked: `2026-12-09T00:00:0${round}.000Z`, outcomes: ["accepted", "revise"], words, items
+  }))
+  const judged = (items: ReturnType<typeof paint>[], verdicts: string[]) => items.map((item, i) => ({ ...item, verdict: verdicts[i] }))
+  for (const subject of ["harbour", "marsh"]) run("run", "start", "image", subject, "--brief-text", "A scene to paint", "--human", "concept")
+  let candidates = [paint("harbour"), paint("marsh")]
+
+  for (const [verdicts, why] of [[["chosen", "chosen"], /exactly one/], [["not-chosen", "not-chosen"], /new round/]] as const) {
+    const refused = decide("jam/pick", judged(candidates, [...verdicts]))
+    assert.notEqual(refused.status, 0)
+    assert.match(refused.stderr + refused.stdout, why)
+  }
+  assert.deepEqual([concept("harbour").state, concept("marsh").state], ["review", "review"])
+
+  // None chosen, with words: every candidate goes back for a new round.
+  const none = decide("jam/pick", judged(candidates, ["not-chosen", "not-chosen"]).map((item, i) => (i ? { ...item, comment: "Too green" } : item)), "Try dusk light")
+  assert.equal(none.status, 0, none.stderr || none.stdout)
+  const sentBack = JSON.parse(none.stdout)
+  assert.deepEqual([sentBack.outcome, sentBack.result.verdict, sentBack.result.chosen], ["revise", "changes", null])
+  assert.equal(sentBack.result.items[1].comment, "Too green")
+  assert.deepEqual([concept("harbour").state, concept("marsh").state], ["revise", "revise"])
+  assert.match(concept("marsh").reason, /Try dusk light[\s\S]*Too green/)
+
+  // The next round: one chosen.
+  candidates = [paint("harbour"), paint("marsh")]
+  const chose = decide("jam/pick", judged(candidates, ["chosen", "not-chosen"]).map((item, i) => (i ? item : { ...item, comment: "Warmer sky" })))
+  assert.equal(chose.status, 0, chose.stderr || chose.stdout)
+  const decided = JSON.parse(chose.stdout)
+  assert.equal(decided.outcome, "accepted")
+  assert.deepEqual(decided.result.chosen, { ...candidates[0], comment: "Warmer sky" })
+  assert.deepEqual(decided.result.items.map((item: { verdict: string }) => item.verdict), ["chosen", "not-chosen"])
+  assert.deepEqual(decided.result.records.map((r: { decision: string }) => r.decision), ["accept", "reject"])
+  assert.deepEqual([concept("harbour").state, concept("marsh").state], ["accepted", "rejected"])
+
+  // A refinement after the pick is a new current record, reviewed again.
+  const refined = paint("harbour")
+  assert.equal(concept("harbour").state, "review")
+  const approved = decide("jam/catalog", judged([refined], ["approved"]))
+  assert.equal(approved.status, 0, approved.stderr || approved.stdout)
+  assert.equal(JSON.parse(approved.stdout).outcome, "accepted")
+  assert.equal(concept("harbour").state, "accepted")
 })

@@ -60,8 +60,8 @@ export const observe = Command.make("observe", {}, () => Effect.gen(function*() 
     : { action: "work", step: step.step, why: step.reason ?? step.state }
   const details = yield* describeNext(context, { ...status, next: action }, input.run)
   const commands = action.action === "review" && step.gate.required === "human" ? [
-    { when: "to let the person review and automatically route their decision", command: "jam pipeline review <root-run> <visit> --claim <claim>" },
-    { when: "after sharing the clickable link, to wait for the next assignment", command: "jam pipeline review-watch <root-run> <visit> --json" }
+    { when: "to publish the candidate and wait for the person's review in the overmaind viewer", command: "jam pipeline review <root-run> <visit> --claim <claim>" },
+    { when: "after telling the person where to answer, to wait for the next assignment", command: "jam pipeline review-watch <run> <visit> --json" }
   ] : details.commands
   // Existing project graphs route both actions through their work branch.
   const outcome = input.separateReview === true && action.action === "review" ? "review" : "work"

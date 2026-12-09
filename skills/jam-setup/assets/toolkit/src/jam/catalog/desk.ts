@@ -183,6 +183,21 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
           return decided ?? { state: "pending", request: request(found, list.hint, null) }
         })
 
-      return { submit, verdict }
+      // The person who answered at this checkout, as the catalog names a person deciding in it.
+      const person = Effect.map((yield* Git).userName, (name): Actor => ({ name: name ?? "Local user", kind: "human" }))
+
+      const record: ReviewDesk["Service"]["record"] = (submission, judged) =>
+        Effect.gen(function*() {
+          const review = yield* catalog.run("review.get", { submission })
+          if (review.withdrawn || review.replacedBy) return yield* fail("conflict", `review ${submission} was withdrawn or replaced`)
+          const by = yield* person
+          // A whole verdict per item; the person's words and per-item comments say what it covers.
+          for (const item of review.items) {
+            yield* catalog.run("review.decide", { submission, item: item.id, whole: judged.verdict, ...(judged.comment ? { comment: judged.comment } : {}) },
+              { actor: by, requestId: `${judged.request}:${item.id}`.slice(0, 200) })
+          }
+        })
+
+      return { submit, verdict, record }
     })
   )

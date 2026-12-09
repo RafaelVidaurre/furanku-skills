@@ -3,10 +3,11 @@ import { spawnSync } from "node:child_process"
 import { readFileSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
-import { catalogProject, human, openCatalog } from "./catalog-support.ts"
+import { catalogProject, openCatalog } from "./catalog-support.ts"
 import { glb, png, TOOLKIT, write } from "./fixtures.ts"
+import { answerReview, openViewer } from "./viewer-support.ts"
 
-test("installed workflows keep their exact evidence and route both catalog verdicts across concurrent attempts", {timeout: 300_000}, async t => {
+test("installed workflows keep their exact evidence and route both review verdicts across concurrent attempts", {timeout: 300_000}, async t => {
   const toolkit = "project tools/jam"
   const root = catalogProject({config: {toolkit}})
   const env = {...process.env, JAM_ROOT: root, JAM_NO_INSTALL: "1", XDG_STATE_HOME: join(root, "state"), OVERMAIND_STATE_DIR: join(root, "state", "workflows")}
@@ -80,6 +81,7 @@ test("installed workflows keep their exact evidence and route both catalog verdi
 
   // An older and a newer attempt can each own a review for the same project file.
   const app = openCatalog(root)
+  const viewer = await openViewer(executable, root, env)
   for (const [visit, verdict] of [[generated, "approved"], [supplied, "changes"]] as const) {
     const attempt = visit.inputs.run
     refused(/exact subject:attempt/, "run", "record", "barrel", "concept", "--file", art, "--note", "Candidate", "--tool", "fixture")
@@ -93,8 +95,8 @@ test("installed workflows keep their exact evidence and route both catalog verdi
     const bound = pipe("review", visit.root, review.visit, "--claim", review.claim)
     const submitted = await app.run("review.get", {submission: bound.submission})
     assert.match(submitted.title, new RegExp(attempt))
-    await app.run("review.decide", {submission: bound.submission, item: submitted.items[0].id, whole: verdict, comment: "Adjust the hoops"}, {actor: human})
-    const next = pipe("review-watch", visit.root, review.visit, "--seconds", "45")
+    assert.equal((await answerReview(viewer, visit.root, () => ({verdict, comment: "Adjust the hoops"}))).status, 200)
+    const next = pipe("review-watch", bound.activeRun, review.visit, "--seconds", "45")
     assert.deepEqual([next.step, next.inputs.run], [verdict === "approved" ? "turnaround" : "make", attempt])
     assert.equal(jam("run", "status", attempt).steps[0].decidedSubmission, bound.submission)
   }
@@ -111,9 +113,9 @@ test("installed workflows keep their exact evidence and route both catalog verdi
   const finalRecord = jam("run", "record", modelRun, "delivery", ...mesh, "--tool", "fixture").records[0].record
   const signOff = advance(final, {record: finalRecord})
   const signOffReview = pipe("review", signOff.root, signOff.visit, "--claim", signOff.claim)
-  const submission = await app.run("review.get", {submission: signOffReview.submission})
-  await app.run("review.decide", {submission: submission.id, item: submission.items[0].id, whole: "approved", comment: "Checked fixture GLB"}, {actor: human})
-  const delivery = pipe("review-watch", signOff.root, signOff.visit, "--seconds", "45")
+  assert.equal((await answerReview(viewer, signOff.root, () => ({verdict: "approved", comment: "Checked fixture GLB"}))).status, 200)
+  assert.equal((await app.run("review.get", {submission: signOffReview.submission})).counts.approved, 1)
+  const delivery = pipe("review-watch", signOffReview.activeRun, signOff.visit, "--seconds", "45")
   assert.deepEqual([delivery.step, delivery.inputs.run], ["deliver", modelRun])
   const delivered = jam("run", "deliver", modelRun)
   assert.equal(advance(delivery, {delivered: delivered.delivered}).status, "finished")

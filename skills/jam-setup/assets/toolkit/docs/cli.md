@@ -18,7 +18,7 @@ A failure prints `error:` with the field and expected form and, when there is on
 
 List starters with `jam workflow templates`. Use `jam workflow add image-round` to copy a chosen starter and its dependencies into the project. The authored graphs live under `.overmaind/workflows/jam/` and use shared steps in `.overmaind/steps/jam/`. Inspect the named starts and required inputs with `jam pipeline show jam/<workflow> --json`. To start an image round, use `jam pipeline start jam/image-round --input '{"subject":"harbour-study","brief":"Compare two shoreline silhouettes"}' --json`. The opening visit creates an exact Jam attempt. Its evidence contract is frozen from the expanded workflow. Preview it with `jam run contract <workflow> --json`.
 
-Work the assigned visit and advance with `jam pipeline done <root> <visit> --claim <claim>`. To attach images and models, stage the exact candidate with `jam run publish <subject:attempt> <step> --record <record-id> --json`, then attach the returned receipt with `--publication <receipt> --relation made|supplied`. Return the exact record ID in the result. For a human review, `jam pipeline review <root> <visit> --claim <claim>` shares the catalog URL. `jam pipeline review-watch <root> <visit> --json` returns the next assignment after the person's verdict. The caller routes acceptance and revision.
+Work the assigned visit and advance with `jam pipeline done <root> <visit> --claim <claim>`. To attach images and models, stage the exact candidate with `jam run publish <subject:attempt> <step> --record <record-id> --json`, then attach the returned receipt with `--publication <receipt> --relation made|supplied`. Return the exact record ID in the result. For a human review, `jam pipeline review <root> <visit> --claim <claim>` publishes the candidate and waits for the person's review in the overmaind viewer. The `jam pipeline review-watch` command it prints returns the next assignment after the person's verdict. The caller routes acceptance and revision.
 
 Supplied model, image and audio starts take their source and rights alongside the file. An entry that bypasses earlier stages records `--source <origin> --source-evidence <path>`. The graph queries the configured engine adapter and records skipped optional operations with a reason.
 
@@ -454,9 +454,23 @@ Example:
 jam run observe --json
 ```
 
+### run decide
+
+Record a person's overmaind review of published Jam records in the catalog and name the visit's outcome. overmaind runs it with the review on stdin.
+
+```
+jam run decide
+```
+
+Example:
+
+```
+jam run decide --json < review.json
+```
+
 ### run await-review
 
-Bind the claimed human-review visit to its catalog submission. The catalog continues the workflow after the verdict.
+Publish the claimed human-review visit's candidate and wait for the person's overmaind review (jam/catalog). Their verdicts are recorded in the catalog and decide the visit's outcome.
 
 ```
 jam run await-review <workflow-run> <visit> [flags]
@@ -465,16 +479,17 @@ jam run await-review <workflow-run> <visit> [flags]
 | Flag | Meaning |
 |---|---|
 | `--claim <string>` | **Required.**  |
+| `--pick` | The person chooses exactly one of the published files instead of judging each |
 
 Example:
 
 ```
-jam run await-review <workflow-run> <visit> --claim <claim>
+jam run await-review <workflow-run> <visit> --claim <claim> [--pick]
 ```
 
 ### run watch-review
 
-Wait for the catalog handoff, then resume the next authored step. On timeout, the same command can be called again.
+Wait for the person's overmaind review of a visit, then resume the workflow's next work. On timeout, the same command can be called again.
 
 ```
 jam run watch-review <workflow-run> <visit> [flags]

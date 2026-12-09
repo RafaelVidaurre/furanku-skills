@@ -48,6 +48,6 @@ Explain the differences that matter, recommend one direction with a reason tied 
 - When the options were unhelpful, change the comparison, not the adjectives: find whether the trouble was off-brief content, options too alike, unreadable at gameplay size, or the wrong thing varied.
 - A failed image does not redefine what the person likes. Keep model failures apart from their taste.
 
-Bind the workflow’s choice visit with `jam pipeline review <root> <visit> --claim <claim>`. The reviewer names the chosen direction or requests changes in the submission. Carry the still-valid choices and exclusions into the next round's brief.
+Ask for the choice with `jam pipeline review <root> <visit> --claim <claim>`. The reviewer approves the chosen direction or requests changes in the overmaind viewer, with a comment on each option. Carry the still-valid choices and exclusions into the next round's brief.
 
 Choosing a direction starts the library, it does not finish the style: continue with [style-library.md](style-library.md).

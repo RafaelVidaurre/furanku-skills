@@ -12,6 +12,27 @@
         "texture": { "label": "Textures", "presentations": ["image", "file"] },
         "model": { "label": "3D model", "presentations": ["model", "image", "file"] }
       }
+    },
+    "reviews/v1": {
+      "kinds": {
+        "catalog": {
+          "label": "Catalog review",
+          "verdicts": [
+            { "name": "approved", "label": "Approve" },
+            { "name": "changes", "label": "Needs changes" },
+            { "name": "rejected", "label": "Reject" }
+          ],
+          "decide": ["node", "./jam.mjs", "run", "decide", "--json"]
+        },
+        "pick": {
+          "label": "Pick one",
+          "verdicts": [
+            { "name": "chosen", "label": "Choose" },
+            { "name": "not-chosen", "label": "Not this one" }
+          ],
+          "decide": ["node", "./jam.mjs", "run", "decide", "--json"]
+        }
+      }
     }
   }
 }

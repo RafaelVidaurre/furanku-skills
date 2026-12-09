@@ -294,7 +294,8 @@ describe("gates", () => {
     const where = (submission: string) => ({ submission, route: `#/reviews/s/${submission}`, url: `http://127.0.0.1:4600/#/reviews/s/${submission}`, reviewer: "Sam" })
     const desk = Layer.succeed(ReviewDesk, {
       submit: (_run, _step, submitted) => Effect.succeed(where(`sub-${submitted.id}`)),
-      verdict: (submission) => Effect.succeed(verdicts.get(submission) ?? { state: "pending", request: where(submission) })
+      verdict: (submission) => Effect.succeed(verdicts.get(submission) ?? { state: "pending", request: where(submission) }),
+      record: () => Effect.void
     })
     const { reviewedStatus } = await import("../../src/jam/runs/review.ts")
     const read = () => jam(root, Effect.gen(function*() {

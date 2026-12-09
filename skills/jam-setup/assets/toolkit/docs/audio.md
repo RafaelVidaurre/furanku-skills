@@ -66,8 +66,8 @@ A result that peaks under -45 dBTP is a failed generation: it is kept as an orig
 
 Agents cannot hear. State what was measured (length, level, how many events, what the transcriber heard) and nothing about how something sounds.
 
-- The gate on the processed result is a person's. The claimed listening visit’s `jam pipeline review <root> <visit> --claim <claim>` command prints the catalog link where they play each file; give them the link, what each sound or line is for, which files to compare, and for a generated sound its exact prompt.
-- After the catalog decision, use `jam pipeline review-watch <root> <visit>` for the next assignment. On a ledger-only run a direct answer can be relayed with `jam run review <attempt> process --record <record> --accept --relay "<where they answered>: <their words>"`.
+- The gate on the processed result is a person's. The workflow viewer cannot play sound yet, so `jam pipeline review` refuses a sound record and prints the steps to follow. Run `jam run request-review <attempt> process --record <record>` for the catalog link where the person plays each file. Give them that link, what each sound or line is for, which files to compare and, for a generated sound, its exact prompt.
+- Record their answer with `jam run review <attempt> process --record <record> --accept --relay "<where they answered>: <their words>"` (or `--revise`). Then finish the listening visit with `jam pipeline done <root> <visit> --claim <claim> --outcome accepted` (or `revise`).
 - Their feedback is the next instruction: a new take, a trim, a tighter tail, another performance. Changed files are recorded and reviewed again.
 
 ## Spending

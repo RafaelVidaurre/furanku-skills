@@ -2,7 +2,7 @@
 
 A person accepts a Jam record or sends it back with their reasons.
 
-An agent binds this claimed visit to `record`, the current record of `step`, with `jam pipeline review <root-run> <visit> --claim <claim> --json`, gives the person the catalog URL it prints, and waits with `jam pipeline review-watch <root-run> <visit> --json`. The catalog completes the visit with `{"run", "record", "submission", "decision", "reason"}`; `reason` holds the person's words.
+An agent asks for the review of `record`, the current record of `step`, with `jam pipeline review <root-run> <visit> --claim <claim> --json`, tells the person it waits in the overmaind viewer, and waits with the `jam pipeline review-watch` command it prints. The person judges each published file. Jam records their verdicts and finishes the visit with `{"run", "record", "submission", "decision", "reason"}`; `reason` holds the person's words.
 
 ```flow
 icon: review

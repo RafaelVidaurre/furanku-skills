@@ -16,7 +16,6 @@ import { ServerState } from "../ServerState.ts"
 import { makeHandler } from "./app.ts"
 import type { BrowserOptions } from "./browser.ts"
 import { isPortTaken, listen } from "./http.ts"
-import { ReviewWorkflow } from "./ReviewWorkflow.ts"
 import { PageAddress, Renderer } from "./Renderer.ts"
 import { allowedOrigins } from "./origins.ts"
 import { errorResponse, LOOPBACK } from "./security.ts"
@@ -74,9 +73,8 @@ export class CatalogServer extends Context.Service<CatalogServer, {
         const address = yield* PageAddress
         const state = yield* ServerState
         const root = (yield* ProjectFiles).root
-        const workflow = yield* ReviewWorkflow
         const allowOrigins = options.allowOrigins ?? []
-        const config = { web: nodePath.join(toolkitRoot, "catalog", "web"), modules: browserModules(), workflowProgress: (id: string) => workflow.progress(root, id), identity: { pid: options.pid, toolkit: options.toolkit, root }, allowed: yield* allowedOrigins(allowOrigins) }
+        const config = { web: nodePath.join(toolkitRoot, "catalog", "web"), modules: browserModules(), identity: { pid: options.pid, toolkit: options.toolkit, root }, allowed: yield* allowedOrigins(allowOrigins) }
         const bound = yield* Deferred.make<number>()
         // A server answers many actions over a long time: it follows the checkout by file events.
         yield* catalog.follow
@@ -111,7 +109,6 @@ export class CatalogServer extends Context.Service<CatalogServer, {
           yield* state.write({ pid: options.pid, port, url, toolkit: options.toolkit, startedAt: yield* nowIso, allowOrigins: [...config.allowed.origins], startedBy: options.startedBy ?? "serve" })
           yield* Effect.addFinalizer(() => state.clear(options.pid))
         }
-        if (record) yield* Effect.forkIn(workflow.follow(root, catalog), scope)
         return { url, port, recorded: record }
       })
     )

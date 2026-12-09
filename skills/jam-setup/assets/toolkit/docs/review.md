@@ -38,7 +38,7 @@ jam run review <attempt> <step> --record <record> --accept --relay "<where they 
 
 A relay is honest only when the person was shown this exact candidate and answered about it. Quote them; do not paraphrase into an approval. Silence, a general "looks good" about something else, or an answer to a different question is not a decision. `--revise --relay` records a requested change the same way.
 
-An agent's own `--accept` is refused on a human gate. Workflow submissions freeze the candidate’s recorded files, including outputs of non-deliverable image rounds. Ledger-only relays do not advance a bound catalog visit.
+An agent's own `--accept` is refused on a human gate. Workflow submissions freeze the candidate’s recorded files, including outputs of non-deliverable image rounds. A ledger relay or a decision in the catalog does not finish a workflow visit waiting on its review; relay the answer to the visit with `jam pipeline answer`.
 
 ## Asking a person to review
 
@@ -57,6 +57,8 @@ Wording patterns are in [interaction.md](interaction.md#review-request). Work th
 
 ### Workflow reviews
 
-From a claimed Jam human-review visit, run `jam pipeline review ROOT VISIT --claim CLAIM`. The catalog serves that exact submission. After a decision it updates the workflow and shows what happened. An agent uses `jam pipeline review-watch ROOT VISIT --json` to receive the next assignment. The command can be repeated after a timeout. Restarting the catalog retries interrupted deliveries. Run both tools on the machine that owns the workflow.
+From a claimed Jam human-review visit, run `jam pipeline review ROOT VISIT --claim CLAIM`. It publishes the exact candidate on the visit and waits for the person's review of kind `jam/catalog`. The overmaind viewer (`jam pipeline viewer`) draws each published file with Approve, Needs changes and Reject, a comment per file, and room for overall words. When the person sends it, overmaind runs `jam run decide`. That command records the verdicts and comments in the catalog against the candidate's submission and brings them into the run. It finishes the visit with the matching outcome: `accepted` when every file is approved, `revise` or `rejected` otherwise, or the step's only outcome. The visit's result names the record, its submission, the Jam `decision` and the person's `reason`, and lists every file under `items` with its id, record, slot, verdict and comment.
 
-For reviews on another device, start the catalog with its reachable `--allow-origin`. Set `OVERMAIND_VIEWER_ORIGIN` to the reachable workflow viewer origin when starting the catalog to show an **Open workflow** return link.
+When the person should choose exactly one of the published files, add `--pick`. The review then offers Choose and Not this one. The record holding the chosen file is accepted, any other record on the visit is rejected, and the result names the choice under `chosen`. A person who likes none chooses nothing and says what the next round needs: every record goes back with their words and comments, and the visit takes the step's `revise` outcome. An answer choosing more than one, or none without words, is refused and the person can send again. A step accepted this way takes a later record like any other, and that record is reviewed again. Tell the person what they are deciding and that the review waits in the viewer. Then run `jam pipeline review-watch RUN VISIT --json` with the run and visit the review command printed; it returns the next assignment after the answer and can be repeated after a timeout.
+
+When the person answered elsewhere, pass their verdicts on with `jam pipeline answer ROOT VISIT --verdicts '{"items":[{"id":"…","verdict":"approved"}]}' --relay "<where they answered>"`. The item IDs are the ones `jam pipeline review` printed under `items`. If the Jam extension is not enabled in `.overmaind/extensions.json`, the viewer says so and the visit waits for such a relay.

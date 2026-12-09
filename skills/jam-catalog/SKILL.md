@@ -59,7 +59,7 @@ Done when `unit.get` shows the category and memberships, and you have told the p
 
 ## Reviews
 
-For a Jam workflow, bind the claimed visit with `jam pipeline review <root> <visit> --claim <claim>`. The catalog routes the exact candidate’s verdict back to the workflow. Content outside a run is submitted here with `review.submit`. It is one review system either way: the person decides in the browser, on the link.
+For a Jam workflow, ask with `jam pipeline review <root> <visit> --claim <claim>`: the person judges the candidate in the overmaind viewer, and their verdicts are recorded here against its submission. Content outside a run is submitted here with `review.submit`, and the person decides in the browser, on the link.
 
 Look before you submit: capture each part the person will judge and open the images. Something visibly wrong (missing geometry, a blank texture, the wrong file) is fixed or reported, not sent for approval.
 
