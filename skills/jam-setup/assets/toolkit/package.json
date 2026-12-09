@@ -1,6 +1,6 @@
 {
   "name": "jam-toolkit",
-  "version": "6.3.1",
+  "version": "6.4.0",
   "private": true,
   "type": "module",
   "description": "Jam workflows, run records, spending ledger, providers, engine adapters and the content catalog.",
@@ -25,7 +25,7 @@
     "effect": "4.1.4",
     "htm": "3.1.1",
     "marked": "18.2.0",
-    "overmaind": "https://github.com/RafaelVidaurre/overmaind/releases/download/v0.20.1/overmaind-0.20.1.tgz",
+    "overmaind": "https://github.com/RafaelVidaurre/overmaind/releases/download/v0.21.0/overmaind-0.21.0.tgz",
     "playwright": "1.65.0",
     "preact": "11.2.0",
     "three": "0.187.0",
