@@ -31,7 +31,9 @@ export const fingerprint = (files: ProjectFiles["Service"], inputs: ReadonlyArra
       else if (stat.kind === "directory") {
         // One lstat per file: the folder itself was confined above, and linked folders are not entered.
         const inside = yield* files.walkStats(input, { skip }).pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<WalkedFile>)))
-        parts.push(...(yield* Effect.forEach(inside, (file) => (DATA.test(file.path) ? one(file.path) : Effect.succeed(`${file.path}:${file.size}:${file.mtimeMs}`)), { concurrency: 16 })))
+        const described = yield* Effect.forEach(inside, (file) => (DATA.test(file.path) ? one(file.path) : Effect.succeed(`${file.path}:${file.size}:${file.mtimeMs}`)), { concurrency: 16 })
+        // One at a time: a folder can hold more files than a call can take arguments.
+        for (const part of described) parts.push(part)
       } else parts.push(yield* one(input))
     }
     return sha256(parts.join("\n"))
