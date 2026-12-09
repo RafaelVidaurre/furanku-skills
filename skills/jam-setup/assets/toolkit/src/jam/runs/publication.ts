@@ -1,4 +1,4 @@
-// Publish only the visual outputs that an exact Jam record names and authenticates.
+// Publish only the outputs the workflow viewer can show (images, models, sound) that an exact Jam record names and authenticates.
 import * as fs from "node:fs/promises"
 import { constants } from "node:fs"
 import { createHash } from "node:crypto"
@@ -38,7 +38,8 @@ export const enablePublications = (project: JamConfig) => Effect.scoped(Effect.g
 }))
 
 const media: Record<string, string> = {
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".glb": "model/gltf-binary"
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".glb": "model/gltf-binary",
+  ".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg"
 }
 const readable = (name: string) => name.replace(/[-_]/g, " ")
 const label = (name: string) => readable(name).replace(/^./, c => c.toUpperCase())
@@ -70,6 +71,7 @@ function describeArtifacts(record: StepRecord, outputRoles: ReadonlySet<string>)
 type RecordedArtifact = ReturnType<typeof describeArtifacts>[number]
 type Artifact = Omit<RecordedArtifact, "source"> & { bytes: Uint8Array }
 const imageLimit = 20 * 1024 ** 2
+const audioLimit = 25 * 1024 ** 2
 
 function verifyArtifact(files: ProjectFiles["Service"], source: string, hash: string, limit: number, recordId: string) {
   return Effect.gen(function*() {
@@ -95,7 +97,7 @@ function verifyArtifact(files: ProjectFiles["Service"], source: string, hash: st
   })
 }
 
-function selectMedia(step: ResolvedStep, record: StepRecord) {
+function selectMedia(step: ResolvedStep, record: StepRecord, recipe: string) {
   return Effect.gen(function*() {
     const files = yield* ProjectFiles
     const gallery = visualStage(step)
@@ -112,7 +114,7 @@ function selectMedia(step: ResolvedStep, record: StepRecord) {
     }
     const addFile = (file: RecordedArtifact) => Effect.gen(function*() {
       const { source, ...descriptor } = file
-      const limit = file.mediaType === "model/gltf-binary" ? 50 * 1024 ** 2 : imageLimit
+      const limit = file.mediaType === "model/gltf-binary" ? 50 * 1024 ** 2 : file.mediaType.startsWith("audio/") ? audioLimit : imageLimit
       const bytes = yield* verifyArtifact(files, source, file.sha256, Math.min(remaining, limit), record.id)
       add({ ...descriptor, bytes })
     })
@@ -153,7 +155,10 @@ function selectMedia(step: ResolvedStep, record: StepRecord) {
       if (enriched && artifacts.length >= 16) { omitted++; continue }
       yield* addFile(enriched ? { ...output, slot: "file." + artifacts.length, role: "reference" } : output)
     }
-    const type = enriched ? gallery : models.length ? "model" : step.id === "concept" || step.id === "turnaround" ? step.id : "image"
+    // Sound plays in the viewer, one player per take: a voice recipe's lines are voice, any other audio is sound.
+    const audio = outputs.length > 0 && outputs.every(file => file.mediaType.startsWith("audio/"))
+    const type = enriched ? gallery : models.length ? "model" : audio ? (recipe.startsWith("voice") ? "voice" : "sound")
+      : step.id === "concept" || step.id === "turnaround" ? step.id : "image"
     return { type, enriched, artifacts, omitted }
   })
 }
@@ -163,7 +168,7 @@ export const stageRecord = (context: RunContext, stepId: string, recordId: strin
   if (!record) return yield* fail("not_found", `No record ${recordId} on ${runKey(context.ref.run)} step ${stepId}`)
   const step = context.recipe.steps.find(item => item.id === stepId)
   if (!step) return yield* fail("conflict", `The recipe no longer defines step ${stepId}`)
-  const selected = yield* selectMedia(step, record)
+  const selected = yield* selectMedia(step, record, context.recipe.id)
   const key = [runKey(context.ref.run), stepId, record.id].join("/") + (selected.enriched ? "/visuals-v1" : "")
   const result = { record: key, artifacts: selected.artifacts.length, ...(selected.omitted ? { omitted: selected.omitted } : {}) }
   if (!selected.artifacts.length) return { ...result, receipt: null }

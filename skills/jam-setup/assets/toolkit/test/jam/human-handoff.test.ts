@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { pathToFileURL } from "node:url"
 import { catalogProject, openCatalog } from "./catalog-support.ts"
+import { tone } from "../catalog/helpers.ts"
 import { png, TOOLKIT, write } from "./fixtures.ts"
 import { answerReview, openReview, openViewer } from "./viewer-support.ts"
 
@@ -149,4 +150,41 @@ test("a pick review accepts the one chosen candidate, or sends every candidate b
   assert.equal(approved.status, 0, approved.stderr || approved.stdout)
   assert.equal(JSON.parse(approved.stdout).outcome, "accepted")
   assert.equal(concept("harbour").state, "accepted")
+})
+
+test("a person plays each sound take in the overmaind viewer and their review decides the visit", { timeout: 180_000 }, async () => {
+  const recipe = { version: 1, id: "chime", title: "Chime", steps: [{ id: "sound", title: "Chime sound", produces: [{ role: "sound", kind: "audio", min: 1 }], review: "human" }] }
+  const root = catalogProject({ files: { "jam/recipes/chime.json": JSON.stringify(recipe) } })
+  const executable = join(TOOLKIT, "jam.mjs")
+  const env = { ...process.env, JAM_ROOT: root, JAM_NO_INSTALL: "1", XDG_STATE_HOME: join(root, "local-state"), OVERMAIND_STATE_DIR: join(root, "local-state", "runs") }
+  const run = (...args: string[]) => {
+    const reply = spawnSync(process.execPath, [executable, ...args, "--json"], { cwd: root, encoding: "utf8", env })
+    assert.equal(reply.status, 0, reply.stderr || reply.stdout)
+    return JSON.parse(reply.stdout)
+  }
+  write(root, "tools/jam/jam.mjs", `await import(${JSON.stringify(pathToFileURL(executable).href)})\n`)
+  for (const file of ["overmaind-extension.json", "workflows/perform-and-publish.md"])
+    write(root, "tools/jam/" + file, readFileSync(join(TOOLKIT, file)))
+  run("recipe", "workflow", "chime")
+  run("run", "start", "chime", "bell", "--brief-text", "A soft door chime")
+  const first = run("pipeline", "start", "jam/chime", "--input", JSON.stringify({ run: "bell:1" }))
+  write(root, "work/.scratch/bell-high.wav", tone({ frequency: 880 }))
+  write(root, "work/.scratch/bell-low.wav", tone({ frequency: 440 }))
+  run("run", "record", "bell:1", "sound", "--file", "sound=work/.scratch/bell-high.wav", "--file", "sound=work/.scratch/bell-low.wav", "--tool", "fixture", "--note", "Two takes")
+  const visit = run("pipeline", "done", first.run, first.visit, "--claim", first.claim)
+  assert.equal(visit.inputs.evidence.action, "review")
+  const asked = run("pipeline", "review", first.run, visit.visit, "--claim", visit.claim)
+  assert.equal(asked.items.length, 2)
+
+  const viewer = await openViewer(executable, root, env)
+  const drawn = await openReview(viewer, first.run)
+  assert.deepEqual(drawn.review.items.map((item) => item.mediaType), ["audio/wav", "audio/wav"])
+  assert.equal((await fetch(new URL(drawn.review.items[0]!.url, viewer))).headers.get("content-type"), "audio/wav")
+  const answered = await answerReview(viewer, first.run, (item) => (item.id === drawn.review.items[0]!.id ? { verdict: "approved" } : { verdict: "rejected", comment: "Too shrill" }))
+  assert.deepEqual([answered.status, answered.body], [200, { answered: true }])
+  const status = run("run", "status", "bell:1").steps.find((s: { step: string }) => s.step === "sound")
+  assert.equal(status.state, "revise")
+  assert.match(status.reason, /Too shrill/)
+  const next = run("pipeline", "review-watch", visit.activeRun, visit.visit, "--seconds", "0")
+  assert.equal(next.inputs.evidence.action, "work")
 })

@@ -15,7 +15,7 @@ export const openViewer = (executable: string, root: string, env: NodeJS.Process
     child.on("exit", (code) => reject(new Error(`viewer exited ${code}: ${out}`)))
   })
 
-type ReviewItem = { id: string; label: string; record: string }
+type ReviewItem = { id: string; label: string; record: string; mediaType: string; url: string }
 type Visit = { n: number; step: string; ended: string | null; decision?: { asked: string; review?: { label: string; items: ReviewItem[] } } }
 
 /** The review a run is waiting on, as the viewer draws it. */

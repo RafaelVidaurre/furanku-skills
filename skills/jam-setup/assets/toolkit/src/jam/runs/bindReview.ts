@@ -11,7 +11,6 @@ import { attemptPromise, fail } from "../../kernel/errors.ts"
 import { extensionOf } from "../../kernel/hash.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { budgetOf } from "../checks/Checks.ts"
-import { reviewNote, words } from "../catalog/note.ts"
 import { described } from "../cliSupport.ts"
 import { stepOf } from "../recipes/resolve.ts"
 import { jam } from "./launch.ts"
@@ -82,7 +81,7 @@ export const bindReview = Command.make(
         jam<{ receipt: string | null }>(root, ["run", "publish", attemptKey, stepId, "--record", record.id])
       )
       if (!staged.receipt) {
-        return yield* fail("unsupported", `Record ${record.id} has nothing the overmaind viewer can show`, {
+        return yield* fail("unsupported", `Record ${record.id} has no image, model or sound the overmaind viewer can show`, {
           fix: `give the person the link from "jam run request-review ${attemptKey} ${stepId} --record ${record.id}", relay their answer with "jam run review ${attemptKey} ${stepId} --record ${record.id} --accept|--revise --relay \"<where they answered>: <their words>\"", then finish this visit with "jam pipeline done ${run} ${visit} --claim <claim>"${routed ? " --outcome accepted|revise" : ""}`
         })
       }
@@ -91,6 +90,8 @@ export const bindReview = Command.make(
         ? yield* files.readText(context.ref.run.brief.path).pipe(Effect.catch(() => Effect.succeed(null)))
         : null
       const budget = budgetOf(context)
+      // Loaded here: a ledger command loads none of the catalog.
+      const { reviewNote, words } = yield* Effect.promise(() => import("../catalog/note.ts"))
       const { brief: question } = reviewNote({
         run: context.ref.run,
         recipeTitle: context.recipe.title,

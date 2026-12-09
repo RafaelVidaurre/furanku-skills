@@ -507,7 +507,7 @@ jam run watch-review <workflow-run> <visit> --seconds 60 --json
 
 ### run publish
 
-Stage this record's visual outputs for a workflow visit.
+Stage this record's images, models and sound for a workflow visit.
 
 ```
 jam run publish <attempt> <step> [flags]

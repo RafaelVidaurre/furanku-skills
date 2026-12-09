@@ -37,8 +37,8 @@ const publish = Command.make("publish", {
   if (!isAttemptKey(run)) return yield* fail("invalid", "Supply the exact Jam attempt as subject:attempt")
   const context = yield* (yield* Runs).open(run)
   const result = yield* stageRecord(context, step, record)
-  yield* (yield* Output).emit(result, result.receipt ?? "No visual outputs on this record.")
-})).pipe(described("Stage this record's visual outputs for a workflow visit.", "jam run publish lantern:1 concept --record r1 --json"))
+  yield* (yield* Output).emit(result, result.receipt ?? "No image, model or sound outputs on this record.")
+})).pipe(described("Stage this record's images, models and sound for a workflow visit.", "jam run publish lantern:1 concept --record r1 --json"))
 
 const sync = Command.make("sync-results", {
   run: Argument.String("workflow-run"), visit: text("visit", "Limit reconciliation to one completed visit of this run"),

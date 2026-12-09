@@ -10,7 +10,9 @@
         "uv": { "label": "UVs", "presentations": ["image", "file"] },
         "topology": { "label": "Topology", "presentations": ["image", "file"] },
         "texture": { "label": "Textures", "presentations": ["image", "file"] },
-        "model": { "label": "3D model", "presentations": ["model", "image", "file"] }
+        "model": { "label": "3D model", "presentations": ["model", "image", "file"] },
+        "sound": { "label": "Sound", "presentations": ["audio", "file"] },
+        "voice": { "label": "Voice line", "presentations": ["audio", "file"] }
       }
     },
     "reviews/v1": {
