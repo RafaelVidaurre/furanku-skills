@@ -20,17 +20,18 @@
         "catalog": {
           "label": "Catalog review",
           "verdicts": [
-            { "name": "approved", "label": "Approve" },
-            { "name": "changes", "label": "Needs changes" },
-            { "name": "rejected", "label": "Reject" }
+            { "name": "approved", "label": "Approve", "note": "Accept it as it is." },
+            { "name": "changes", "label": "Needs changes", "note": "Send it back to be reworked from this one; say what to change." },
+            { "name": "rejected", "label": "Reject", "note": "Turn it down outright, rather than asking for changes." }
           ],
           "decide": ["node", "./jam.mjs", "run", "decide", "--json"]
         },
         "pick": {
           "label": "Pick one",
           "verdicts": [
-            { "name": "chosen", "label": "Choose" },
-            { "name": "not-chosen", "label": "Not this one" }
+            { "name": "chosen", "label": "Choose", "note": "Accept this one as it is." },
+            { "name": "chosen-with-changes", "label": "Choose, with changes", "note": "Build on this one; say what to change." },
+            { "name": "not-chosen", "label": "Not this one", "note": "Set it aside. If you choose none, say what a new round needs." }
           ],
           "decide": ["node", "./jam.mjs", "run", "decide", "--json"]
         }

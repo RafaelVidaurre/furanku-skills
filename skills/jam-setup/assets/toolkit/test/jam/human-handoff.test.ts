@@ -51,6 +51,7 @@ test("a person's overmaind review of a Jam candidate is recorded in the catalog 
   const viewer = await openViewer(executable, root, env)
   const drawn = await openReview(viewer, first.run)
   assert.equal(drawn.review.label, "Catalog review")
+  assert.match(JSON.stringify(drawn.review), /Send it back to be reworked from this one/)
   assert.deepEqual(asked.items.map((item: { id: string }) => item.id), drawn.review.items.map((item) => item.id))
   const answered = await answerReview(viewer, first.run, () => ({ verdict: "changes", comment: "Make the lid taller" }), "Close.")
   assert.deepEqual([answered.status, answered.body], [200, { answered: true }])
@@ -145,7 +146,7 @@ test("an answer an agent relays from elsewhere is recorded as that relay, not as
   assert.deepEqual((await openCatalog(root).run("review.get", { submission: asked.submission }) as { decisions: Decision[] }).decisions, decided.decisions)
 })
 
-test("a pick review accepts the one chosen candidate, or sends every candidate back for a new round, and a later round reviews again", { timeout: 180_000 }, () => {
+test("a pick review accepts the one chosen candidate, sends the one chosen with changes back to be refined, or sends every candidate back for a new round, and a later round reviews again", { timeout: 180_000 }, () => {
   const root = catalogProject()
   const env = { ...process.env, JAM_ROOT: root, JAM_NO_INSTALL: "1", XDG_STATE_HOME: join(root, "local-state") }
   const launch = (args: string[], input?: string) =>
@@ -169,7 +170,7 @@ test("a pick review accepts the one chosen candidate, or sends every candidate b
   for (const subject of ["harbour", "marsh"]) run("run", "start", "image", subject, "--brief-text", "A scene to paint", "--human", "concept")
   let candidates = [paint("harbour"), paint("marsh")]
 
-  for (const [verdicts, why] of [[["chosen", "chosen"], /exactly one/], [["not-chosen", "not-chosen"], /new round/]] as const) {
+  for (const [verdicts, why] of [[["chosen", "chosen-with-changes"], /exactly one/], [["not-chosen", "not-chosen"], /new round/], [["chosen-with-changes", "not-chosen"], /what to change/]] as const) {
     const refused = decide("jam/pick", judged(candidates, [...verdicts]))
     assert.notEqual(refused.status, 0)
     assert.match(refused.stderr + refused.stdout, why)
@@ -185,13 +186,26 @@ test("a pick review accepts the one chosen candidate, or sends every candidate b
   assert.deepEqual([concept("harbour").state, concept("marsh").state], ["revise", "revise"])
   assert.match(concept("marsh").reason, /Try dusk light[\s\S]*Too green/)
 
-  // The next round: one chosen.
+  // The next round: one chosen, with changes. Nothing is accepted: the chosen record goes back with them.
+  candidates = [paint("harbour"), paint("marsh")]
+  const withChanges = decide("jam/pick", judged(candidates, ["not-chosen", "chosen-with-changes"]).map((item, i) => (i ? { ...item, comment: "Lower horizon" } : item)), "Keep the reeds")
+  assert.equal(withChanges.status, 0, withChanges.stderr || withChanges.stdout)
+  const refine = JSON.parse(withChanges.stdout)
+  assert.deepEqual([refine.outcome, refine.result.verdict], ["revise", "changes"])
+  assert.deepEqual(refine.result.chosen, { ...candidates[1], comment: "Lower horizon" })
+  assert.equal(refine.result.changes, "Lower horizon\nKeep the reeds")
+  assert.deepEqual(refine.result.records.map((r: { decision: string }) => r.decision), ["reject", "revise"])
+  assert.deepEqual([concept("harbour").state, concept("marsh").state], ["rejected", "revise"])
+  assert.match(concept("marsh").reason, /Keep the reeds[\s\S]*Chose marsh, with changes: Lower horizon/)
+
+  // The next round: one chosen, from an answer that offers only Choose and Not this one.
   candidates = [paint("harbour"), paint("marsh")]
   const chose = decide("jam/pick", judged(candidates, ["chosen", "not-chosen"]).map((item, i) => (i ? item : { ...item, comment: "Warmer sky" })))
   assert.equal(chose.status, 0, chose.stderr || chose.stdout)
   const decided = JSON.parse(chose.stdout)
   assert.equal(decided.outcome, "accepted")
   assert.deepEqual(decided.result.chosen, { ...candidates[0], comment: "Warmer sky" })
+  assert.equal(decided.result.changes, null)
   assert.deepEqual(decided.result.items.map((item: { verdict: string }) => item.verdict), ["chosen", "not-chosen"])
   assert.deepEqual(decided.result.records.map((r: { decision: string }) => r.decision), ["accept", "reject"])
   assert.deepEqual([concept("harbour").state, concept("marsh").state], ["accepted", "rejected"])

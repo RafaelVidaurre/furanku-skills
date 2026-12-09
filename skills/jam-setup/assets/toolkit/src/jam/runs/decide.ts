@@ -3,7 +3,9 @@
 // brings them into the run, and names the visit's outcome.
 //   jam/catalog  each item approved, needing changes or rejected
 //   jam/pick     exactly one item chosen: its record is accepted, any other record rejected;
-//                or none chosen with the person's words: every record goes back for a new round
+//                or chosen with changes: its record goes back with the changes asked for, any
+//                other record rejected; or none chosen with the person's words: every record
+//                goes back for a new round
 // A person answering in the viewer decides as this checkout's person; an answer an agent relayed
 // from elsewhere (answeredIn "relay") is recorded as that relay, with where it was given.
 import { readFileSync } from "node:fs"
@@ -24,7 +26,8 @@ const VERDICTS: ReadonlyArray<Verdict> = ["approved", "changes", "rejected"]
 const WORDS: Record<Verdict, string> = { approved: "Approve", changes: "Needs changes", rejected: "Reject" }
 const DECISION = { approved: "accept", changes: "revise", rejected: "reject" } as const
 
-const KINDS: Record<string, ReadonlyArray<string>> = { "jam/catalog": VERDICTS, "jam/pick": ["chosen", "not-chosen"] }
+const WITH_CHANGES = "chosen-with-changes"
+const KINDS: Record<string, ReadonlyArray<string>> = { "jam/catalog": VERDICTS, "jam/pick": ["chosen", WITH_CHANGES, "not-chosen"] }
 
 interface Item { readonly id: string; readonly record: string; readonly slot: string | null; readonly label: string; readonly verdict: string; readonly comment: string | null }
 
@@ -58,11 +61,16 @@ const commentOf = (words: string | null, items: ReadonlyArray<Item>, verdict: Ve
       : item.verdict === verdict ? [] : [`${item.label}: ${WORDS[item.verdict as Verdict]}`])
   ].join("\n")
 
+/** The changes a person asked for in the one they chose: what they said about it, then their words. */
+const changesOf = (words: string | null, chosen: Item): string => [...(chosen.comment ? [chosen.comment] : []), ...(words ? [words] : [])].join("\n")
+
 /** A pick: which one the person chose, and what they said about it or the others. */
 const pickComment = (words: string | null, items: ReadonlyArray<Item>, chosen: Item | null): string =>
   [
     ...(words ? [words] : []),
-    chosen === null ? "None chosen" : items.includes(chosen) ? `Chose ${chosen.label}${chosen.comment ? `: ${chosen.comment}` : ""}` : `Not chosen; the person chose ${chosen.label} (${chosen.record})`,
+    chosen === null ? "None chosen"
+    : items.includes(chosen) ? `Chose ${chosen.label}${chosen.verdict === WITH_CHANGES ? ", with changes" : ""}${chosen.comment ? `: ${chosen.comment}` : ""}`
+    : `Not chosen; the person chose ${chosen.label} (${chosen.record})`,
     ...items.flatMap((item) => (item !== chosen && item.comment ? [`${item.label}: ${item.comment}`] : []))
   ].join("\n")
 
@@ -95,11 +103,15 @@ const readPayload = Effect.gen(function*() {
 export const decide = Command.make("decide", {}, () => Effect.gen(function*() {
   const review = yield* readPayload
   const runs = yield* Runs
-  const picked = review.items.filter((item) => item.verdict === "chosen")
+  const picked = review.items.filter((item) => item.verdict === "chosen" || item.verdict === WITH_CHANGES)
   const pickKind = review.kind === "jam/pick"
   if (pickKind && picked.length > 1) return yield* fail("invalid", `Choose exactly one; ${picked.length} are chosen`)
   if (pickKind && picked.length === 0 && !review.words) return yield* fail("invalid", "Choose exactly one, or say what a new round needs")
   const chosen = pickKind ? picked[0] ?? null : null
+  // Chosen with changes: the chosen record goes back with the changes; nothing is accepted.
+  const changes = chosen?.verdict === WITH_CHANGES ? changesOf(review.words, chosen) : null
+  if (changes === "") return yield* fail("invalid", `Say what to change in ${chosen!.label}, in its comment or your words`)
+  const chosenVerdict: Verdict = changes === null ? "approved" : "changes"
   // Everything is checked before anything is written: an unknown item or outcome records nothing.
   const groups = new Map<string, Item[]>()
   for (const item of review.items) groups.set(item.record, [...(groups.get(item.record) ?? []), item])
@@ -113,10 +125,10 @@ export const decide = Command.make("decide", {}, () => Effect.gen(function*() {
     if (record?.id !== ref.record) {
       return yield* fail("conflict", `${ref.run} ${ref.step} has a newer candidate than the reviewed record ${ref.record}`, { fix: "publish the current candidate and ask for its review again" })
     }
-    const verdict: Verdict = pickKind ? (chosen === null ? "changes" : items.includes(chosen) ? "approved" : "rejected") : overall(items as ReadonlyArray<{ verdict: Verdict }>)
+    const verdict: Verdict = pickKind ? (chosen === null ? "changes" : items.includes(chosen) ? chosenVerdict : "rejected") : overall(items as ReadonlyArray<{ verdict: Verdict }>)
     targets.push({ ...ref, items, verdict, submission: record.submission?.id })
   }
-  const verdict: Verdict = pickKind ? (chosen ? "approved" : "changes") : overall(targets.map((target) => ({ verdict: target.verdict })))
+  const verdict: Verdict = pickKind ? (chosen ? chosenVerdict : "changes") : overall(targets.map((target) => ({ verdict: target.verdict })))
   const outcome = outcomeFor(review.outcomes, verdict)
   if (outcome === undefined) {
     return yield* fail("invalid", `No outcome of this step fits ${verdict}: ${review.outcomes.join(", ")}`, { fix: "name the step's outcomes accepted and revise" })
@@ -138,7 +150,8 @@ export const decide = Command.make("decide", {}, () => Effect.gen(function*() {
   // One reviewed record reads as before: its run, record, submission, decision and the person's reason.
   // Every item travels with the result: the next step sees only the result, not overmaind's stored answer.
   const items = review.items.map(({ id, record, slot, label, verdict: given, comment }) => ({ id, record, slot, label, verdict: given, comment }))
-  const pick = pickKind ? { chosen: chosen && { id: chosen.id, record: chosen.record, slot: chosen.slot, label: chosen.label, comment: chosen.comment } } : {}
+  // A pick names the one chosen and, when chosen with changes, the changes asked for: a refine round builds on it.
+  const pick = pickKind ? { chosen: chosen && { id: chosen.id, record: chosen.record, slot: chosen.slot, label: chosen.label, comment: chosen.comment }, changes } : {}
   const relayed = review.relay === null ? {} : { relay: review.relay }
   const result = decided.length === 1 ? { ...decided[0]!, verdict, items, ...pick, ...relayed } : { verdict, decision: DECISION[verdict], records: decided, items, ...pick, ...relayed }
   yield* (yield* Output).emit({ outcome, result }, `${outcome}: ${decided.map((d) => `${d.run} ${d.step} ${d.decision}`).join(", ")}`)
