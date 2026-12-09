@@ -1,4 +1,4 @@
-// Publish only the outputs the workflow viewer can show (images, models, sound) that an exact Jam record names and authenticates.
+// Publish only the outputs the workflow viewer can show (images, models, sound, video) that an exact Jam record names and authenticates.
 import * as fs from "node:fs/promises"
 import { constants } from "node:fs"
 import { createHash } from "node:crypto"
@@ -39,7 +39,7 @@ export const enablePublications = (project: JamConfig) => Effect.scoped(Effect.g
 
 const media: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".glb": "model/gltf-binary",
-  ".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg"
+  ".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".mp4": "video/mp4", ".webm": "video/webm"
 }
 const readable = (name: string) => name.replace(/[-_]/g, " ")
 const label = (name: string) => readable(name).replace(/^./, c => c.toUpperCase())
@@ -72,6 +72,7 @@ type RecordedArtifact = ReturnType<typeof describeArtifacts>[number]
 type Artifact = Omit<RecordedArtifact, "source"> & { bytes: Uint8Array }
 const imageLimit = 20 * 1024 ** 2
 const audioLimit = 25 * 1024 ** 2
+const videoLimit = 50 * 1024 ** 2
 
 function verifyArtifact(files: ProjectFiles["Service"], source: string, hash: string, limit: number, recordId: string) {
   return Effect.gen(function*() {
@@ -114,7 +115,8 @@ function selectMedia(step: ResolvedStep, record: StepRecord, recipe: string) {
     }
     const addFile = (file: RecordedArtifact) => Effect.gen(function*() {
       const { source, ...descriptor } = file
-      const limit = file.mediaType === "model/gltf-binary" ? 50 * 1024 ** 2 : file.mediaType.startsWith("audio/") ? audioLimit : imageLimit
+      const limit = file.mediaType === "model/gltf-binary" ? 50 * 1024 ** 2 : file.mediaType.startsWith("audio/") ? audioLimit
+        : file.mediaType.startsWith("video/") ? videoLimit : imageLimit
       const bytes = yield* verifyArtifact(files, source, file.sha256, Math.min(remaining, limit), record.id)
       add({ ...descriptor, bytes })
     })
@@ -157,7 +159,9 @@ function selectMedia(step: ResolvedStep, record: StepRecord, recipe: string) {
     }
     // Sound plays in the viewer, one player per take: a voice recipe's lines are voice, any other audio is sound.
     const audio = outputs.length > 0 && outputs.every(file => file.mediaType.startsWith("audio/"))
-    const type = enriched ? gallery : models.length ? "model" : audio ? (recipe.startsWith("voice") ? "voice" : "sound")
+    // Clips play in the viewer on a loop, each judged on its own.
+    const video = outputs.length > 0 && outputs.every(file => file.mediaType.startsWith("video/"))
+    const type = enriched ? gallery : models.length ? "model" : audio ? (recipe.startsWith("voice") ? "voice" : "sound") : video ? "motion"
       : step.id === "concept" || step.id === "turnaround" ? step.id : "image"
     return { type, enriched, artifacts, omitted }
   })

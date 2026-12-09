@@ -12,7 +12,8 @@
         "texture": { "label": "Textures", "presentations": ["image", "file"] },
         "model": { "label": "3D model", "presentations": ["model", "image", "file"] },
         "sound": { "label": "Sound", "presentations": ["audio", "file"] },
-        "voice": { "label": "Voice line", "presentations": ["audio", "file"] }
+        "voice": { "label": "Voice line", "presentations": ["audio", "file"] },
+        "motion": { "label": "Motion", "presentations": ["video", "file"] }
       }
     },
     "reviews/v1": {

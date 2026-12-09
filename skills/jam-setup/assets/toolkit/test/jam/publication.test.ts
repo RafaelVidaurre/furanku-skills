@@ -112,6 +112,30 @@ test("joint records publish distinct topology, UV and texture results, including
   assert.match(call(["run", "publish", "sample:1", "texture", "--record", records[2].record], false), /changed since record/)
 })
 
+test("recorded clips publish as motion that the viewer plays", () => {
+  const { root, call } = project()
+  write(root, "jam/recipes/motion-test.json", JSON.stringify({ version: 1, id: "motion-test", title: "Motion",
+    steps: [{ id: "motion", title: "Motion", produces: [{ role: "clip", kind: "video", min: 1 }], review: "human" }] }))
+  call(["recipe", "workflow", "motion-test"])
+  call(["run", "start", "motion-test", "sample", "--brief-text", "Grass sways"])
+  const clip = Buffer.alloc(64)
+  clip.writeUInt32BE(24, 0)
+  clip.write("ftypisom", 4)
+  write(root, "work/.scratch/whole.mp4", clip)
+  write(root, "work/.scratch/close.mp4", Buffer.concat([clip, Buffer.from([1])]))
+  const { records } = call(["run", "record", "sample:1", "motion", "--file", "clip:whole=work/.scratch/whole.mp4",
+    "--file", "clip:close=work/.scratch/close.mp4", "--tool", "fixture", "--note", "Two clips"])
+  const published = call(["run", "publish", "sample:1", "motion", "--record", records[0].record])
+  assert.equal(published.artifacts, 2)
+  const state = join(root, "workflow-state")
+  const db = new DatabaseSync(join(state, readdirSync(state)[0]!, "runs.sqlite"), { readOnly: true })
+  try {
+    const body = JSON.parse(String(db.prepare("SELECT body FROM publications WHERE receipt = ?").get(published.receipt)!.body))
+    assert.equal(body.type, "jam/motion")
+    assert.deepEqual(body.artifacts.map((a: { mediaType: string }) => a.mediaType), ["video/mp4", "video/mp4"])
+  } finally { db.close() }
+})
+
 test("embedded maps preserve material channels, image names and bytes without duplicating packed maps", async () => {
   const d = new Document()
   d.createBuffer()
