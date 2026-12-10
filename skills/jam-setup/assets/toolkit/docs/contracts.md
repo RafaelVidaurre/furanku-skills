@@ -17,6 +17,15 @@ Every stored path is project-relative with forward slashes. Records, request fil
 
 A run is one attempt of a recipe for one subject id; `<id>` names the newest attempt and `<id>:<n>` an earlier one. One process writes a run at a time. After a crash, `jam run unlock <id>` removes the lock once the process that held it is gone.
 
+### Clearing scratch
+
+Scratch is never cleared on its own, and every attempt keeps its folder. A record names its files by path and keeps no copy, so a file deleted by hand leaves a record pointing at nothing. Delete run files only with `jam run prune`. It lists by default and deletes with `--apply`:
+
+- files no record or job names (decoded frames, measurement arrays, takes never recorded), in every attempt;
+- with `--history`, also files that only superseded records name. Those records stay in `run.json` without their files. A person's review of them stays viewable in overmaind, which keeps its own copy of everything it published.
+
+It keeps the brief, `run.json`, every file a current record or a job names, files changed within `--idle` hours (default 24: work not recorded yet), runs being written, and everything in the delivered root. Put working files a step does not record inside the run folder, never in a system temporary folder, so prune finds them. Delete them yourself when the step that made them is done.
+
 ## What a record holds
 
 `jam run record` takes facts as flags and does the rest itself:

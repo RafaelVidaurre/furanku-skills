@@ -22,6 +22,7 @@ import { openWorkflow } from "./openWorkflow.ts"
 import { bindReview, watchReview } from "./bindReview.ts"
 import { decide } from "./decide.ts"
 import { observe } from "./observe.ts"
+import { pruneRuns } from "./prune.ts"
 import { Runs } from "./Runs.ts"
 import { isAttemptKey, runKey } from "./schema.ts"
 import { setRun, startRun } from "./start.ts"
@@ -307,9 +308,32 @@ const unlock = Command.make("unlock", { id: runId }, ({ id }) =>
     yield* (yield* Output).emit({ id: ref.run.id, unlocked: true, holder }, `${ref.run.id}: removed the lock left by process ${holder.pid} (${holder.at})`)
   })).pipe(described("Remove a run's lock after a crash. Refused while the process that holds it is alive or cannot be verified.", "jam run unlock oak-barrel"))
 
+const mib = (bytes: number): string => `${(bytes / 1048576).toFixed(1)} MiB`
+
+const prune = Command.make("prune", {
+  ids: Argument.String("id").pipe(Argument.withDescription("Subjects (every attempt) or <id>:<n> attempts; none means every run in a scratch root"), Argument.variadic()),
+  apply: flag("apply", "Delete the files; without it nothing is deleted and the list shows what would go"),
+  history: flag("history", "Also delete files that only superseded records name. Those records stay in run.json without their files; a person's review of them stays viewable in overmaind, which keeps its own copy of what it was shown"),
+  idle: Flag.Finite("idle").pipe(Flag.withDescription("Keep files changed within this many hours: work not recorded yet"), Flag.withDefault(24))
+}, (input) =>
+  Effect.gen(function*() {
+    if (!(input.idle >= 0)) return yield* fail("invalid", "--idle is a number of hours, 0 or more")
+    const result = yield* pruneRuns({ runs: input.ids, apply: input.apply, history: input.history, idleHours: input.idle })
+    const verb = result.applied ? "deleted" : "would delete"
+    yield* (yield* Output).emit(result, lines(
+      table(["run", "files", "size", "kept as recent"], result.attempts.map((attempt) => [attempt.run, String(attempt.files.length), mib(attempt.bytes), String(attempt.recent)])),
+      ...result.skipped.map((entry) => `${entry.run}: skipped, ${entry.reason}`),
+      `${verb} ${result.files} file(s), ${mib(result.bytes)}${result.history ? "" : "; --history also takes files only superseded records name"}`,
+      ...(result.applied || result.files === 0 ? [] : ["run again with --apply to delete them"])
+    ))
+  })).pipe(described(
+    "Delete what run folders in scratch hold that no record needs: files no record or job names, and with --history files only superseded records name. Run files are deleted this way, never by hand: a record names its files by path and keeps no copy.",
+    "jam run prune --idle 0 --history"
+  ))
+
 export const run = Command.make("run").pipe(
   Command.withDescription("Runs: start, see what is next, record steps, review, deliver"),
-  Command.withSubcommands([start, contract, openWorkflow, next, status, observe, decide, bindReview, watchReview, publish, sync, where, record, skip, review, request, deliver, set, unlock])
+  Command.withSubcommands([start, contract, openWorkflow, next, status, observe, decide, bindReview, watchReview, publish, sync, where, record, skip, review, request, deliver, set, unlock, prune])
 )
 
 const jobArg = Argument.String("job").pipe(Argument.withDescription("The job's id in the run, e.g. j1"))

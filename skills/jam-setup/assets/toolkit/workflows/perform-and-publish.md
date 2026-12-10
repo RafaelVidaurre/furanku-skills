@@ -4,7 +4,7 @@ Follow the action in `evidence.action`. For `work`, produce or revise the named 
 
 Use the exact Jam attempt in `run`. The `evidence` input describes its current record, the skill and guides for this operation, required files, gate and available commands. For commands beginning with `jam`, use `node <toolkit>/jam.mjs` from the project. Apply project guides before inherited defaults.
 
-Read the named skill for its craft instructions. The current overmAInd visit supplies the operation. Record outputs, checks and evidence in Jam. When one operation produced several steps, Jam can record them together. The graph will recognize the accepted records.
+Read the named skill for its craft instructions. The current overmAInd visit supplies the operation. Record outputs, checks and evidence in Jam. When one operation produced several steps, Jam can record them together. The graph will recognize the accepted records. Keep working files the record does not name, such as decoded frames, measurement arrays and takes you did not record, inside the run folder, and delete them before you report. `jam run prune` clears whatever is left.
 
 If another decision is needed, keep the claim and report `jam pipeline wait <root-run> <visit> --claim <claim> --approval --reason "<decision needed>"`. When the provider confirms a job is executing, replace that wait with `--processing --reason "<what the provider is doing>"`. Use a plain wait for queued work. If the decision or provider job finishes and local work continues on this visit, use `jam pipeline wait <root-run> <visit> --claim <claim> --clear`.
 

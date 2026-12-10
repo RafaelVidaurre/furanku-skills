@@ -732,6 +732,30 @@ Example:
 jam run unlock oak-barrel
 ```
 
+### run prune
+
+Delete what run folders in scratch hold that no record needs: files no record or job names, and with --history files only superseded records name. Run files are deleted this way, never by hand: a record names its files by path and keeps no copy.
+
+```
+jam run prune [<id...>] [flags]
+```
+
+| Argument | Meaning |
+|---|---|
+| `id` | Subjects (every attempt) or <id>:<n> attempts; none means every run in a scratch root |
+
+| Flag | Meaning |
+|---|---|
+| `--apply` | Delete the files; without it nothing is deleted and the list shows what would go |
+| `--history` | Also delete files that only superseded records name. Those records stay in run.json without their files; a person's review of them stays viewable in overmaind, which keeps its own copy of what it was shown |
+| `--idle <number>` | Keep files changed within this many hours: work not recorded yet |
+
+Example:
+
+```
+jam run prune --idle 0 --history
+```
+
 ## job
 
 The paid-operation ledger: open a job before submitting, then record what became of it
