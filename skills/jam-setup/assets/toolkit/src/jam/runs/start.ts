@@ -17,6 +17,7 @@ import { recipeProblems, stepOf } from "../recipes/resolve.ts"
 import type { ResolvedRecipe } from "../recipes/schema.ts"
 import { Runs } from "./Runs.ts"
 import { type Run, runKey } from "./schema.ts"
+import { AUTO_IDLE_HOURS, autoPrune, prunedText } from "./prune.ts"
 
 export interface StartInput {
   readonly recipe: string
@@ -61,6 +62,15 @@ const budgetFor = (config: JamConfig, recipe: ResolvedRecipe, asked: string | un
 }
 
 export const startRun = (input: StartInput): Effect.Effect<StartResult, ToolError, Runs | Recipes | Config | Checks | Stamps | ProjectFiles> =>
+  Effect.flatMap(startOnly(input), (result) =>
+    Effect.gen(function*() {
+      // Nobody works in a subject's earlier attempts once a new one starts.
+      const earlier = (yield* (yield* Runs).scan).runs.filter((ref) => ref.run.id === result.id && ref.run.n < result.n).map((ref) => runKey(ref.run))
+      const note = prunedText(yield* autoPrune([...new Set(earlier)], { history: false, idleHours: AUTO_IDLE_HOURS }), "earlier attempts")
+      return note === undefined ? result : { ...result, notes: [...result.notes, note] }
+    }).pipe(Effect.catch(() => Effect.succeed(result))))
+
+const startOnly = (input: StartInput): Effect.Effect<StartResult, ToolError, Runs | Recipes | Config | Checks | Stamps | ProjectFiles> =>
   Effect.scoped(Effect.gen(function*() {
     const runs = yield* Runs
     const files = yield* ProjectFiles

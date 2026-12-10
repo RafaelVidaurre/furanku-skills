@@ -100,4 +100,17 @@ describe("delivery", () => {
     assert.equal(error.code, "forbidden")
     assert.match(error.message, /recipe image is for exploration or tests/)
   })
+
+  it("clears the scratch attempt of everything its current records do not name once it is delivered", async () => {
+    const root = project()
+    await finished(root)
+    write(root, "work/.scratch/barrel/1/review/frames/0001.png", "frame")
+    const result = await jam(root, deliverRun("barrel"))
+    assert.ok((result.pruned?.files ?? 0) >= 1)
+    assert.ok(!existsSync(join(root, "work/.scratch/barrel/1/review")))
+    const scratch = readJson<Run>(root, "work/.scratch/barrel/1/run.json")
+    for (const log of Object.values(scratch.steps)) {
+      for (const file of (log.records.at(-1)?.files ?? [])) assert.ok(existsSync(join(root, file.path)), file.path)
+    }
+  })
 })

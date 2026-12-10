@@ -91,7 +91,8 @@ export const pruneRuns = (options: PruneOptions): Effect.Effect<PruneResult, Too
     const wanted = options.runs.length === 0
       ? all
       : yield* Effect.forEach(options.runs, (reference) =>
-        Effect.map(runs.find(reference), (found) => reference.includes(":") ? [found] : all.filter((ref) => ref.run.id === found.run.id)))
+        // An attempt names its scratch folder and its delivered copy alike.
+        Effect.map(runs.find(reference), (found) => all.filter((ref) => ref.run.id === found.run.id && (!reference.includes(":") || ref.run.n === found.run.n))))
         .pipe(Effect.map((groups) => [...new Map(groups.flat().map((ref) => [ref.path, ref])).values()]))
 
     const cutoff = Date.now() - options.idleHours * 3_600_000
@@ -152,3 +153,27 @@ export const pruneRuns = (options: PruneOptions): Effect.Effect<PruneResult, Too
       skipped
     }
   })
+
+export interface PruneSummary {
+  readonly files: number
+  readonly bytes: number
+}
+
+/**
+ * The pruning Jam does on its own at points where it is always safe: after a record, when a new
+ * attempt starts, after delivery. It deletes and reports what it deleted, and never fails the
+ * command it follows: a file it could not delete is left for the next time.
+ */
+export const autoPrune = (attempts: ReadonlyArray<string>, options: { readonly history: boolean; readonly idleHours: number }): Effect.Effect<PruneSummary | undefined, never, Runs | ProjectFiles | Config | Recipes> =>
+  attempts.length === 0
+    ? Effect.succeed(undefined)
+    : pruneRuns({ runs: attempts, history: options.history, idleHours: options.idleHours, apply: true }).pipe(
+      Effect.map((result) => (result.files === 0 ? undefined : { files: result.files, bytes: result.bytes })),
+      Effect.catch(() => Effect.succeed(undefined))
+    )
+
+/** How long a file no record names stays when Jam prunes on its own. */
+export const AUTO_IDLE_HOURS = 24
+
+export const prunedText = (pruned: PruneSummary | undefined, where: string): string | undefined =>
+  pruned === undefined ? undefined : `cleared ${pruned.files} file(s), ${(pruned.bytes / 1048576).toFixed(1)} MiB, that no record names from ${where} (jam run prune explains)`

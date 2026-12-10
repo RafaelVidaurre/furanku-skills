@@ -22,7 +22,7 @@ import { openWorkflow } from "./openWorkflow.ts"
 import { bindReview, watchReview } from "./bindReview.ts"
 import { decide } from "./decide.ts"
 import { observe } from "./observe.ts"
-import { pruneRuns } from "./prune.ts"
+import { prunedText, pruneRuns } from "./prune.ts"
 import { Runs } from "./Runs.ts"
 import { isAttemptKey, runKey } from "./schema.ts"
 import { setRun, startRun } from "./start.ts"
@@ -237,6 +237,7 @@ const record = Command.make("record", {
       table(["step", "state", "gate", "record"], result.records.map((entry) => [entry.step, entry.state, entry.gate.required, entry.record])),
       ...result.records.flatMap((entry) => (entry.note === undefined ? [] : [`note: ${entry.step}: ${entry.note}`])),
       result.metrics?.triangles === undefined ? null : `measured: ${result.metrics.triangles} triangles, ${result.metrics.materials} materials, ${(result.metrics.textureMiB ?? 0).toFixed(2)} MiB of textures`,
+      prunedText(result.pruned, "this attempt") ?? null,
       `next: ${result.next}`
     ))
   })).pipe(described(
@@ -284,7 +285,11 @@ const request = Command.make("request-review", { id: runId, step: stepArg, recor
 const deliver = Command.make("deliver", { id: runId }, ({ id }) =>
   Effect.gen(function*() {
     const result = yield* deliverRun(id)
-    yield* (yield* Output).emit(result, `${result.id}:${result.n} delivered to ${result.delivered} (${result.files} files, each verified against its recorded hash)\ncommit that folder when the person wants it versioned`)
+    yield* (yield* Output).emit(result, lines(
+      `${result.id}:${result.n} delivered to ${result.delivered} (${result.files} files, each verified against its recorded hash)`,
+      prunedText(result.pruned, "its scratch folder, with the files only superseded records named") ?? null,
+      "commit that folder when the person wants it versioned"
+    ))
   })).pipe(described(
     "Copy everything a finished run stands on into the delivered root, verify each copy against its recorded hash, and refuse anything Git would ignore.",
     "jam run deliver oak-barrel"
@@ -327,7 +332,7 @@ const prune = Command.make("prune", {
       ...(result.applied || result.files === 0 ? [] : ["run again with --apply to delete them"])
     ))
   })).pipe(described(
-    "Delete what run folders in scratch hold that no record needs: files no record or job names, and with --history files only superseded records name. Run files are deleted this way, never by hand: a record names its files by path and keeps no copy.",
+    "Delete what run folders in scratch hold that no record needs: files no record or job names, and with --history files only superseded records name. Run files are deleted this way, never by hand: a record names its files by path and keeps no copy. Jam also prunes on its own after a record, when a new attempt starts and after delivery.",
     "jam run prune --idle 0 --history"
   ))
 

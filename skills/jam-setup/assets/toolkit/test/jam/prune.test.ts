@@ -5,6 +5,7 @@ import { describe, it } from "node:test"
 import { pruneRuns } from "../../src/jam/runs/prune.ts"
 import { jam, jamProject, png, write } from "./fixtures.ts"
 import { AGENT_MODE, record, start, stateOf } from "./flow.ts"
+import { startRun } from "../../src/jam/runs/start.ts"
 
 const DIR = "work/.scratch/barrel/1"
 const old = (root: string, path: string): void => {
@@ -58,5 +59,25 @@ describe("pruning run folders", () => {
     assert.equal(locked.files, 0)
     assert.match(locked.skipped[0]!.reason, /locked by a command writing it/)
     assert.ok(existsSync(join(root, `${DIR}/loose.png`)))
+  })
+
+  it("prunes on its own after a record and when a new attempt starts, keeping the last day's work", async () => {
+    const root = jamProject({ config: AGENT_MODE })
+    await start(root, "asset", "barrel", { budget: "prop" })
+    write(root, `${DIR}/frames/0001.png`, png(8, 8))
+    write(root, `${DIR}/fresh.png`, png(8, 8))
+    old(root, `${DIR}/frames/0001.png`)
+    write(root, `${DIR}/concept.png`, png(16, 16))
+    const recorded = await record(root, "barrel", "concept", { files: [`${DIR}/concept.png`] })
+    assert.equal(recorded.pruned?.files, 1)
+    assert.ok(!existsSync(join(root, `${DIR}/frames`)), "a day-old file no record names goes")
+    assert.ok(existsSync(join(root, `${DIR}/fresh.png`)) && existsSync(join(root, `${DIR}/concept.png`)))
+
+    old(root, `${DIR}/fresh.png`)
+    const second = await jam(root, startRun({ recipe: "asset", id: "barrel", briefText: "Again", human: [], budget: "prop" }))
+    assert.equal(second.n, 2)
+    assert.match(second.notes.join("\n"), /cleared 1 file\(s\).*from earlier attempts/)
+    assert.ok(!existsSync(join(root, `${DIR}/fresh.png`)))
+    assert.ok(existsSync(join(root, `${DIR}/concept.png`)), "the earlier attempt keeps what its records name")
   })
 })

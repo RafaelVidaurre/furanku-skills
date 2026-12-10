@@ -13,7 +13,9 @@ import { canMeasureImage, canMeasureModel, Measure, type Measurement } from "../
 import { Recipes } from "../recipes/Recipes.ts"
 import { inNeedOrder, stepOf } from "../recipes/resolve.ts"
 import type { ResolvedStep } from "../recipes/schema.ts"
+import { Config } from "../config/Config.ts"
 import { appendRecord, setSkip } from "./edit.ts"
+import { AUTO_IDLE_HOURS, autoPrune, type PruneSummary } from "./prune.ts"
 import { type GateInfo, gateFor } from "./gates.ts"
 import { kindProblem } from "./media.ts"
 import { type RunContext, Runs } from "./Runs.ts"
@@ -57,6 +59,8 @@ export interface RecordResult {
   readonly id: string
   readonly records: ReadonlyArray<RecordedStep>
   readonly metrics?: Metrics
+  /** Files no record names that Jam deleted from this attempt afterwards. */
+  readonly pruned?: PruneSummary
   readonly next: string
 }
 
@@ -193,7 +197,14 @@ const reportMetrics = (path: string, files: ReadonlyArray<FileEntry>): Effect.Ef
     return { ...(report["metrics"] as Metrics), model: bound.path, basis: "report" }
   })
 
-export const recordSteps = (input: RecordInput): Effect.Effect<RecordResult, ToolError, Runs | Recipes | Stamps | Measure | Checks | Ids | ProjectFiles | Engine> =>
+export const recordSteps = (input: RecordInput): Effect.Effect<RecordResult, ToolError, Runs | Recipes | Stamps | Measure | Checks | Ids | ProjectFiles | Engine | Config> =>
+  Effect.flatMap(recordOnly(input), (result) =>
+    Effect.map(autoPrune([result.attempt], { history: false, idleHours: AUTO_IDLE_HOURS }), (pruned) => {
+      const { attempt: _attempt, ...rest } = result
+      return pruned === undefined ? rest : { ...rest, pruned }
+    }))
+
+const recordOnly = (input: RecordInput): Effect.Effect<RecordResult & { readonly attempt: string }, ToolError, Runs | Recipes | Stamps | Measure | Checks | Ids | ProjectFiles | Engine> =>
   Effect.gen(function*() {
     const runs = yield* Runs
     const stamps = yield* Stamps
@@ -369,6 +380,7 @@ export const recordSteps = (input: RecordInput): Effect.Effect<RecordResult, Too
     const waiting = records.find((entry) => !isSettled(entry.state))
     return {
       id,
+      attempt: runKey(result.context.ref.run),
       records,
       ...(metrics === undefined ? {} : { metrics }),
       next: result.context.ref.run.workflow?.owner

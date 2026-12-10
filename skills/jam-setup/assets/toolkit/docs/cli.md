@@ -734,7 +734,7 @@ jam run unlock oak-barrel
 
 ### run prune
 
-Delete what run folders in scratch hold that no record needs: files no record or job names, and with --history files only superseded records name. Run files are deleted this way, never by hand: a record names its files by path and keeps no copy.
+Delete what run folders in scratch hold that no record needs: files no record or job names, and with --history files only superseded records name. Run files are deleted this way, never by hand: a record names its files by path and keeps no copy. Jam also prunes on its own after a record, when a new attempt starts and after delivery.
 
 ```
 jam run prune [<id...>] [flags]

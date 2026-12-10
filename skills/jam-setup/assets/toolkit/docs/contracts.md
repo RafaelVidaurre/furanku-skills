@@ -19,7 +19,15 @@ A run is one attempt of a recipe for one subject id; `<id>` names the newest att
 
 ### Clearing scratch
 
-Scratch is never cleared on its own, and every attempt keeps its folder. A record names its files by path and keeps no copy, so a file deleted by hand leaves a record pointing at nothing. Delete run files only with `jam run prune`. It lists by default and deletes with `--apply`:
+Every attempt keeps its folder. A record names its files by path and keeps no copy, so a file deleted by hand leaves a record pointing at nothing. Jam deletes what no record needs on its own, at points where that is always safe, and says what it deleted:
+
+| When | Where | What goes |
+| --- | --- | --- |
+| After `jam run record` | That attempt | Files no record or job names, unchanged for 24 hours |
+| When `jam run start` opens a new attempt | The subject's earlier attempts | The same |
+| After `jam run deliver` | The delivered attempt's scratch folder | Files no current record or job names, at any age |
+
+`jam run prune` does the same by hand, over any runs. It lists by default and deletes with `--apply`:
 
 - files no record or job names (decoded frames, measurement arrays, takes never recorded), in every attempt;
 - with `--history`, also files that only superseded records name. Those records stay in `run.json` without their files. A person's review of them stays viewable in overmaind, which keeps its own copy of everything it published.

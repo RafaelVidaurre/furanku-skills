@@ -1,5 +1,6 @@
 // A paid audio call through the run ledger: the job is opened with its estimate before anything is
 // sent, and settled with what became of it. A lost answer stops the work; it is never sent again.
+import type { Config } from "../config/Config.ts"
 import * as Effect from "effect/Effect"
 import { fail, type ToolError, toolError } from "../../kernel/errors.ts"
 import { canonical, sha256 } from "../../kernel/hash.ts"
@@ -51,7 +52,7 @@ export type PaidResult =
   | { readonly status: "refused"; readonly job: Job; readonly message: string }
 
 type Needs = Runs | Providers | Stamps | Checks | Engine | ProjectFiles
-export type RecordNeeds = Runs | Recipes | Stamps | Measure | Checks | Ids | ProjectFiles | Engine
+export type RecordNeeds = Runs | Recipes | Stamps | Measure | Checks | Ids | ProjectFiles | Engine | Config
 
 export const paidCall = (input: PaidCall): Effect.Effect<PaidResult, ToolError, Needs> =>
   Effect.gen(function*() {

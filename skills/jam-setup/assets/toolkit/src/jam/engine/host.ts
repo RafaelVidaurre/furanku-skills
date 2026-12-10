@@ -1,5 +1,6 @@
 // Engine commands run on behalf of a run: the host finds the run's files, calls the adapter with
 // the command's standard arguments, and records the step the recipe marks as done by that command.
+import type { Config } from "../config/Config.ts"
 import * as Effect from "effect/Effect"
 import { decode } from "../../kernel/decode.ts"
 import { fail, type ToolError } from "../../kernel/errors.ts"
@@ -24,7 +25,7 @@ export interface HostedResult {
   readonly recorded?: RecordResult
 }
 
-type Needs = Runs | Recipes | Stamps | Measure | Checks | Ids | ProjectFiles | Engine
+type Needs = Runs | Recipes | Stamps | Measure | Checks | Ids | ProjectFiles | Engine | Config
 
 interface RunTarget {
   readonly run?: string | undefined

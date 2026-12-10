@@ -9,7 +9,10 @@ import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { Stamps } from "../../kernel/Stamps.ts"
 import { Checks } from "../checks/Checks.ts"
 import { Engine } from "../engine/Engine.ts"
+import { Config } from "../config/Config.ts"
+import { Recipes } from "../recipes/Recipes.ts"
 import { closureOf } from "./closure.ts"
+import { autoPrune, type PruneSummary } from "./prune.ts"
 import { ReviewDesk } from "./ReviewDesk.ts"
 import { syncVerdicts } from "./review.ts"
 import { Runs } from "./Runs.ts"
@@ -23,6 +26,8 @@ export interface DeliverResult {
   readonly run: string
   readonly files: number
   readonly from: string
+  /** Files no current record names that Jam deleted from the scratch attempt afterwards. */
+  readonly pruned?: PruneSummary
 }
 
 const rewriteRecord = (record: StepRecord, to: (path: string) => string): StepRecord => ({
@@ -34,7 +39,12 @@ const rewriteRecord = (record: StepRecord, to: (path: string) => string): StepRe
   ...(record.provenance?.sourceEvidence === undefined ? {} : { provenance: { ...record.provenance, sourceEvidence: to(record.provenance.sourceEvidence) } })
 })
 
-export const deliverRun = (reference: string): Effect.Effect<DeliverResult, ToolError, Runs | Stamps | Checks | Engine | Git | ProjectFiles | ReviewDesk> =>
+export const deliverRun = (reference: string): Effect.Effect<DeliverResult, ToolError, Runs | Stamps | Checks | Engine | Git | ProjectFiles | ReviewDesk | Config | Recipes> =>
+  Effect.flatMap(deliverOnly(reference), (result) =>
+    // The delivered copy holds the finished work; its scratch attempt keeps only what its current records name.
+    Effect.map(autoPrune([`${result.id}:${result.n}`], { history: true, idleHours: 0 }), (pruned) => (pruned === undefined ? result : { ...result, pruned })))
+
+const deliverOnly = (reference: string): Effect.Effect<DeliverResult, ToolError, Runs | Stamps | Checks | Engine | Git | ProjectFiles | ReviewDesk> =>
   Effect.gen(function*() {
     const runs = yield* Runs
     const stamps = yield* Stamps
