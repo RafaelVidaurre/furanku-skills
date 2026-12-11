@@ -8,11 +8,13 @@ import * as Flag from "effect/cli/Flag"
 import * as Effect from "effect/Effect"
 import { Output } from "../../kernel/cli.ts"
 import { attemptPromise, fail } from "../../kernel/errors.ts"
-import { extensionOf } from "../../kernel/hash.ts"
+import { extensionOf, isRecord } from "../../kernel/hash.ts"
+import { Process } from "../../kernel/Process.ts"
 import { ProjectFiles } from "../../kernel/ProjectFiles.ts"
 import { budgetOf } from "../checks/Checks.ts"
 import { described } from "../cliSupport.ts"
 import { stepOf } from "../recipes/resolve.ts"
+import { Toolkit } from "../Toolkit.ts"
 import { jam } from "./launch.ts"
 import { requestReview } from "./review.ts"
 import { Runs } from "./Runs.ts"
@@ -29,21 +31,49 @@ type Assignment = {
   activeRun: string
   inputs?: { run: string; step?: string; record?: string; evidence?: { record: string; action: string; step?: { id: string; gate?: { required?: string } } } }
 }
-type Visit = { id: string; step: string; ended?: string; outcome?: string; superseded?: string; children?: string[] }
+type Visit = {
+  id: string
+  step: string
+  ended?: string
+  outcome?: string
+  superseded?: string
+  children?: string[]
+  waits?: Array<{ review?: string; until?: string }>
+}
 type History = { run: string; parent?: string; visits: Visit[] }
 
-export const bindReview = Command.make(
-  "await-review",
-  {
-    run: Argument.String("workflow-run"),
-    visit: Argument.String("visit"),
-    claim: Flag.String("claim"),
-    pick: Flag.Boolean("pick").pipe(Flag.withDescription("The person chooses exactly one of the published files instead of judging each"), Flag.withDefault(false))
-  },
-  ({ run, visit, claim, pick }) =>
+const reviewArgs = {
+  run: Argument.String("workflow-run"),
+  visit: Argument.String("visit"),
+  claim: Flag.String("claim"),
+  pick: Flag.Boolean("pick").pipe(Flag.withDescription("The person chooses one of the published items"), Flag.withDefault(false))
+}
+
+const requireScopedReviews = (root: string) => Effect.gen(function* () {
+  const toolkit = yield* Toolkit
+  const processRunner = yield* Process
+  const help = yield* processRunner.text(process.execPath, [toolkit.path("node_modules/overmaind/bin/overmaind"), "wait", "--help"], { cwd: root, timeoutMs: 10_000 })
+  // The upstream development build and the last release can report the same version.
+  if (!/^\s*--review-publication\s/m.test(help)) {
+    const pkg = yield* toolkit.readJson("node_modules/overmaind/package.json")
+    const installed = isRecord(pkg) && typeof pkg.version === "string" ? ` ${pkg.version}` : ""
+    return yield* fail("unsupported", `Jam review replacement requires an overmAInd version with wait --review-publication. The installed overmAInd${installed} lacks it.`, {
+      fix: "Upgrade the toolkit with jam-setup from a release that bundles scoped reviews. See docs/review.md before upgrading an active workflow."
+    })
+  }
+})
+
+const bindCandidate = ({ run, visit, claim, pick, replacement }: {
+  run: string
+  visit: string
+  claim: string
+  pick: boolean
+  replacement?: string
+}) =>
     Effect.gen(function* () {
       const files = yield* ProjectFiles
       const root = files.root
+      if (replacement !== undefined) yield* requireScopedReviews(root)
       const held = yield* attemptPromise("check workflow ownership", () =>
         jam<Assignment>(root, ["pipeline", "resume", run, "--visit", visit, "--claim", claim])
       )
@@ -73,14 +103,27 @@ export const bindReview = Command.make(
         }
         if (!owner || ancestor !== owner) return yield* fail("conflict", "This workflow does not own the supplied Jam attempt")
       }
-      if (!record || record.id !== expected)
-        return yield* fail("conflict", "The candidate changed. Report that change to the workflow before asking for its review.")
+      if (!record || record.id !== (replacement ?? expected)) {
+        return yield* fail("conflict", `The candidate changed. Report the latest record with "jam pipeline review-replace ${run} ${visit} --claim <claim> --record ${record?.id ?? "<record-id>"}".`)
+      }
+      let kind = pick ? PICK_KIND : REVIEW_KIND
+      if (replacement !== undefined) {
+        if (replacement === expected) {
+          return yield* fail("invalid", "This record is already the candidate named by the assignment. Use jam pipeline review.")
+        }
+        if (!context.ref.run.steps[stepId]?.records.some((candidate) => candidate.id === expected)) {
+          return yield* fail("conflict", "The candidate named by the assignment does not belong to this Jam attempt and step.")
+        }
+        const history = yield* attemptPromise("read the current review", () => jam<History>(root, ["pipeline", "history", held.activeRun]))
+        const lastWait = history.visits.find((candidate) => candidate.id === visit)?.waits?.at(-1)
+        if (lastWait?.review === PICK_KIND && !lastWait.until) kind = PICK_KIND
+      }
       // The catalog keeps the review: decide records the person's verdicts on this submission.
-      const submission = record.submission?.id ?? (yield* requestReview({ run: attemptKey, step: stepId, record: expected })).submission
-      const staged = yield* attemptPromise("publish the review candidate", () =>
+      const submission = record.submission?.id ?? (yield* requestReview({ run: attemptKey, step: stepId, record: record.id })).submission
+      const { receipt } = yield* attemptPromise("publish the review candidate", () =>
         jam<{ receipt: string | null }>(root, ["run", "publish", attemptKey, stepId, "--record", record.id])
       )
-      if (!staged.receipt) {
+      if (!receipt) {
         return yield* fail("unsupported", `Record ${record.id} has no image, model or sound the overmaind viewer can show`, {
           fix: `give the person the link from "jam run request-review ${attemptKey} ${stepId} --record ${record.id}", relay their answer with "jam run review ${attemptKey} ${stepId} --record ${record.id} --accept|--revise --relay \"<where they answered>: <their words>\"", then finish this visit with "jam pipeline done ${run} ${visit} --claim <claim>"${routed ? " --outcome accepted|revise" : ""}`
         })
@@ -106,8 +149,9 @@ export const bindReview = Command.make(
           "pipeline", "wait", run, visit, "--claim", claim,
           "--reason", `Review ${step.title.toLowerCase()} of ${attemptKey}`,
           "--question", question,
-          "--review", pick ? PICK_KIND : REVIEW_KIND,
-          "--publication", staged.receipt!, "--relation", "made"
+          "--review", kind,
+          "--publication", receipt, "--relation", "made",
+          ...(replacement === undefined ? [] : ["--review-publication", receipt])
         ])
       )
       const route = waited.publication?.route
@@ -115,14 +159,25 @@ export const bindReview = Command.make(
       // A record judged once lists the files shown with it as its views.
       const items = (waited.review?.items ?? []).map(({ id, label, slot, views }) => ({ id, label, ...(views ? { slot: slot ?? null, views } : {}) }))
       yield* (yield* Output).emit(
-        { run, visit, activeRun: held.activeRun, submission, receipt: staged.receipt, items, ...(route ? { route } : {}), next: ["pipeline", "review-watch", held.activeRun, visit] },
+        { run, visit, activeRun: held.activeRun, record: record.id, submission, receipt, items, ...(route ? { route } : {}), next: ["pipeline", "review-watch", held.activeRun, visit] },
         `Waiting for the person's review in the overmaind viewer${route ? ` (${route})` : ""}. Open it with: jam pipeline viewer`
       )
     })
-).pipe(
+
+export const bindReview = Command.make("await-review", reviewArgs, bindCandidate).pipe(
   described(
     "Publish the claimed human-review visit's candidate and wait for the person's overmaind review (jam/catalog). Their verdicts are recorded in the catalog and decide the visit's outcome.",
     "jam run await-review <workflow-run> <visit> --claim <claim> [--pick]"
+  )
+)
+
+export const replaceReview = Command.make("replace-review", {
+  ...reviewArgs,
+  record: Flag.String("record").pipe(Flag.withDescription("The latest record on the claimed review's Jam attempt and step"))
+}, ({ record, ...args }) => bindCandidate({ ...args, replacement: record })).pipe(
+  described(
+    "Review the latest record on a claimed Jam human-review visit after its candidate changed. Earlier publications stay in history. Requires scoped reviews in overmAInd.",
+    "jam pipeline review-replace <root-run> <visit> --claim <claim> --record <record-id> [--pick]"
   )
 )
 

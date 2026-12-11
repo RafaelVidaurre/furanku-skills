@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { catalogProject, openCatalog } from "./catalog-support.ts"
 import { glb, png, TOOLKIT, write } from "./fixtures.ts"
-import { answerReview, openViewer } from "./viewer-support.ts"
+import { answerReview, openReview, openViewer } from "./viewer-support.ts"
 
 test("installed workflows keep their exact evidence and route both review verdicts across concurrent attempts", {timeout: 300_000}, async t => {
   const toolkit = "project tools/jam"
@@ -124,4 +124,63 @@ test("installed workflows keep their exact evidence and route both review verdic
   install("--force")
   assert.equal(jam("run", "status", "barrel:1").steps[0].state, "accepted")
   assert.equal(jam("run", "status", "barrel:2").steps[0].state, "revise")
+
+  await t.test("a claimed review can replace its frozen candidate and accept just the new record", async t => {
+    const make = start({})
+    const attempt = make.inputs.run
+    const record = (file: string) => jam("run", "record", attempt, "concept", "--file", file, "--tool", "fixture", "--note", "Candidate").records[0].record
+    const original = record(art)
+    const review = pipe("done", make.root, make.visit, "--claim", make.claim, "--result", JSON.stringify({record: original}))
+    const assignment = [review.root, review.visit, "--claim", review.claim]
+    const first = pipe("review", ...assignment)
+    const oldQuestion = await openReview(viewer, review.root)
+    const correctedPath = "work/.scratch/corrected-concept.png"
+    write(root, correctedPath, png(16, 16, [40, 100, 160]))
+    const corrected = record(correctedPath)
+
+    refused(new RegExp(`jam pipeline review-replace .* --record ${corrected}`), "pipeline", "review", ...assignment)
+    const relay = (item: string) => ["answer", review.root, review.visit, "--verdicts", JSON.stringify({items: [{id: item, verdict: "approved"}]}), "--relay", "Fixture reviewer"]
+    refused(/newer candidate/, "pipeline", ...relay(first.items[0].id))
+    const history = () => pipe("history", first.activeRun).visits.find((visit: {id: string}) => visit.id === review.visit)
+    const before = history()
+    const ledger = () => JSON.parse(readFileSync(join(root, jam("run", "status", attempt).run), "utf8"))
+    const replace = ["review-replace", ...assignment, "--record", corrected]
+    const help = launch(executable, ["pipeline", "wait", "--help"])
+    assert.equal(help.status, 0, help.stderr)
+    if (!help.stdout.includes("--review-publication")) {
+      refused(/requires an overmAInd version with wait --review-publication/, "pipeline", ...replace)
+      assert.deepEqual(history(), before)
+      assert.equal(ledger().steps.concept.records.at(-1).submission, undefined)
+      t.diagnostic("Verified the older runtime refuses replacement. The scoped review requires the upstream build.")
+      return
+    }
+
+    refused(/claim/i, "pipeline", "review-replace", review.root, review.visit, "--claim", "wrong-claim", "--record", corrected)
+    refused(/candidate changed/, "pipeline", "review-replace", ...assignment, "--record", original)
+    assert.deepEqual(history(), before)
+    assert.equal(ledger().steps.concept.records.at(-1).submission, undefined)
+
+    const replacement = pipe(...replace)
+    assert.equal(replacement.record, corrected)
+    assert.notEqual(replacement.submission, first.submission)
+    assert.equal(replacement.items.length, 1)
+    const newQuestion = await openReview(viewer, review.root)
+    assert.deepEqual(newQuestion.review.items.map(item => item.id), [replacement.items[0].id])
+    const shown = await fetch(new URL(newQuestion.review.items[0]!.url, viewer))
+    assert.equal(shown.status, 200)
+    assert.deepEqual(Buffer.from(await shown.arrayBuffer()), readFileSync(join(root, correctedPath)))
+    assert.notEqual(newQuestion.asked, oldQuestion.asked)
+    assert.deepEqual(pipe(...replace), replacement)
+    assert.equal((await openReview(viewer, review.root)).asked, newQuestion.asked)
+    const replaced = history()
+    assert.deepEqual(replaced.publications.map((entry: {receipt: string}) => entry.receipt), [first.receipt, replacement.receipt])
+    assert.deepEqual(replaced.waits.map((wait: {reviewPublications: string[]}) => wait.reviewPublications), [[first.receipt], [replacement.receipt]])
+    refused(/verdict|item/i, "pipeline", ...relay(first.items[0].id))
+    const next = pipe(...relay(replacement.items[0].id))
+    assert.equal(next.step, "turnaround")
+    assert.equal(history().result.record, corrected)
+    assert.equal((await app.run("review.get", {submission: first.submission})).counts.approved, 0)
+    assert.equal((await app.run("review.get", {submission: replacement.submission})).counts.approved, 1)
+    assert.equal(pipe("review-watch", ...replacement.next.slice(2), "--seconds", "0").step, "turnaround")
+  })
 })

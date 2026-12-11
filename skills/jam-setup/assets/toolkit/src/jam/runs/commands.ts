@@ -19,7 +19,7 @@ import { requestReview, reviewedStatus, reviewStep, skipStep } from "./review.ts
 import { syncResults } from "./syncResults.ts"
 import { stageRecord } from "./publication.ts"
 import { openWorkflow } from "./openWorkflow.ts"
-import { bindReview, watchReview } from "./bindReview.ts"
+import { bindReview, replaceReview, watchReview } from "./bindReview.ts"
 import { decide } from "./decide.ts"
 import { observe } from "./observe.ts"
 import { prunedText, pruneRuns } from "./prune.ts"
@@ -338,7 +338,7 @@ const prune = Command.make("prune", {
 
 export const run = Command.make("run").pipe(
   Command.withDescription("Runs: start, see what is next, record steps, review, deliver"),
-  Command.withSubcommands([start, contract, openWorkflow, next, status, observe, decide, bindReview, watchReview, publish, sync, where, record, skip, review, request, deliver, set, unlock, prune])
+  Command.withSubcommands([start, contract, openWorkflow, next, status, observe, decide, bindReview, replaceReview, watchReview, publish, sync, where, record, skip, review, request, deliver, set, unlock, prune])
 )
 
 const jobArg = Argument.String("job").pipe(Argument.withDescription("The job's id in the run, e.g. j1"))

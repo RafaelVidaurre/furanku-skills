@@ -61,6 +61,8 @@ List starters with \`jam workflow templates\`. Use \`jam workflow add image-roun
 
 Work the assigned visit and advance with \`jam pipeline done <root> <visit> --claim <claim>\`. To attach images and models, stage the exact candidate with \`jam run publish <subject:attempt> <step> --record <record-id> --json\`, then attach the returned receipt with \`--publication <receipt> --relation made|supplied\`. Return the exact record ID in the result. For a human review, \`jam pipeline review <root> <visit> --claim <claim>\` publishes the candidate and waits for the person's review in the overmaind viewer. The \`jam pipeline review-watch\` command it prints returns the next assignment after the person's verdict. The caller routes acceptance and revision.
 
+If the candidate changed while the human-review visit was open, record the correction on the same attempt and step and run \`jam pipeline review-replace <root> <visit> --claim <claim> --record <new-record-id>\`. See [replacing a changed candidate](review.md#replace-a-changed-candidate-on-an-open-visit).
+
 Supplied model, image and audio starts take their source and rights alongside the file. An entry that bypasses earlier stages records \`--source <origin> --source-evidence <path>\`. The graph queries the configured engine adapter and records skipped optional operations with a reason.
 
 ## Legacy recipe runs

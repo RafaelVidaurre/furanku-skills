@@ -20,6 +20,8 @@ List starters with `jam workflow templates`. Use `jam workflow add image-round` 
 
 Work the assigned visit and advance with `jam pipeline done <root> <visit> --claim <claim>`. To attach images and models, stage the exact candidate with `jam run publish <subject:attempt> <step> --record <record-id> --json`, then attach the returned receipt with `--publication <receipt> --relation made|supplied`. Return the exact record ID in the result. For a human review, `jam pipeline review <root> <visit> --claim <claim>` publishes the candidate and waits for the person's review in the overmaind viewer. The `jam pipeline review-watch` command it prints returns the next assignment after the person's verdict. The caller routes acceptance and revision.
 
+If the candidate changed while the human-review visit was open, record the correction on the same attempt and step and run `jam pipeline review-replace <root> <visit> --claim <claim> --record <new-record-id>`. See [replacing a changed candidate](review.md#replace-a-changed-candidate-on-an-open-visit).
+
 Supplied model, image and audio starts take their source and rights alongside the file. An entry that bypasses earlier stages records `--source <origin> --source-evidence <path>`. The graph queries the configured engine adapter and records skipped optional operations with a reason.
 
 ## Legacy recipe runs
@@ -479,12 +481,32 @@ jam run await-review <workflow-run> <visit> [flags]
 | Flag | Meaning |
 |---|---|
 | `--claim <string>` | **Required.**  |
-| `--pick` | The person chooses exactly one of the published files instead of judging each |
+| `--pick` | The person chooses one of the published items |
 
 Example:
 
 ```
 jam run await-review <workflow-run> <visit> --claim <claim> [--pick]
+```
+
+### run replace-review
+
+Review the latest record on a claimed Jam human-review visit after its candidate changed. Earlier publications stay in history. Requires scoped reviews in overmAInd.
+
+```
+jam run replace-review <workflow-run> <visit> [flags]
+```
+
+| Flag | Meaning |
+|---|---|
+| `--claim <string>` | **Required.**  |
+| `--pick` | The person chooses one of the published items |
+| `--record <string>` | **Required.** The latest record on the claimed review's Jam attempt and step |
+
+Example:
+
+```
+jam pipeline review-replace <root-run> <visit> --claim <claim> --record <record-id> [--pick]
 ```
 
 ### run watch-review

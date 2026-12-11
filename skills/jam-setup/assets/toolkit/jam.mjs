@@ -48,7 +48,7 @@ if (!installed) {
 
 const args = process.argv.slice(2);
 const commandIndex = args.findIndex((arg, index) => !arg.startsWith('-') && args[index - 1] !== '--root');
-const aliases = new Map([['review', 'await-review'], ['review-watch', 'watch-review'], ['sync-results', 'sync-results']]);
+const aliases = new Map([['review', 'await-review'], ['review-replace', 'replace-review'], ['review-watch', 'watch-review'], ['sync-results', 'sync-results']]);
 if (args[commandIndex] === 'pipeline' && aliases.has(args[commandIndex + 1])) {
   args.splice(commandIndex, 2, 'run', aliases.get(args[commandIndex + 1]));
   process.argv.splice(2, process.argv.length, ...args);
