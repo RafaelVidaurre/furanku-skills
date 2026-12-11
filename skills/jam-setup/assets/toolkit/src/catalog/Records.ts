@@ -10,6 +10,7 @@ import { decode } from "../kernel/decode.ts"
 import { asToolError, fail, type ToolError } from "../kernel/errors.ts"
 import { digest, isRecord, sha256 } from "../kernel/hash.ts"
 import { nowIso } from "../kernel/Ids.ts"
+import { processAlive, takeLock } from "../kernel/lockFile.ts"
 import { ProjectFiles } from "../kernel/ProjectFiles.ts"
 import type { AnyRecord, RecordKind, RecordsByKind } from "./model/types.ts"
 import { commit, discard, ensureBase, ensureFormat, hasConflictMarkers, type RecordProblem, scanRecords, stage, type Staged } from "./records/files.ts"
@@ -82,15 +83,6 @@ const checkFormat = (marker: Parsed | null | undefined, holdsRecords: boolean): 
   return Effect.void
 }
 const serialize = (record: unknown): string => `${JSON.stringify(record, null, 2)}\n`
-
-const processAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (cause) {
-    return (cause as { code?: string }).code === "EPERM"
-  }
-}
 
 export class Records extends Context.Service<Records, {
   /** All records, read incrementally: only files whose size or modification time changed are parsed again. */
@@ -296,19 +288,16 @@ export class Records extends Context.Service<Records, {
           const path = lockPath(name)
           const full = yield* files.resolve(path, { noFollow: true })
           yield* files.makeDirectory(`${LOCAL_DIR}/locks`)
-          const holder = JSON.stringify({ name, pid: process.pid, host: hostname(), at: yield* nowIso })
+          const holder = { name, pid: process.pid, host: hostname(), at: yield* nowIso }
           for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt++) {
-            const taken = yield* Effect.tryPromise({
-              try: () => fsp.writeFile(full, holder, { flag: "wx" }).then(() => true, (cause: { code?: string }) => (cause.code === "EEXIST" ? false : Promise.reject(cause))),
-              catch: asToolError("unavailable", `lock ${name}`)
-            })
+            const taken = yield* Effect.tryPromise({ try: () => takeLock(full, holder), catch: asToolError("unavailable", `lock ${name}`) })
             if (taken) return path
             yield* Effect.sleep("50 millis")
           }
           const owner = yield* files.lockHolder(path).pipe(Effect.catch(() => Effect.succeed(null)))
           return yield* fail("locked", `records are locked by another writer (${name})`, {
-            fix: `retry shortly; if the owning process has exited, run: jam catalog unlock ${JSON.stringify(name)}`,
-            details: { lock: name, owner, recovery: "retry shortly; if the owning process has exited, run `catalog unlock` for this lock" }
+            fix: "retry shortly: a lock whose process exited on this machine is taken over on its own",
+            details: { lock: name, owner, recovery: "retry shortly; a lock held from another machine is removed by hand once its process is gone there" }
           })
         })
       const withLock = <A, E>(name: string, effect: Effect.Effect<A, E>): Effect.Effect<A, E | ToolError> =>

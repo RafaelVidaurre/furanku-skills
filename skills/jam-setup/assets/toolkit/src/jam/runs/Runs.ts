@@ -239,7 +239,7 @@ export class Runs extends Context.Service<Runs, {
           Effect.scoped(Effect.gen(function*() {
             yield* files.lock(lockPath(path)).pipe(Effect.mapError((error) =>
               error.code === "locked"
-                ? toolError("locked", `${path} is being written by another command`, { fix: `wait for it; if it crashed, "jam run unlock <id>" removes the lock once its process is verified gone` })
+                ? toolError("locked", `${path} is being written by another command`, { fix: "wait for it: a lock whose command exited on this machine is taken over on its own" })
                 : error))
             const current = yield* read(path)
             const [next, result] = yield* change(current.run)

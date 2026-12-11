@@ -136,6 +136,9 @@ export class Catalog extends Context.Service<Catalog, {
       const servers = yield* ServerState
       const checked = yield* CatalogOutputCheck
       const changes = yield* Changes
+      // A catalog of records only reads no source: its projection lists no unit and no asset.
+      const recordsOnly = (yield* CatalogSetup).sources === false
+      const sourcesOf = (set: PluginSet): PluginSet => (recordsOnly ? { ...set, sources: [], enrichers: [], signature: `${set.signature}:records` } : set)
       let lastProjection: { readonly made: string; readonly value: Projection } | null = null
       let projections = 0
       // The digests of the declared browser modules in the project, while none of their files
@@ -189,7 +192,7 @@ export class Catalog extends Context.Service<Catalog, {
         Effect.gen(function*() {
           const actions = registry.for(set)
           const effective = actions.problems.length > 0 ? { ...set, problems: [...set.problems, ...actions.problems] } : set
-          const snapshot = yield* snapshots.current(set)
+          const snapshot = yield* snapshots.current(sourcesOf(set))
           const view = yield* records.view
           const { modules, kinds } = yield* moduleVersions(set)
           // Nothing it is made of changed: the same projection (and what it already computed) serves again.
@@ -386,5 +389,5 @@ export class Catalog extends Context.Service<Catalog, {
 
   /** The engine with plugins registered by name and command-line overrides (see `Setup`). */
   static readonly layerWith = (setup: Partial<Setup>): Layer.Layer<Catalog | CatalogDiagnostics, never, ProjectFiles | Git | Ids> =>
-    Catalog.layer.pipe(Layer.provide(Layer.succeed(CatalogSetup, { plugins: setup.plugins ?? {}, defaults: setup.defaults, overrides: setup.overrides ?? {} })))
+    Catalog.layer.pipe(Layer.provide(Layer.succeed(CatalogSetup, { plugins: setup.plugins ?? {}, defaults: setup.defaults, sources: setup.sources, overrides: setup.overrides ?? {} })))
 }

@@ -386,7 +386,7 @@ describe("starting in the middle, and skipping", () => {
 })
 
 describe("one writer per run", () => {
-  it("a held run refuses a second writer, and its lock is removed only when its process is verified gone", async () => {
+  it("a held run refuses a second writer; a lock whose writer exited on this machine is taken over, one from elsewhere is never broken", async () => {
     const root = jamProject({ config: AGENT_MODE })
     await start(root, "asset", "barrel", { budget: "prop" })
     const made = await makeFiles(root, "barrel")
@@ -395,7 +395,7 @@ describe("one writer per run", () => {
     write(root, lock, JSON.stringify({ pid: process.pid, host: hostname(), at: "2026-11-16T10:00:00.000Z" }))
     const held = await recordFailure(root, "barrel", "concept", { files: [made.concept] })
     assert.equal(held.code, "locked")
-    assert.match(held.fix!, /jam run unlock <id>/)
+    assert.match(held.fix!, /taken over on its own/)
     assert.equal(runFile(root, "barrel").steps["concept"], undefined)
     const unlock = Effect.gen(function*() {
       const runs = yield* Runs
@@ -404,11 +404,9 @@ describe("one writer per run", () => {
     assert.match((await jamFailure(root, unlock)).message, /held by running process/)
     write(root, lock, JSON.stringify({ pid: 1, host: "another-machine", at: "2026-11-16T10:00:00.000Z" }))
     assert.match((await jamFailure(root, unlock)).message, /held from another machine/)
-    // A writer that crashed.
+    assert.equal((await recordFailure(root, "barrel", "concept", { files: [made.concept] })).code, "locked")
+    // A writer that was killed: the next write takes its lock over.
     write(root, lock, JSON.stringify({ pid: 2 ** 22 + 11, host: hostname(), at: "2026-11-16T10:00:00.000Z" }))
-    assert.equal((await recordFailure(root, "barrel", "concept", { files: [made.concept] })).code, "locked", "no automatic recovery by elapsed time")
-    await jam(root, unlock)
-    assert.equal(existsSync(join(root, lock)), false)
     await record(root, "barrel", "concept", { files: [made.concept], accept: "ok" })
     assert.equal(existsSync(join(root, lock)), false, "the lock is released after each write")
   })

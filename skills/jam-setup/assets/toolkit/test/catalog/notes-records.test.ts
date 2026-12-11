@@ -2,7 +2,7 @@
 // writers, merges, damaged files, retried requests, stale locks and undeclared actors.
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { hostname } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -120,7 +120,7 @@ test("Request identity: a retried note creation records once; reuse with differe
   cleanup(dir)
 })
 
-test("Locks: a stale lock is not stolen; writes fail with recovery advice until it is explicitly removed", async () => {
+test("Locks: a lock whose process exited on this machine is taken over; one held from another machine blocks writes until it is removed", async () => {
   const dir = await standardProject()
   const app = await open(dir)
   const run = W(app)
@@ -129,13 +129,17 @@ test("Locks: a stale lock is not stolen; writes fail with recovery advice until 
   mkdirSync(locks, { recursive: true })
   const name = `note:${note.id}`
   const key = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)}-${createHash("sha256").update(name).digest("hex").slice(0, 10)}`
-  writeFileSync(join(locks, `${key}.lock`), JSON.stringify({ name, pid: 999999, host: hostname(), at: new Date().toISOString() }))
-  const err = await rejects(run("note.edit", { id: note.id, body: "y" }), "locked")
-  assert.match(err.details.recovery, /unlock/)
-  const listed = (await app.run("lock.list", {})).locks
-  assert.equal(listed[0].alive, false)
-  await run("lock.remove", { lock: name })
+  const lock = join(locks, `${key}.lock`)
+  writeFileSync(lock, JSON.stringify({ name, pid: 999999, host: hostname(), at: new Date().toISOString() }))
   await run("note.edit", { id: note.id, body: "y" })
+  assert.deepEqual(readdirSync(locks), [], "the killed writer's lock was taken over and released")
+
+  writeFileSync(lock, JSON.stringify({ name, pid: 999999, host: "another-machine", at: new Date().toISOString() }))
+  const err = await rejects(run("note.edit", { id: note.id, body: "z" }), "locked")
+  assert.match(err.details.recovery, /another machine/)
+  assert.equal((await app.run("lock.list", {})).locks[0].alive, null)
+  rmSync(lock)
+  await run("note.edit", { id: note.id, body: "z" })
   cleanup(dir)
 })
 

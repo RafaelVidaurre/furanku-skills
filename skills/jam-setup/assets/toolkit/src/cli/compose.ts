@@ -101,23 +101,27 @@ export const catalogWithJam: Layer.Layer<Catalog | CatalogDiagnostics, never, Ke
 /**
  * The review desk of the jam services: the catalog, with the `jam` plugin reading through these
  * same services. It is built when a command first submits a step or has a pending review to ask
- * about; every other command pays nothing for it.
+ * about; every other command pays nothing for it. Reading and recording decisions needs only the
+ * catalog's records, so they use a catalog that loads no source: a decision is recorded in well
+ * under a second however much the project's sources take to load. Submitting reads the sources.
  */
 const desk = (agent: string, Desk: typeof ReviewDesk): Layer.Layer<ReviewDesk, never, JamCore | Kernel> =>
   Layer.effect(Desk, Effect.gen(function*() {
     const services = yield* Effect.context<JamCore | Kernel>()
     const scope = yield* Effect.scope
     const ledger = yield* ledgerOver(Effect.succeed(Layer.succeedContext(services)))
-    const real = yield* Effect.cached(Effect.gen(function*() {
+    const built = (sources: boolean) => Effect.cached(Effect.gen(function*() {
       const [{ Catalog }, { catalogDesk }] = yield* Effect.promise(() => Promise.all([import("../catalog/Catalog.ts"), import("../jam/catalog/desk.ts")]))
       const defaults = yield* jamDefaults
-      const catalog = Catalog.layerWith({ plugins: yield* builtins(ledger, Effect.succeed(Layer.succeedContext(services)), scope), ...(defaults === undefined ? {} : { defaults }) })
+      const catalog = Catalog.layerWith({ plugins: yield* builtins(ledger, Effect.succeed(Layer.succeedContext(services)), scope), sources, ...(defaults === undefined ? {} : { defaults }) })
       return Context.get(yield* Layer.buildWithScope(catalogDesk(agent).pipe(Layer.provide(catalog)), scope), Desk)
     }).pipe(Effect.provideContext(services)))
+    const full = yield* built(true)
+    const records = yield* built(false)
     return {
-      submit: (run, step, record) => Effect.flatMap(real, (built) => built.submit(run, step, record)),
-      verdict: (submission) => Effect.flatMap(real, (built) => built.verdict(submission)),
-      record: (submission, judged) => Effect.flatMap(real, (built) => built.record(submission, judged))
+      submit: (run, step, record) => Effect.flatMap(full, (desk) => desk.submit(run, step, record)),
+      verdict: (submission) => Effect.flatMap(records, (desk) => desk.verdict(submission)),
+      record: (submission, judged) => Effect.flatMap(records, (desk) => desk.record(submission, judged))
     }
   }))
 

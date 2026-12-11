@@ -175,15 +175,21 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
         }
       }
 
-      const verdict: ReviewDesk["Service"]["verdict"] = (submission) =>
+      // The list answers "has anyone decided anything" without reading the submitted files.
+      const listed = (submission: string) =>
         Effect.gen(function*() {
-          // The list answers "has anyone decided anything" without reading the submitted files.
           const list = yield* catalog.run("review.list", { q: submission.slice(-6), pageSize: 200 })
           const found = list.submissions.find((candidate) => candidate.id === submission)
           if (found === undefined) return yield* fail("not_found", `review ${submission} is not in this checkout's catalog`)
+          return { found, hint: list.hint }
+        })
+
+      const verdict: ReviewDesk["Service"]["verdict"] = (submission) =>
+        Effect.gen(function*() {
+          const { found, hint } = yield* listed(submission)
           const touched = found.items.some((item) => item.summary.approved + item.summary.changes + item.summary.rejected > 0)
           const decided = touched && !found.withdrawn && !found.replacedBy ? outcome(yield* catalog.run("review.get", { submission })) : null
-          return decided ?? { state: "pending", request: request(found, list.hint, null) }
+          return decided ?? { state: "pending", request: request(found, hint, null) }
         })
 
       // The person who answered at this checkout, as the catalog names a person deciding in it.
@@ -193,7 +199,7 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
 
       const record: ReviewDesk["Service"]["record"] = (submission, judged) =>
         Effect.gen(function*() {
-          const review = yield* catalog.run("review.get", { submission })
+          const { found: review } = yield* listed(submission)
           if (review.withdrawn || review.replacedBy) return yield* fail("conflict", `review ${submission} was withdrawn or replaced`)
           const { actor: by, relay } = judged.relay ? relayedBy(judged.relay) : { actor: yield* person, relay: undefined }
           // A whole verdict per item; the person's words and per-item comments say what it covers.

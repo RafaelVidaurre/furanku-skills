@@ -79,6 +79,12 @@ export interface Setup {
    * here is used only when the project has what it reads; the composition root decides.
    */
   readonly defaults?: ReadonlyArray<string> | undefined
+  /**
+   * false: the catalog reads its records only. No plugin source is loaded, so no unit or asset is
+   * listed; reviews, decisions and notes read and write as always. For a command that only
+   * records or reads decisions on submitted reviews, where loading every source costs seconds.
+   */
+  readonly sources?: boolean | undefined
   readonly overrides: {
     readonly plugins?: ReadonlyArray<string> | undefined
     /** Options by plugin entry (name or path), in place of the entry's own. */

@@ -15,7 +15,7 @@ What a run records, what makes recorded work stop counting, and where files live
 
 Every stored path is project-relative with forward slashes. Records, request files and evidence never hold an absolute path, a credential or a signed download URL.
 
-A run is one attempt of a recipe for one subject id; `<id>` names the newest attempt and `<id>:<n>` an earlier one. One process writes a run at a time. After a crash, `jam run unlock <id>` removes the lock once the process that held it is gone.
+A run is one attempt of a recipe for one subject id; `<id>` names the newest attempt and `<id>:<n>` an earlier one. One process writes a run at a time. A lock left by a command that exited on this machine (killed, or crashed) is taken over by the next command that writes the run.
 
 ### Clearing scratch
 

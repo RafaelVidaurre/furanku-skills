@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { hostname } from "node:os"
+import { join, relative } from "node:path"
 import { test } from "node:test"
 import { pathToFileURL } from "node:url"
+import { fileKey } from "../../src/catalog/records/layout.ts"
 import { catalogProject, openCatalog } from "./catalog-support.ts"
 import { tone } from "../catalog/helpers.ts"
 import { png, TOOLKIT, write } from "./fixtures.ts"
@@ -145,6 +147,65 @@ test("an answer an agent relays from elsewhere is recorded as that relay, not as
   const replay = launch(["run", "decide"], JSON.stringify(again))
   assert.equal(replay.status, 0, replay.stderr || replay.stdout)
   assert.deepEqual((await openCatalog(root).run("review.get", { submission: asked.submission }) as { decisions: Decision[] }).decisions, decided.decisions)
+})
+
+test("a decide killed after recording the decision is retried within the time limit: the same outcome, nothing recorded twice, no lock in the way", { timeout: 180_000 }, async () => {
+  const root = catalogProject()
+  const executable = join(TOOLKIT, "jam.mjs")
+  const env = { ...process.env, JAM_ROOT: root, JAM_NO_INSTALL: "1", XDG_STATE_HOME: join(root, "local-state"), OVERMAIND_STATE_DIR: join(root, "local-state", "runs") }
+  const launch = (args: string[], input?: string) =>
+    spawnSync(process.execPath, [executable, ...args, "--json"], { cwd: root, encoding: "utf8", env, ...(input === undefined ? {} : { input }) })
+  const run = (...args: string[]) => {
+    const reply = launch(args)
+    assert.equal(reply.status, 0, reply.stderr || reply.stdout)
+    return JSON.parse(reply.stdout)
+  }
+  write(root, "tools/jam/jam.mjs", `await import(${JSON.stringify(pathToFileURL(executable).href)})\n`)
+  for (const file of ["overmaind-extension.json", "workflows/perform-and-publish.md"])
+    write(root, "tools/jam/" + file, readFileSync(join(TOOLKIT, file)))
+  run("recipe", "workflow", "image")
+  run("run", "start", "image", "sample", "--brief-text", "A concept to review", "--human", "concept")
+  const first = run("pipeline", "start", "jam/image", "--input", JSON.stringify({ run: "sample:1" }))
+  write(root, "work/.scratch/image.png", png(16, 16))
+  run("run", "record", "sample:1", "concept", "--file", "work/.scratch/image.png", "--tool", "fixture", "--note", "Candidate")
+  const visit = run("pipeline", "done", first.run, first.visit, "--claim", first.claim)
+  const asked = run("pipeline", "review", first.run, visit.visit, "--claim", visit.claim)
+  const current = run("run", "status", "sample:1").steps.find((s: { step: string }) => s.step === "concept").record
+  const since = run("pipeline", "history", visit.activeRun).visits.find((v: { id: string }) => v.id === visit.visit).waits.at(-1).since
+  const runFile = join(root, "work/.scratch", (readdirSync(join(root, "work/.scratch"), { recursive: true }) as string[]).find((path) => path.startsWith("sample") && path.endsWith("run.json"))!)
+  const unreviewed = readFileSync(runFile)
+
+  // A project source that takes longer to load than overmaind waits: deciding never loads it.
+  write(root, "catalog/slow.mjs", "export default { name: \"slow\", sources: [{ name: \"slow\", inputs: () => [], load: () => new Promise((done) => setTimeout(() => done({}), 15000)) }] }\n")
+  write(root, "catalog.config.json", JSON.stringify({ version: 3, plugins: ["jam", "./catalog/slow.mjs"] }))
+  const review = JSON.stringify({ run: first.run, visit: visit.visit, step: "review", kind: "jam/catalog", asked: since, outcomes: ["done"], words: "Ship it", answeredIn: "relay", relay: "team chat",
+    items: [{ id: asked.items[0].id, record: `sample:1/concept/${current}`, label: "Concept", verdict: "approved", comment: null }] })
+  const decide = () => {
+    const started = Date.now()
+    const reply = launch(["run", "decide"], review)
+    assert.equal(reply.status, 0, reply.stderr || reply.stdout)
+    assert.ok(Date.now() - started < 10_000, `overmaind stops a decide command after ten seconds; this one took ${Date.now() - started}ms`)
+    return reply.stdout
+  }
+  const answered = decide()
+  assert.equal(JSON.parse(answered).outcome, "done")
+  type Decision = { id: string }
+  const recorded = await openCatalog(root).run("review.get", { submission: asked.submission }) as { items: { id: string }[]; decisions: Decision[] }
+  const decided = recorded.decisions
+  assert.equal(decided.length, 1)
+
+  // Killed after the catalog recorded the decision: the run never heard of it, and the locks the
+  // command held are still there, naming a process that is gone.
+  writeFileSync(runFile, unreviewed)
+  const gone = JSON.stringify({ pid: 2 ** 22 + 7, host: hostname(), at: "2026-12-11T16:30:43.000Z" })
+  const request = `request:overmaind:${visit.visit}:${since}:${recorded.items[0]!.id}`
+  write(root, `.catalog/.local/locks/${fileKey(request)}.lock`, JSON.stringify({ name: request, ...JSON.parse(gone) }))
+  write(root, relative(root, `${runFile}.lock`), gone)
+  assert.equal(decide(), answered, "the retry answers what the first attempt did")
+  assert.deepEqual((await openCatalog(root).run("review.get", { submission: asked.submission }) as { decisions: Decision[] }).decisions, decided, "and records nothing again")
+  assert.equal(run("run", "status", "sample:1").steps.find((s: { step: string }) => s.step === "concept").state, "accepted")
+  assert.deepEqual(readdirSync(join(root, ".catalog/.local/locks")), [], "no lock is left behind")
+  assert.equal(existsSync(`${runFile}.lock`), false)
 })
 
 test("a pick review accepts the one chosen candidate, sends the one chosen with changes back to be refined, or sends every candidate back for a new round, and a later round reviews again", { timeout: 180_000 }, () => {

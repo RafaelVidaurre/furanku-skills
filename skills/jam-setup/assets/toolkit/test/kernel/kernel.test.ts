@@ -113,6 +113,25 @@ describe("project files", () => {
     }))
     assert.equal((await failure(root, Effect.flatMap(ProjectFiles, (files) => files.breakLock("locks/far.lock")))).code, "locked")
   })
+
+  it("takes over a lock whose holder exited on this machine (a killed command), never a live or foreign one", async () => {
+    const root = tempProject()
+    write(root, "locks/killed.lock", JSON.stringify({ pid: 2 ** 22 + 7, host: hostname(), at: "2026-01-01T00:00:00.000Z" }))
+    write(root, "locks/far.lock", JSON.stringify({ pid: 2 ** 22 + 7, host: "another-machine", at: "2026-01-01T00:00:00.000Z" }))
+    write(root, "locks/live.lock", JSON.stringify({ pid: process.ppid, host: hostname(), at: "2026-01-01T00:00:00.000Z" }))
+    await run(root, Effect.gen(function*() {
+      const files = yield* ProjectFiles
+      yield* Effect.scoped(Effect.gen(function*() {
+        yield* files.lock("locks/killed.lock")
+        assert.equal((yield* files.lockHolder("locks/killed.lock"))?.pid, process.pid)
+      }))
+      assert.equal(yield* files.lockHolder("locks/killed.lock"), null, "released when the scope closed")
+      for (const held of ["locks/far.lock", "locks/live.lock"]) {
+        assert.equal((yield* Effect.flip(Effect.scoped(files.lock(held)))).code, "locked", held)
+      }
+    }))
+    assert.deepEqual(readdirSync(join(root, "locks")).sort(), ["far.lock", "live.lock"], "no staged or moved lock file is left behind")
+  })
 })
 
 describe("hash and paths", () => {

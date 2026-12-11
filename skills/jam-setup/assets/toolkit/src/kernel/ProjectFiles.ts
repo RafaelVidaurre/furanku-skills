@@ -11,6 +11,7 @@ import { hostname } from "node:os"
 import * as nodePath from "node:path"
 import { asToolError, fail, type ToolError, toolError } from "./errors.ts"
 import { portableProblem } from "./hash.ts"
+import { processAlive, takeLock } from "./lockFile.ts"
 
 export interface FileStat {
   readonly kind: "file" | "directory" | "other"
@@ -99,15 +100,6 @@ const inside = (base: string, target: string): boolean => {
 
 const kindOf = (s: { isFile(): boolean; isDirectory(): boolean }): FileStat["kind"] =>
   s.isFile() ? "file" : s.isDirectory() ? "directory" : "other"
-
-const processAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (cause) {
-    return (cause as { code?: string }).code === "EPERM"
-  }
-}
 
 function make(rootInput: string): ProjectFiles["Service"] {
   const root = realpathSync(nodePath.resolve(rootInput))
@@ -340,19 +332,19 @@ function make(rootInput: string): ProjectFiles["Service"] {
   const lock = (path: string): Effect.Effect<void, ToolError, Scope.Scope> =>
     Effect.flatMap(resolve(path, { noFollow: true }), (full) =>
       Effect.asVoid(Effect.acquireRelease(
-        Effect.tryPromise({
-          try: async () => {
-            await fsp.mkdir(nodePath.dirname(full), { recursive: true })
-            const holder: LockHolder = { pid: process.pid, host: hostname(), at: new Date().toISOString() }
-            await fsp.writeFile(full, JSON.stringify(holder), { flag: "wx" })
-          },
-          catch: (cause) =>
-            (cause as { code?: string }).code === "EEXIST"
-              ? toolError("locked", `${path} is held by another writer`, {
-                fix: "wait for it to finish; if its process has exited, remove the lock with the unlock command"
-              })
-              : asToolError("unavailable", `lock ${path}`)(cause)
-        }),
+        Effect.flatMap(
+          Effect.tryPromise({
+            try: async () => {
+              await fsp.mkdir(nodePath.dirname(full), { recursive: true })
+              const holder: LockHolder = { pid: process.pid, host: hostname(), at: new Date().toISOString() }
+              return await takeLock(full, holder)
+            },
+            catch: asToolError("unavailable", `lock ${path}`)
+          }),
+          (taken) => taken ? Effect.void : Effect.fail(toolError("locked", `${path} is held by another writer`, {
+            fix: "wait for it to finish; a lock held from another machine is removed with the unlock command once its process has exited"
+          }))
+        ),
         () => Effect.promise(() => fsp.rm(full, { force: true }))
       )))
 
