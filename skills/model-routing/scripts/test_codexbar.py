@@ -44,6 +44,93 @@ def cursor_payload():
                        'tertiary': {'usedPercent': 80, 'windowMinutes': 44640}}}]
 
 
+def antigravity_payload(*, gemini_5h=10, gemini_weekly=25, third_party_5h=0, third_party_weekly=0, email=None):
+    identity = {'providerID': 'antigravity'}
+    if email:
+        identity['accountEmail'] = email
+    extras = []
+    for key, title, minutes, used in (
+        ('antigravity-quota-summary-gemini-5h', 'Gemini 5-hour', 300, gemini_5h),
+        ('antigravity-quota-summary-gemini-weekly', 'Gemini weekly', 10080, gemini_weekly),
+        ('antigravity-quota-summary-3p-5h', 'Claude/GPT 5-hour', 300, third_party_5h),
+        ('antigravity-quota-summary-3p-weekly', 'Claude/GPT weekly', 10080, third_party_weekly),
+    ):
+        if used is not None:
+            extras.append({'id': key, 'title': title, 'window': {'usedPercent': used, 'windowMinutes': minutes}})
+    return [{'provider': 'antigravity', 'source': 'cli',
+             'rateWindowLabels': {'primary': 'Gemini Models', 'secondary': 'Claude and GPT'},
+             'usage': {'updatedAt': datetime.now(timezone.utc).isoformat(),
+                       'identity': identity,
+                       'primary': {'usedPercent': gemini_5h if gemini_5h is not None else (gemini_weekly or 0), 'windowMinutes': 300},
+                       'secondary': {'usedPercent': third_party_5h or 0, 'windowMinutes': 300},
+                       'tertiary': None,
+                       'extraRateWindows': extras}}]
+
+
+def test_antigravity_reports_distinct_gemini_and_third_party_pools_and_gates_gemini_only():
+    m = codexbar.measurement(antigravity_payload(gemini_5h=15, gemini_weekly=30, third_party_5h=100, third_party_weekly=100), 'antigravity')
+    assert m['status'] == 'known' and not m.get('report_only')
+    assert 'no account identity' in m['detail']
+    assert [(w['label'], w['percentRemaining'], w['scope']) for w in m['windows']] == [
+        ('Gemini 5-hour', 85, 'model:gemini'), ('Gemini weekly', 70, 'model:gemini'),
+        ('Claude/GPT 5-hour', 0, 'third_party'), ('Claude/GPT weekly', 0, 'third_party'),
+    ]
+    candidates = {'ag/neon/high': {'launch': {'agent': 'antigravity', 'model': 'gemini-4-neon', 'effort': 'high'}}}
+    runtime = router.codexbar_runtime({'antigravity': m}, candidates)
+    quota = router.quota_summary(router.runtime_for(runtime, 'ag/neon/high', candidates['ag/neon/high']))
+    assert quota['status'] == 'known'
+    assert quota['effective_percent_remaining'] == 70
+    assert quota['bounded_by'] == ['Gemini weekly']
+
+    exhausted = codexbar.measurement(antigravity_payload(gemini_5h=100, gemini_weekly=10, third_party_5h=0), 'antigravity')
+    ex_runtime = router.codexbar_runtime({'antigravity': exhausted}, candidates)
+    ex_quota = router.quota_summary(router.runtime_for(ex_runtime, 'ag/neon/high', candidates['ag/neon/high']))
+    assert ex_quota['status'] == 'exhausted'
+    assert ex_quota['bounded_by'] == ['Gemini 5-hour']
+
+    weekly_only = codexbar.measurement(antigravity_payload(gemini_5h=None, gemini_weekly=40, third_party_5h=None, third_party_weekly=20, email='user@example.test'), 'antigravity')
+    assert weekly_only['status'] == 'known' and weekly_only['identity'] == {'email': 'user@example.test'}
+    assert 'detail' not in weekly_only
+    wk_runtime = router.codexbar_runtime({'antigravity': weekly_only}, candidates)
+    wk_quota = router.quota_summary(router.runtime_for(wk_runtime, 'ag/neon/high', candidates['ag/neon/high']))
+    assert wk_quota['status'] == 'known' and wk_quota['effective_percent_remaining'] == 60
+
+    no_gemini = codexbar.measurement(antigravity_payload(gemini_5h=None, gemini_weekly=None, third_party_5h=10, third_party_weekly=20), 'antigravity')
+    ng_runtime = router.codexbar_runtime({'antigravity': no_gemini}, candidates)
+    ng_quota = router.quota_summary(router.runtime_for(ng_runtime, 'ag/neon/high', candidates['ag/neon/high']))
+    assert ng_quota['status'] == 'unknown' and 'no Gemini quota window' in ng_quota['detail']
+
+
+def test_antigravity_legacy_payload_without_extra_windows_maps_primary_and_secondary():
+    raw = antigravity_payload()
+    raw[0]['usage'].pop('extraRateWindows')
+    m = codexbar.measurement(raw, 'antigravity')
+    assert m['status'] == 'known'
+    assert [(w['label'], w['percentRemaining'], w['scope']) for w in m['windows']] == [
+        ('Gemini Models', 90, 'model:gemini'), ('Claude and GPT', 100, 'third_party'),
+    ]
+
+
+@pytest.mark.parametrize('change', ['source', 'tertiary', 'unknown-extra', 'legacy-label', 'email-conflict', 'empty'])
+def test_malformed_antigravity_contract_fails_closed(change):
+    raw = antigravity_payload(email='user@example.test')
+    if change == 'source': raw[0]['source'] = 'web'
+    if change == 'tertiary': raw[0]['usage']['tertiary'] = {'usedPercent': 0}
+    if change == 'unknown-extra': raw[0]['usage']['extraRateWindows'].append({'id': 'antigravity-unknown', 'window': {'usedPercent': 5}})
+    if change == 'legacy-label':
+        raw[0]['usage'].pop('extraRateWindows')
+        raw[0]['rateWindowLabels']['primary'] = 'Unexpected'
+    if change == 'email-conflict': raw[0]['usage']['accountEmail'] = 'other@example.test'
+    if change == 'empty':
+        raw[0]['usage'].pop('extraRateWindows')
+        raw[0]['usage']['primary'] = None
+        raw[0]['usage']['secondary'] = None
+    try:
+        assert codexbar.measurement(raw, 'antigravity')['status'] == 'unknown'
+    except ValueError:
+        assert change in ('source', 'legacy-label', 'email-conflict')
+
+
 def test_cursor_reports_three_distinct_pools_without_claiming_cli_identity_or_entitlement():
     m = codexbar.measurement(cursor_payload(), 'cursor')
     assert m['identity'] == {'account_id': 'synthetic-cursor', 'login_method': 'Cursor Free'}
@@ -125,9 +212,9 @@ def test_unusable_contract_is_explicit(change):
         assert change in ('email', 'source', 'extra-account')
 
 
-@pytest.mark.parametrize('provider', ['codex', 'cursor'])
+@pytest.mark.parametrize('provider', ['codex', 'cursor', 'antigravity'])
 def test_cli_error_ignores_cached_usage_and_is_not_retried(provider):
-    raw = cursor_payload() if provider == 'cursor' else payload()
+    raw = cursor_payload() if provider == 'cursor' else antigravity_payload() if provider == 'antigravity' else payload()
     raw[0]['error'] = {'message': 'HTTP 429: rate limited', 'kind': 'provider'}
     with patch.object(codexbar, 'run', return_value=json.dumps(raw)) as run:
         m = codexbar.read(provider, DEP)

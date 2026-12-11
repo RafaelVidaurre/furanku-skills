@@ -32,7 +32,7 @@ def verify(dependency):
 
 
 def read(provider, dependency, env=None, *, account_email=None):
-    if provider not in ('claude', 'codex', 'cursor'):
+    if provider not in ('claude', 'codex', 'cursor', 'antigravity'):
         return {'status': 'unknown', 'windows': [], 'source': 'codexbar',
                 'detail': f'CodexBar routing adapter has no verified quota contract for {provider}'}
     source = 'auto' if provider == 'cursor' else 'cli'
@@ -112,6 +112,69 @@ def cursor_measurement(record, usage, identity, result):
     return result
 
 
+ANTIGRAVITY_SUMMARY_WINDOWS = {
+    'antigravity-quota-summary-gemini-5h': ('Gemini 5-hour', 'model:gemini'),
+    'antigravity-quota-summary-gemini-weekly': ('Gemini weekly', 'model:gemini'),
+    'antigravity-quota-summary-3p-5h': ('Claude/GPT 5-hour', 'third_party'),
+    'antigravity-quota-summary-3p-weekly': ('Claude/GPT weekly', 'third_party'),
+}
+
+
+def antigravity_measurement(record, usage, identity, result):
+    if record.get('source') != 'cli':
+        raise ValueError('CodexBar returned an unexpected Antigravity source')
+    if identity.get('accountEmail') and usage.get('accountEmail') and identity['accountEmail'] != usage['accountEmail']:
+        raise ValueError('CodexBar returned conflicting account identity')
+    email = identity.get('accountEmail') or usage.get('accountEmail')
+    account_id = identity.get('accountID')
+    login_method = identity.get('loginMethod') or usage.get('loginMethod')
+    extracted_identity = {
+        k: v for k, v in {
+            'email': email, 'account_id': account_id, 'login_method': login_method,
+        }.items() if isinstance(v, str) and v.strip()
+    }
+    result.update(refreshed_at=usage.get('updatedAt'), identity=extracted_identity)
+    if usage.get('tertiary') is not None:
+        result['detail'] = 'CodexBar returned an unmapped Antigravity tertiary quota window'
+        return result
+    extras = usage.get('extraRateWindows')
+    if extras is not None and not isinstance(extras, list):
+        raise ValueError('CodexBar schema: invalid extra rate windows')
+    windows = []
+    if extras:
+        for extra in extras:
+            if not isinstance(extra, dict):
+                raise ValueError('CodexBar schema: invalid extra rate window')
+            key = extra.get('id', '')
+            mapped = ANTIGRAVITY_SUMMARY_WINDOWS.get(key)
+            if mapped is None:
+                result['detail'] = 'CodexBar returned an unmapped Antigravity quota window'
+                return result
+            default_label, scope = mapped
+            title = extra.get('title')
+            label = title.strip() if isinstance(title, str) and title.strip() else default_label
+            windows.append(quota_window(key, extra.get('window'), label, scope))
+    else:
+        labels = record.get('rateWindowLabels') or {}
+        if not isinstance(labels, dict):
+            raise ValueError('CodexBar schema: invalid Antigravity window labels')
+        for key, expected_label, scope in (('primary', 'Gemini Models', 'model:gemini'),
+                                           ('secondary', 'Claude and GPT', 'third_party')):
+            if usage.get(key) is None:
+                continue
+            if labels.get(key) != expected_label:
+                raise ValueError('CodexBar schema: unmapped Antigravity quota window')
+            windows.append(quota_window(key, usage[key], expected_label, scope))
+    result['windows'] = windows
+    if not windows:
+        result['detail'] = 'CodexBar reported no Antigravity quota windows'
+        return result
+    result['status'] = 'known'
+    if not extracted_identity.get('email') and not extracted_identity.get('account_id'):
+        result['detail'] = 'Antigravity CLI usage reported no account identity (ambient local agy login)'
+    return result
+
+
 def measurement(payload, provider):
     if not isinstance(payload, list) or len(payload) != 1 or not isinstance(payload[0], dict) or payload[0].get('provider') != provider:
         raise ValueError('CodexBar must return exactly the requested provider/account')
@@ -129,6 +192,8 @@ def measurement(payload, provider):
         raise ValueError('CodexBar identity does not match provider')
     if provider == 'cursor':
         return cursor_measurement(record, usage, identity, result)
+    if provider == 'antigravity':
+        return antigravity_measurement(record, usage, identity, result)
     if record.get('source') not in ({'claude', 'cli'} if provider == 'claude' else {'codex-cli', 'cli'}):
         raise ValueError('CodexBar returned an unexpected source for the selected CLI profile')
     email = identity.get('accountEmail') or usage.get('accountEmail')

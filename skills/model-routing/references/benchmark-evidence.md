@@ -71,3 +71,25 @@ v4.3.2 cells of older candidates: compare Fable 5.2 reasoning only with
 other v5.0.1 cells. Its speed is AA's headline output speed, not the median
 earlier cells record. UI, spatial-3d and task cost are unknown at every
 effort; the only Arena WebDev row is an unvoted AutoEval estimate at xhigh.
+
+## Gemini 4 (Antigravity) evidence added on 2026-12-11
+
+Gemini 4 Carbon (`high`), Gemini 4 Neon (`high`, `xhigh`), and Gemini 4
+Hydrogen (`high`, `xhigh`) are added on the `antigravity` (`agy`) harness.
+Carbon has no `xhigh` effort in the Gemini API or `agy`. Model IDs, 1M shared
+context, image/video modalities, and API defaults (`medium` for Carbon; `high`
+for Neon and Hydrogen) come from the official
+[Gemini API models](https://ai.google.dev/gemini-api/docs/models) and
+[thinking guide](https://ai.google.dev/gemini-api/docs/thinking), paired with
+[Antigravity CLI docs](https://antigravity.google/docs/cli/reference).
+
+Reasoning cells are on `AA Intelligence Index v5.0.2` (where Terminal-Bench 4.1
+superseded 4.0) and implementation cells are on `CursorBench 4.1`: the brief
+letters both separately from older v5.0.1/v4.3.2 and CursorBench 4.0/DeepSWE
+cells. Speed records AA's headline output speed. Design Arena 3D is populated
+only for `neon/high` and `hydrogen/high` via their documented API default
+(`high`, with the 0.05 inference deduction); Carbon's API default is `medium`,
+so `carbon/high` and both `xhigh` cells stay unknown. Arena WebDev (`ui`) and
+DeepSWE `task-cost` remain unknown across all five tuples. See the
+[Gemini 4 capability note](../../../docs/research/gemini-4-antigravity-capability-evidence-2026-12-11.md)
+for exact raw figures and caveats.

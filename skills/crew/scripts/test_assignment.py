@@ -608,6 +608,31 @@ class PacketTest(unittest.TestCase):
                 self.assertEqual(effort, packet["routing"]["effort"])
                 self.assertIn("launch_note:", packet["spec"])
 
+    def test_builtin_orca_antigravity_packet_builds_agy_command_and_note(self):
+        for model, effort in (
+            ("gemini-4-carbon", "high"),
+            ("gemini-4-neon", "high"),
+            ("gemini-4-neon", "xhigh"),
+            ("gemini-4-hydrogen", "high"),
+            ("gemini-4-hydrogen", "xhigh"),
+        ):
+            with self.subTest(model=model, effort=effort):
+                decision = {**SELECTED, "selected": {"id": f"antigravity/{model}/{effort}",
+                            "agent": "antigravity", "model": model, "effort": effort}}
+                args = packet_args(decision)
+                args[args.index(json.dumps(ORCA_MANIFEST))] = "orca"
+                result = run(*args)
+                self.assertEqual(0, result.returncode, result.stderr)
+                packet = json.loads(result.stdout)
+                expected = ["agy", "--model", model, "--effort", effort]
+                self.assertEqual(expected, packet["launch_argv"])
+                self.assertEqual(expected, shlex.split(packet["launch_command"]))
+                self.assertNotIn("launch_warning", packet)
+                self.assertEqual("antigravity", packet["routing"]["agent"])
+                self.assertEqual(model, packet["routing"]["model"])
+                self.assertEqual(effort, packet["routing"]["effort"])
+                self.assertIn("launch_note:", packet["spec"])
+
     def test_launch_command_preserves_tuple_through_posix_shell(self):
         with tempfile.TemporaryDirectory() as directory:
             probe = Path(directory) / "argv probe.py"

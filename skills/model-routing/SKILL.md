@@ -21,7 +21,7 @@ For initial setup or a request to review or edit existing routing preferences, r
 
 ## Generate the brief
 
-For Cursor candidates or a request to use Cursor as the harness, read [Cursor routing](references/cursor.md) before selection or launch.
+For Cursor candidates or a request to use Cursor as the harness, read [Cursor routing](references/cursor.md) before selection or launch. For Antigravity (`agy`) candidates or a request to use Antigravity as the harness, read [Antigravity routing](references/antigravity.md) before selection or launch.
 
 Generate the brief before choosing; its Exact routes section is the normative source for when a configured route applies. An instruction naming only a mechanism or orchestration surface is a consumer launch constraint, not an exact-route request or routing override. For example, “use Orca” does not bind any `agent` or exclude catalog agents that surface can launch. A model-serving harness carries its own catalog `agent` token, including when it serves several vendors: naming `cursor` or `claudex` binds routing to that capability identity. Its candidates are unreachable to a consumer whose launchable-agent set omits it. A combined instruction that also names an agent, model, or effort binds launch and routing independently. Generate the brief with live quota and, when known, limit it to what the consumer can launch:
 

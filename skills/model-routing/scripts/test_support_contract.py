@@ -32,18 +32,43 @@ import datetime, json, sys
 if sys.argv[1:] == ['--version']:
     print('CodexBar 0.77.0')
     raise SystemExit
-assert sys.argv[1:] == ['usage', '--provider', 'cursor', '--source', 'auto', '--format', 'json', '--no-credits']
-print(json.dumps([{
-    'provider': 'cursor', 'source': 'web',
-    'rateWindowLabels': {'primary': 'Total', 'secondary': 'Cursor', 'tertiary': 'Third Party'},
-    'usage': {
-        'updatedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        'identity': {'providerID': 'cursor', 'accountID': 'synthetic-cursor-account', 'loginMethod': 'Cursor Free'},
-        'primary': {'usedPercent': 40, 'windowMinutes': 43200},
-        'secondary': {'usedPercent': 20, 'windowMinutes': 43200},
-        'tertiary': {'usedPercent': 80, 'windowMinutes': 43200},
-    }
-}]))
+if sys.argv[1:] == ['usage', '--provider', 'cursor', '--source', 'auto', '--format', 'json', '--no-credits']:
+    print(json.dumps([{
+        'provider': 'cursor', 'source': 'web',
+        'rateWindowLabels': {'primary': 'Total', 'secondary': 'Cursor', 'tertiary': 'Third Party'},
+        'usage': {
+            'updatedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            'identity': {'providerID': 'cursor', 'accountID': 'synthetic-cursor-account', 'loginMethod': 'Cursor Free'},
+            'primary': {'usedPercent': 40, 'windowMinutes': 43200},
+            'secondary': {'usedPercent': 20, 'windowMinutes': 43200},
+            'tertiary': {'usedPercent': 80, 'windowMinutes': 43200},
+        }
+    }]))
+    raise SystemExit
+if sys.argv[1:] == ['usage', '--provider', 'antigravity', '--source', 'cli', '--format', 'json', '--no-credits']:
+    print(json.dumps([{
+        'provider': 'antigravity', 'source': 'cli',
+        'rateWindowLabels': {'primary': 'Gemini Models', 'secondary': 'Claude and GPT'},
+        'usage': {
+            'updatedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            'identity': {'providerID': 'antigravity'},
+            'primary': {'usedPercent': 15, 'windowMinutes': 300},
+            'secondary': {'usedPercent': 100, 'windowMinutes': 300},
+            'tertiary': None,
+            'extraRateWindows': [
+                {'id': 'antigravity-quota-summary-gemini-5h', 'title': 'Gemini 5-hour',
+                 'window': {'usedPercent': 15, 'windowMinutes': 300}},
+                {'id': 'antigravity-quota-summary-gemini-weekly', 'title': 'Gemini weekly',
+                 'window': {'usedPercent': 25, 'windowMinutes': 10080}},
+                {'id': 'antigravity-quota-summary-3p-5h', 'title': 'Claude/GPT 5-hour',
+                 'window': {'usedPercent': 100, 'windowMinutes': 300}},
+                {'id': 'antigravity-quota-summary-3p-weekly', 'title': 'Claude/GPT weekly',
+                 'window': {'usedPercent': 50, 'windowMinutes': 10080}},
+            ],
+        }
+    }]))
+    raise SystemExit
+raise AssertionError(f'Unexpected codexbar invocation: {sys.argv[1:]}')
 ''')
     fake.chmod(0o700)
 
@@ -89,6 +114,13 @@ def test_catalog_models_and_billing_providers_reach_public_reports(cli, command)
     for provider in expected:
         assert f'| {provider.title()} |' in rendered
     assert 'Unverified' in rendered and 'Third Party: 20%' in rendered
+    antigravity = next(row for row in report['accounts'] if row['provider'] == 'antigravity')
+    assert antigravity['measurement']['status'] == 'known'
+    assert [(w['label'], w['percentRemaining']) for w in antigravity['measurement']['windows']] == [
+        ('Gemini 5-hour', 85), ('Gemini weekly', 75), ('Claude/GPT 5-hour', 0), ('Claude/GPT weekly', 50),
+    ]
+    assert 'Gemini 5-hour: 85%' in rendered and 'Gemini weekly: 75%' in rendered
+    assert 'Claude/GPT 5-hour: 0%' in rendered
 
 
 def test_cursor_web_usage_does_not_silently_authorize_a_cli_launch(cli):
@@ -144,3 +176,38 @@ def test_terra_61_reaches_crew_as_an_exact_codex_tuple(cli, effort):
     assert packet['routing']['model'] == 'gpt-6.1-terra'
     assert packet['routing']['effort'] == effort
     assert 'gpt-6.1-terra' in packet['launch_argv']
+
+
+@pytest.mark.parametrize('model,effort', [
+    ('gemini-4-carbon', 'high'),
+    ('gemini-4-neon', 'high'),
+    ('gemini-4-neon', 'xhigh'),
+    ('gemini-4-hydrogen', 'high'),
+    ('gemini-4-hydrogen', 'xhigh'),
+])
+def test_gemini_4_reaches_check_and_crew_as_exact_antigravity_tuple(cli, model, effort):
+    _, run = cli
+    key = f'antigravity/{model}/{effort}'
+    brief = json.loads(run(router.__file__, 'brief', '--format', 'json'))
+    candidate = brief['candidates'][key]
+    assert candidate['launch'] == {'agent': 'antigravity', 'model': model, 'effort': effort}
+    assert set(candidate['features']) == {'vision', 'video'}
+    # Claude/GPT pool is 0% in synthetic fixture, but Gemini pool has 75% weekly / 85% 5h.
+    decision = json.loads(run(
+        router.__file__, 'check', '--candidate', key, '--codexbar',
+        '--launchable-via', 'antigravity', '--require-feature', 'vision', '--require-feature', 'video',
+        '--reason', 'Synthetic Antigravity Gemini 4 contract test.',
+    ))
+    assert decision['status'] == 'selected'
+    assert decision['quota']['effective_percent_remaining'] == 75
+    assert decision['quota']['bounded_by'] == ['Gemini weekly']
+    assert decision['quota']['account']['provider'] == 'antigravity'
+    packet = json.loads(run(
+        CREW, 'packet', '--title', 'Check Gemini 4', '--role', 'worker',
+        '--reports-to', 'user', '--manifest', 'orca', '--extra', 'front_key=test/gemini4',
+        '--work-ref', 'beads:synthetic', '--decision-json', json.dumps(decision),
+    ))
+    assert {field: packet['routing'][field] for field in ('agent', 'model', 'effort')} == candidate['launch']
+    assert packet['launch_argv'] == ['agy', '--model', model, '--effort', effort]
+    assert shlex.split(packet['launch_command']) == packet['launch_argv']
+    assert 'launch_warning' not in packet

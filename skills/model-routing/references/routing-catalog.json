@@ -4,7 +4,7 @@
   "preferences": [],
   "methodology": {
     "reasoning": "Artificial Analysis Intelligence Index divided by 100 at the exact effort; the cell names its index version, and different versions are not comparable.",
-    "implementation": "CursorBench 4.0 resolved-task rate at the exact effort; candidates without a CursorBench row keep their DeepSWE v1.1 rate, a separate scale that runs about 30 points higher for the same model.",
+    "implementation": "CursorBench resolved-task rate at the exact effort (each cell names its CursorBench version, e.g. 4.0 or 4.1, which are separate scales); candidates without a CursorBench row keep their DeepSWE v1.1 rate, a separate scale that runs about 30 points higher for the same model.",
     "task-cost": "DeepSWE average task cost only when the benchmark names the exact model and effort. An equivalent launch tuple may transfer across harnesses; effort-level proxies remain unknown.",
     "agentic": "AA-Briefcase v1.1 Elo at the exact effort, mapped as (Elo - 500) / 2000.",
     "ui": "Percentile of the dated Arena WebDev rank at the exact effort.",
@@ -2325,6 +2325,367 @@
           "status": "unknown",
           "reason": "Launch support only; exact Cursor evidence for grok-4.7 at xhigh has not been assessed.",
           "researched_at": "2026-10-21"
+        }
+      }
+    },
+    "antigravity/gemini-4-carbon/high": {
+      "launch": {
+        "agent": "antigravity",
+        "model": "gemini-4-carbon",
+        "effort": "high"
+      },
+      "features": [
+        "vision",
+        "video"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.6013,
+          "conservative": 0.5813,
+          "confidence": "high",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gemini-4-carbon",
+            "https://artificialanalysis.ai/models/releases/gemini-4-carbon"
+          ],
+          "scale": "AA Intelligence Index v5.0.2",
+          "note": "Exact high row 60.12675 on v5.0.2; score = index/100, conservative = score - 0.02. v5.0.2 is not comparable with v5.0.1 or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.615,
+          "conservative": 0.585,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact high row 61.5% (rank 6 of 86) in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval). CursorBench 4.1 is a separate scale from CursorBench 4.0."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.5553,
+          "conservative": 0.5304,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gemini-4-carbon",
+            "https://artificialanalysis.ai/models/releases/gemini-4-carbon"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact high Elo 1610.63 (95% CI lower 1600.75); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-11; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev direct retrieval was gated by an anti-bot challenge on 2026-12-11; exact rank, spread, board size, and vote status remain unverified.",
+          "researched_at": "2026-12-11"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena 3D (data stamp 2026-12-11T10:14Z, 197 models) lists gemini-4-carbon at rank 6 (Elo 1456, 1,012 battles) without an effort label; Google's API default for gemini-4-carbon is medium, so this row does not establish high.",
+          "researched_at": "2026-12-11"
+        }
+      },
+      "economics": {
+        "output_tokens_per_second": {
+          "value": 80.28,
+          "basis": "Artificial Analysis, exact high, headline output speed (5-day average, includes time to first token); not a median and not end-to-end task latency",
+          "assessed_at": "2026-12-11",
+          "source": "https://artificialanalysis.ai/models/gemini-4-carbon"
+        }
+      }
+    },
+    "antigravity/gemini-4-neon/high": {
+      "launch": {
+        "agent": "antigravity",
+        "model": "gemini-4-neon",
+        "effort": "high"
+      },
+      "features": [
+        "vision",
+        "video"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.5982,
+          "conservative": 0.5782,
+          "confidence": "high",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gemini-4-neon-high",
+            "https://artificialanalysis.ai/models/releases/gemini-4-neon"
+          ],
+          "scale": "AA Intelligence Index v5.0.2",
+          "note": "Exact high row 59.82096 on v5.0.2; score = index/100, conservative = score - 0.02. v5.0.2 is not comparable with v5.0.1 or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.637,
+          "conservative": 0.607,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact high row 63.7% (rank 3 of 86) in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval). CursorBench 4.1 is a separate scale from CursorBench 4.0."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.5661,
+          "conservative": 0.5413,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gemini-4-neon-high",
+            "https://artificialanalysis.ai/models/releases/gemini-4-neon"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact high Elo 1632.25 (95% CI lower 1622.57); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-11; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev direct retrieval was gated by an anti-bot challenge on 2026-12-11; exact rank, spread, board size, and vote status remain unverified.",
+          "researched_at": "2026-12-11"
+        },
+        "spatial-3d": {
+          "status": "known",
+          "score": 0.9898,
+          "conservative": 0.9398,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://www.designarena.ai/leaderboard/3d-design",
+            "https://ai.google.dev/gemini-api/docs/thinking"
+          ],
+          "scale": "Design Arena 3D rank, percentile",
+          "note": "gemini-4-neon rank 3 of 197, Elo 1476 (btStdErr 14.25, 862 battles), data stamp 2026-12-11T10:14Z. Design Arena does not label effort; Google's API default for gemini-4-neon is high. score = 1 - (rank - 1)/(N - 1); conservative = score - 0.05 (effort inferred)."
+        }
+      },
+      "economics": {
+        "output_tokens_per_second": {
+          "value": 110.92,
+          "basis": "Artificial Analysis, exact high, headline output speed (5-day average, includes time to first token); not a median and not end-to-end task latency",
+          "assessed_at": "2026-12-11",
+          "source": "https://artificialanalysis.ai/models/gemini-4-neon-high"
+        }
+      }
+    },
+    "antigravity/gemini-4-neon/xhigh": {
+      "launch": {
+        "agent": "antigravity",
+        "model": "gemini-4-neon",
+        "effort": "xhigh"
+      },
+      "features": [
+        "vision",
+        "video"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.6155,
+          "conservative": 0.5955,
+          "confidence": "high",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gemini-4-neon",
+            "https://artificialanalysis.ai/models/releases/gemini-4-neon"
+          ],
+          "scale": "AA Intelligence Index v5.0.2",
+          "note": "Exact xhigh row 61.54976 on v5.0.2; score = index/100, conservative = score - 0.02. v5.0.2 is not comparable with v5.0.1 or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.654,
+          "conservative": 0.624,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact xhigh row 65.4% (rank 1 of 86) in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval). CursorBench 4.1 is a separate scale from CursorBench 4.0."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.5974,
+          "conservative": 0.5724,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gemini-4-neon",
+            "https://artificialanalysis.ai/models/releases/gemini-4-neon"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact xhigh Elo 1694.81 (95% CI lower 1684.83); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-11; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev direct retrieval was gated by an anti-bot challenge on 2026-12-11; exact rank, spread, board size, and vote status remain unverified.",
+          "researched_at": "2026-12-11"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena 3D (data stamp 2026-12-11T10:14Z, 197 models) does not label effort; its gemini-4-neon row supports the API default (high) only and is not transferred to xhigh.",
+          "researched_at": "2026-12-11"
+        }
+      },
+      "economics": {
+        "output_tokens_per_second": {
+          "value": 106.94,
+          "basis": "Artificial Analysis, exact xhigh, headline output speed (5-day average, includes time to first token); not a median and not end-to-end task latency",
+          "assessed_at": "2026-12-11",
+          "source": "https://artificialanalysis.ai/models/gemini-4-neon"
+        }
+      }
+    },
+    "antigravity/gemini-4-hydrogen/high": {
+      "launch": {
+        "agent": "antigravity",
+        "model": "gemini-4-hydrogen",
+        "effort": "high"
+      },
+      "features": [
+        "vision",
+        "video"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.5099,
+          "conservative": 0.4899,
+          "confidence": "high",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gemini-4-hydrogen-high",
+            "https://artificialanalysis.ai/models/releases/gemini-4-hydrogen"
+          ],
+          "scale": "AA Intelligence Index v5.0.2",
+          "note": "Exact high row 50.98910 on v5.0.2; score = index/100, conservative = score - 0.02. v5.0.2 is not comparable with v5.0.1 or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.573,
+          "conservative": 0.543,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact high row 57.3% (rank 15 of 86) in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval). CursorBench 4.1 is a separate scale from CursorBench 4.0."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.4971,
+          "conservative": 0.4724,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gemini-4-hydrogen-high",
+            "https://artificialanalysis.ai/models/releases/gemini-4-hydrogen"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact high Elo 1494.25 (95% CI lower 1484.83); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-11; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev direct retrieval was gated by an anti-bot challenge on 2026-12-11; exact rank, spread, board size, and vote status remain unverified.",
+          "researched_at": "2026-12-11"
+        },
+        "spatial-3d": {
+          "status": "known",
+          "score": 0.9235,
+          "conservative": 0.8735,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://www.designarena.ai/leaderboard/3d-design",
+            "https://ai.google.dev/gemini-api/docs/thinking"
+          ],
+          "scale": "Design Arena 3D rank, percentile",
+          "note": "gemini-4-hydrogen rank 16 of 197, Elo 1401 (btStdErr 13.00, 912 battles), data stamp 2026-12-11T10:14Z. Design Arena does not label effort; Google's API default for gemini-4-hydrogen is high. score = 1 - (rank - 1)/(N - 1); conservative = score - 0.05 (effort inferred)."
+        }
+      },
+      "economics": {
+        "output_tokens_per_second": {
+          "value": 181.13,
+          "basis": "Artificial Analysis, exact high, headline output speed (5-day average, includes time to first token); not a median and not end-to-end task latency",
+          "assessed_at": "2026-12-11",
+          "source": "https://artificialanalysis.ai/models/gemini-4-hydrogen-high"
+        }
+      }
+    },
+    "antigravity/gemini-4-hydrogen/xhigh": {
+      "launch": {
+        "agent": "antigravity",
+        "model": "gemini-4-hydrogen",
+        "effort": "xhigh"
+      },
+      "features": [
+        "vision",
+        "video"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.5407,
+          "conservative": 0.5207,
+          "confidence": "high",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gemini-4-hydrogen",
+            "https://artificialanalysis.ai/models/releases/gemini-4-hydrogen"
+          ],
+          "scale": "AA Intelligence Index v5.0.2",
+          "note": "Exact xhigh row 54.07074 on v5.0.2; score = index/100, conservative = score - 0.02. v5.0.2 is not comparable with v5.0.1 or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.614,
+          "conservative": 0.584,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact xhigh row 61.4% (rank 7 of 86) in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval). CursorBench 4.1 is a separate scale from CursorBench 4.0."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.532,
+          "conservative": 0.5071,
+          "confidence": "medium",
+          "assessed_at": "2026-12-11",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gemini-4-hydrogen",
+            "https://artificialanalysis.ai/models/releases/gemini-4-hydrogen"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact xhigh Elo 1563.90 (95% CI lower 1554.20); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-11; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev direct retrieval was gated by an anti-bot challenge on 2026-12-11; exact rank, spread, board size, and vote status remain unverified.",
+          "researched_at": "2026-12-11"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena 3D (data stamp 2026-12-11T10:14Z, 197 models) does not label effort; its gemini-4-hydrogen row supports the API default (high) only and is not transferred to xhigh.",
+          "researched_at": "2026-12-11"
+        }
+      },
+      "economics": {
+        "output_tokens_per_second": {
+          "value": 184.99,
+          "basis": "Artificial Analysis, exact xhigh, headline output speed (5-day average, includes time to first token); not a median and not end-to-end task latency",
+          "assessed_at": "2026-12-11",
+          "source": "https://artificialanalysis.ai/models/gemini-4-hydrogen"
         }
       }
     }

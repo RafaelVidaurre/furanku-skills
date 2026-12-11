@@ -22,7 +22,7 @@ CATALOG = (
 TOKEN = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 ROUTE_ID = re.compile(rf"^{TOKEN}(?:\.{TOKEN})*$")
 LAUNCH_FIELDS = ("agent", "model", "effort")
-PROVIDERS = ("claude", "codex", "grok")
+PROVIDERS = ("antigravity", "claude", "codex", "grok")
 OPTIONAL_ROUTE_FIELDS = {"recovery"}
 
 

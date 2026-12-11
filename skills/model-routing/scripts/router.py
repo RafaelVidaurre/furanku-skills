@@ -366,7 +366,13 @@ def compile_brief(repo=".", defaults=None):
 HARD_QUOTA_STATUSES = {"exhausted", "unavailable", "auth-required"}
 HARD_RUNTIME_STATUSES = {"unavailable", "auth-required", "unsupported"}
 HARD_HEALTH_STATUSES = {"unhealthy", "offline"}
-PROVIDER_TO_HARNESS = {"claude": "claude", "codex": "codex", "grok": "grok", "cursor": "cursor"}
+PROVIDER_TO_HARNESS = {
+    "claude": "claude",
+    "codex": "codex",
+    "grok": "grok",
+    "cursor": "cursor",
+    "antigravity": "antigravity",
+}
 HARNESS_TO_PROVIDER = {
     harness: provider for provider, harness in PROVIDER_TO_HARNESS.items()
 }
@@ -554,7 +560,9 @@ def account_report(compiled, dependency, *, source=None):
         account_id = identity.get('account_id') or identity.get('email') or 'unattributed'
         report['accounts'].append({
             'key': f'{provider}:{account_id}', 'id': account_id, 'provider': provider,
-            'label': identity.get('email') or identity.get('login_method') or ('Rotating pool' if pooled else 'Account unverified'),
+            'label': identity.get('email') or identity.get('login_method') or (
+                'Rotating pool' if pooled else 'Account unattributed' if measurement.get('status') == 'known' else 'Account unverified'
+            ),
             'active': False, 'runtime': 'host', 'launch_ready': False,
             'priority': 0, 'min_remaining_percent': policy.get('low_remaining_percent', 10),
             'measurement': measurement,
@@ -582,8 +590,10 @@ def codexbar_runtime(measurements, candidates):
                 quota['bounded_by'] = bounded_by
                 if left is None and provider == 'claude' and accounts.FABLE_SCOPE in accounts.model_scopes(model):
                     quota['detail'] = accounts.FABLE_UNVERIFIED_DETAIL
+                elif left is None and provider == 'antigravity' and 'model:gemini' in accounts.model_scopes(model):
+                    quota['detail'] = 'CodexBar reported no Gemini quota window for Antigravity'
             if measurement.get('detail'):
-                quota['detail'] = measurement['detail']
+                quota['detail'] = '; '.join(filter(None, (quota.get('detail'), measurement['detail'])))
             return attach_account({'quota': quota}, identity)
         harness = PROVIDER_TO_HARNESS.get(provider)
         if harness:

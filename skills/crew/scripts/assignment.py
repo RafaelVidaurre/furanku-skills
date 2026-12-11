@@ -50,8 +50,16 @@ SEAM_KEYS = {"version", "work_record", "mechanism", "mechanisms"}
 KNOWN_MANIFESTS = {
     "orca": {
         "mechanism": "orca",
-        "launchable_agents": ["claude", "codex", "opencode", "grok", "cursor"],
+        "launchable_agents": ["claude", "codex", "opencode", "grok", "cursor", "antigravity"],
         "launch_notes": {
+            "antigravity": (
+                "Read Crew's references/seams.md#antigravity and model-routing's "
+                "references/antigravity.md before dispatch. Orca supports "
+                "`worker-start --agent antigravity --model <packet model> --effort <packet effort>` "
+                "directly; verify account plan eligibility with `agy models` (Carbon has no "
+                "`xhigh` effort). For terminal-backed launch, use the packet's `launch_command` "
+                "(`agy --model <model> --effort <effort>`) and attach through `worker-start --terminal`."
+            ),
             "cursor": (
                 "Read Crew's references/seams.md#cursor and references/orca.md#custom-model-arguments "
                 "before dispatch. Verify the model and effort with `cursor-agent models`; "
@@ -81,6 +89,7 @@ KNOWN_MANIFESTS = {
         "isolation": True,
         "account_launch": {"claude": "orca-account", "codex": "orca-account"},
         "launch_argv": {
+            "antigravity": ["agy", "--model", "{model}", "--effort", "{effort}"],
             "cursor": ["cursor-agent", "--model", "{model}[effort={effort}]"],
             "claude": ["claude", "--model", "{model}", "--effort", "{effort}"],
             "codex": [

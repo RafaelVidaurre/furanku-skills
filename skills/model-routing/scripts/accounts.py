@@ -442,7 +442,7 @@ def inventory(policy, dependency, now=None, *, refresh=False, providers=None, na
 
 def model_scopes(model):
     name = model.split('[', 1)[0]
-    families = set(name.split('-')) & {'fable', 'opus', 'sonnet', 'haiku'}
+    families = set(name.split('-')) & {'fable', 'opus', 'sonnet', 'haiku', 'gemini'}
     return {'model:' + name, *('model:' + family for family in families)}
 
 
@@ -562,7 +562,7 @@ def render(report):
             value = window.get('percentRemaining')
             left = f'{value:g}%' if isinstance(value, (int, float)) else 'Unknown'
             label = window_label(window, row['provider'])
-            if window.get('windowSeconds') == 18000:
+            if window.get('windowSeconds') == 18000 and window.get('scope', 'all_models') == 'all_models':
                 label = '5h'
             label = cell(label)
             amounts.append(f'{label}: {left}')

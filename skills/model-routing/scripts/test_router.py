@@ -182,6 +182,33 @@ class RouterTest(unittest.TestCase):
         self.assertEqual("unknown", quota["status"])
         self.assertEqual("cursor", quota["account"]["provider"])
 
+    def test_antigravity_gemini_4_candidates_have_evidence_modalities_and_isolated_quota(self):
+        brief = json.loads(self.run_router("brief", "--format", "json", "--launchable-via", "antigravity").stdout)
+        expected_ids = {
+            "antigravity/gemini-4-carbon/high",
+            "antigravity/gemini-4-neon/high",
+            "antigravity/gemini-4-neon/xhigh",
+            "antigravity/gemini-4-hydrogen/high",
+            "antigravity/gemini-4-hydrogen/xhigh",
+        }
+        self.assertEqual(expected_ids, set(brief["candidates"]))
+        other_runtime = {"harnesses": {agent: {"quota": {"status": "exhausted"}}
+                                       for agent in ("codex", "claude", "grok", "cursor")}}
+        for candidate_id in sorted(expected_ids):
+            args = ("--candidate", candidate_id, "--reason", "Use Antigravity Gemini 4 for multimodal work.")
+            with self.subTest(candidate_id=candidate_id):
+                pending = self.check(*args, runtime=other_runtime, expect_code=2)
+                self.assertEqual("unknown", pending["quota"]["status"])
+                ready = {"harnesses": {**other_runtime["harnesses"], "antigravity": {"quota": {"status": "known"}}}}
+                selected = self.check(
+                    *args, "--launchable-via", "antigravity",
+                    "--require-feature", "vision", "--require-feature", "video",
+                    runtime=ready,
+                )
+                self.assertEqual(candidate_id, selected["selected"]["id"])
+                refused = self.check(*args, "--launchable-via", "claude,codex,cursor", runtime=ready, expect_code=1)
+                self.assertEqual("refused", refused["status"])
+
     def test_preferences_reach_agent_in_scope_order(self):
         self.write_repo_layer({"version": 4, "routes": {},
                                "preferences": ["Prefer a different model for this repo."]})
@@ -271,8 +298,12 @@ class RouterTest(unittest.TestCase):
             rows["claude/claude-fable-5-2/high"],
         )
         self.assertIn(
-            "| 0.49 (h, A) | 0.70 (m, C) | 0.48 (m) | ? | ? | $3.92 | 52 |",
+            "| 0.49 (h, A) | 0.70 (m, D) | 0.48 (m) | ? | ? | $3.92 | 52 |",
             rows["codex/gpt-6-astra/high"],
+        )
+        self.assertIn(
+            "| 0.58 (h, D) | 0.61 (m, B) | 0.54 (m) | ? | 0.94 (m) | ? | 111 |",
+            rows["antigravity/gemini-4-neon/high"],
         )
         self.assertIn(
             "| 0.44 (h, A) | 0.41 (m, A) | 0.55 (m) | ? | ? | ? | 50 |",

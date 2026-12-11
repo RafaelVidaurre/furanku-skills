@@ -117,7 +117,7 @@ For another native harness, define a profile that names its strongest matching c
 
 ### orca
 
-Read [Crew's Orca procedure](orca.md) before launching, supervising, or retiring an owner. It loads Orca's version-matched orchestration guide for Orca mechanics and adds Crew's role, routing, account, and resource rules. Orca supports cross-vendor launch, dispatch DAGs, terminals, and optional worktrees. Its manifest ships in `assignment.py`: `seams` attaches it when orca is selected, and `packet --manifest orca` resolves it by id — launchable agents `claude`, `codex`, `opencode`, `grok`, `cursor`; isolation available; required extra `front_key` matching `<run-key>/<front>`. Selected launch notes carry wrapper-specific guidance into packets.
+Read [Crew's Orca procedure](orca.md) before launching, supervising, or retiring an owner. It loads Orca's version-matched orchestration guide for Orca mechanics and adds Crew's role, routing, account, and resource rules. Orca supports cross-vendor launch, dispatch DAGs, terminals, and optional worktrees. Its manifest ships in `assignment.py`: `seams` attaches it when orca is selected, and `packet --manifest orca` resolves it by id — launchable agents `claude`, `codex`, `opencode`, `grok`, `cursor`, `antigravity`; isolation available; required extra `front_key` matching `<run-key>/<front>`. Selected launch notes carry wrapper-specific guidance into packets.
 
 Pass `--extra front_key=<run-key>/<front>`. Use the packet's `orca_launch` fields for [tab naming and placement](orca.md#name-the-session).
 
@@ -130,6 +130,14 @@ The verified CLI accepts `cursor-agent --model '<model>[effort=<effort>]'`. Crew
 For Orca, use [Custom model arguments](orca.md#custom-model-arguments) to create a terminal with the packet's command, verify the requested tuple, and attach the unchanged packet to that same terminal. Retain the command, readiness evidence, and Dispatch; the assignment creator owns terminal cleanup.
 
 **Complete when:** the selected surface can honor the exact Cursor tuple, availability and tuple acceptance are verified, and delivery and cleanup ownership are recorded.
+
+### Antigravity
+
+Use routing agent `antigravity` for models served through the Antigravity CLI (`agy`). Read [Antigravity routing](../../model-routing/references/antigravity.md) for verified Gemini 4 tuples, plan eligibility, and CodexBar CLI quota pools before selecting or launching one.
+
+The verified CLI accepts `agy --model <model> --effort <effort>`, and Orca natively accepts `worker-start --agent antigravity --model <model> --effort <effort>`. Crew's built-in Orca manifest includes `antigravity` in `launchable_agents` and expands `launch_argv` to `agy --model <model> --effort <effort>` for direct terminal launches as well. Confirm account plan access via `agy models` (`gemini-4-carbon` supports up to `high`, while `gemini-4-neon` and `gemini-4-hydrogen` also support `xhigh`).
+
+**Complete when:** the selected surface honors the exact Antigravity model and effort tuple, plan eligibility and launch evidence are verified, and resource ownership is recorded.
 
 ### Custom mechanisms
 
