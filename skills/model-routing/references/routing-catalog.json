@@ -2688,6 +2688,250 @@
           "source": "https://artificialanalysis.ai/models/gemini-4-hydrogen"
         }
       }
+    },
+    "codex/gpt-6.3-astra/medium": {
+      "launch": {
+        "agent": "codex",
+        "model": "gpt-6.3-astra",
+        "effort": "medium"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.5724,
+          "conservative": 0.5524,
+          "confidence": "high",
+          "assessed_at": "2026-12-12",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gpt-6-3-astra-medium",
+            "https://artificialanalysis.ai/models/releases/gpt-6-3-astra"
+          ],
+          "scale": "AA Intelligence Index v5.0.2",
+          "note": "Exact medium row 57.24151 on v5.0.2; score = index/100, conservative = score - 0.02. v5.0.2 is not comparable with v5.0.1 or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; neither CursorBench 4.1 nor DeepSWE v1.1 lists a gpt-6.3-astra medium row yet.",
+          "researched_at": "2026-12-12"
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.4945,
+          "conservative": 0.4695,
+          "confidence": "medium",
+          "assessed_at": "2026-12-12",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gpt-6-3-astra-medium",
+            "https://artificialanalysis.ai/models/releases/gpt-6-3-astra"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact medium Elo 1488.99 (95% CI lower 1478.95); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-12; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; no directly verified Arena WebDev row for gpt-6.3-astra medium (direct retrieval gated by an anti-bot challenge).",
+          "researched_at": "2026-12-12"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; Design Arena 3D registry and leaderboard do not list gpt-6.3-astra yet.",
+          "researched_at": "2026-12-12"
+        }
+      },
+      "economics": {
+        "output_tokens_per_second": {
+          "value": 58.95,
+          "basis": "Artificial Analysis, exact medium, headline output speed (5-day average, includes time to first token); not a median and not end-to-end task latency",
+          "assessed_at": "2026-12-12",
+          "source": "https://artificialanalysis.ai/models/gpt-6-3-astra-medium"
+        }
+      }
+    },
+    "codex/gpt-6.3-astra/high": {
+      "launch": {
+        "agent": "codex",
+        "model": "gpt-6.3-astra",
+        "effort": "high"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.6105,
+          "conservative": 0.5905,
+          "confidence": "high",
+          "assessed_at": "2026-12-12",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gpt-6-3-astra-high",
+            "https://artificialanalysis.ai/models/releases/gpt-6-3-astra"
+          ],
+          "scale": "AA Intelligence Index v5.0.2",
+          "note": "Exact high row 61.05197 on v5.0.2; score = index/100, conservative = score - 0.02. v5.0.2 is not comparable with v5.0.1 or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; neither CursorBench 4.1 nor DeepSWE v1.1 lists a gpt-6.3-astra high row yet.",
+          "researched_at": "2026-12-12"
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.573,
+          "conservative": 0.5479,
+          "confidence": "medium",
+          "assessed_at": "2026-12-12",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gpt-6-3-astra-high",
+            "https://artificialanalysis.ai/models/releases/gpt-6-3-astra"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact high Elo 1646.00 (95% CI lower 1635.85); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-12; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; no directly verified Arena WebDev row for gpt-6.3-astra high (direct retrieval gated by an anti-bot challenge).",
+          "researched_at": "2026-12-12"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; Design Arena 3D registry and leaderboard do not list gpt-6.3-astra yet.",
+          "researched_at": "2026-12-12"
+        }
+      },
+      "economics": {
+        "output_tokens_per_second": {
+          "value": 56.89,
+          "basis": "Artificial Analysis, exact high, headline output speed (5-day average, includes time to first token); not a median and not end-to-end task latency",
+          "assessed_at": "2026-12-12",
+          "source": "https://artificialanalysis.ai/models/gpt-6-3-astra-high"
+        }
+      }
+    },
+    "codex/gpt-6.3-astra/xhigh": {
+      "launch": {
+        "agent": "codex",
+        "model": "gpt-6.3-astra",
+        "effort": "xhigh"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.6217,
+          "conservative": 0.6017,
+          "confidence": "high",
+          "assessed_at": "2026-12-12",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gpt-6-3-astra-xhigh",
+            "https://artificialanalysis.ai/models/releases/gpt-6-3-astra"
+          ],
+          "scale": "AA Intelligence Index v5.0.2",
+          "note": "Exact xhigh row 62.16555 on v5.0.2; score = index/100, conservative = score - 0.02. v5.0.2 is not comparable with v5.0.1 or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; neither CursorBench 4.1 nor DeepSWE v1.1 lists a gpt-6.3-astra xhigh row yet.",
+          "researched_at": "2026-12-12"
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.5955,
+          "conservative": 0.5702,
+          "confidence": "medium",
+          "assessed_at": "2026-12-12",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gpt-6-3-astra-xhigh",
+            "https://artificialanalysis.ai/models/releases/gpt-6-3-astra"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact xhigh Elo 1690.92 (95% CI lower 1680.46); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-12; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; no directly verified Arena WebDev row for gpt-6.3-astra xhigh (direct retrieval gated by an anti-bot challenge).",
+          "researched_at": "2026-12-12"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; Design Arena 3D registry and leaderboard do not list gpt-6.3-astra yet.",
+          "researched_at": "2026-12-12"
+        }
+      },
+      "economics": {
+        "output_tokens_per_second": {
+          "value": 60.39,
+          "basis": "Artificial Analysis, exact xhigh, headline output speed (5-day average, includes time to first token); not a median and not end-to-end task latency",
+          "assessed_at": "2026-12-12",
+          "source": "https://artificialanalysis.ai/models/gpt-6-3-astra-xhigh"
+        }
+      }
+    },
+    "codex/gpt-6.3-astra/max": {
+      "launch": {
+        "agent": "codex",
+        "model": "gpt-6.3-astra",
+        "effort": "max"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.6403,
+          "conservative": 0.6203,
+          "confidence": "high",
+          "assessed_at": "2026-12-12",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gpt-6-3-astra",
+            "https://artificialanalysis.ai/models/releases/gpt-6-3-astra"
+          ],
+          "scale": "AA Intelligence Index v5.0.2",
+          "note": "Exact max row 64.03014 on v5.0.2; score = index/100, conservative = score - 0.02. v5.0.2 is not comparable with v5.0.1 or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; neither CursorBench 4.1 nor DeepSWE v1.1 lists a gpt-6.3-astra max row yet.",
+          "researched_at": "2026-12-12"
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.6263,
+          "conservative": 0.6005,
+          "confidence": "medium",
+          "assessed_at": "2026-12-12",
+          "evidence": [
+            "https://artificialanalysis.ai/models/gpt-6-3-astra",
+            "https://artificialanalysis.ai/models/releases/gpt-6-3-astra"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact max Elo 1752.63 (95% CI lower 1741.06); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-12; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; no directly verified Arena WebDev row for gpt-6.3-astra max (direct retrieval gated by an anti-bot challenge).",
+          "researched_at": "2026-12-12"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Checked 2026-12-12; Design Arena 3D registry and leaderboard do not list gpt-6.3-astra yet.",
+          "researched_at": "2026-12-12"
+        }
+      },
+      "economics": {
+        "output_tokens_per_second": {
+          "value": 59.7,
+          "basis": "Artificial Analysis, exact max, headline output speed (5-day average, includes time to first token); not a median and not end-to-end task latency",
+          "assessed_at": "2026-12-12",
+          "source": "https://artificialanalysis.ai/models/gpt-6-3-astra"
+        }
+      }
     }
   }
 }

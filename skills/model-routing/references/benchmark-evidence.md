@@ -93,3 +93,17 @@ so `carbon/high` and both `xhigh` cells stay unknown. Arena WebDev (`ui`) and
 DeepSWE `task-cost` remain unknown across all five tuples. See the
 [Gemini 4 capability note](../../../docs/research/gemini-4-antigravity-capability-evidence-2026-12-11.md)
 for exact raw figures and caveats.
+
+## GPT-6.3 Astra evidence added on 2026-12-11 (refreshed 2026-12-12)
+
+`codex/gpt-6.3-astra` is added at `medium`, `high`, `xhigh`, and `max`. Model
+ID, 1,050,000-token API context (272,000 default in Codex), `vision` modality,
+and fixed efforts come from the official
+[GPT-6.3 Astra model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+and [Codex models docs](https://developers.openai.com/codex/models).
+On 2026-12-12, exact-effort reasoning (`AA Intelligence Index v5.0.2`), agentic
+(`AA-Briefcase v1.1 Elo, mapped`), and headline output speed were populated
+from Artificial Analysis. CursorBench 4.1, Design Arena 3D, Arena WebDev, and
+DeepSWE v1.1 had not yet published GPT-6.3 Astra rows, so `implementation`,
+`ui`, `spatial-3d`, and `task-cost` remain `unknown`. See the
+[GPT-6.3 Astra note](../../../docs/research/gpt-6-3-astra-capability-evidence-2026-12-11.md).

@@ -494,7 +494,10 @@ class RouterTest(unittest.TestCase):
 
     def test_explicit_candidate_requires_principal_basis(self):
         candidate = "codex/gpt-6-astra/high"
-        self.write_repo_layer({"version": 4, "routes": {}, "candidates": {candidate: {"explicit": True}}})
+        self.write_repo_layer({"version": 4, "routes": {}, "candidates": {
+            candidate: {"explicit": True},
+            "claude/claude-opus-5-5/high": {"explicit": True},
+        }})
         brief = self.run_router("brief").stdout
         self.assertIn(f"| {candidate} | explicit |", brief)
         refused = self.check("--candidate", candidate, "--reason", "Suitable for this task.", expect_code=1)
@@ -502,11 +505,19 @@ class RouterTest(unittest.TestCase):
         bad_basis = self.check("--candidate", candidate, "--reason", "Principal chose it.",
                                "--explicit-basis", "Use a model for this task.", expect_code=1)
         self.assertIn("explicit basis must name gpt-6-astra", bad_basis["reasons"][0])
+        ambiguous = self.check("--candidate", candidate, "--reason", "Principal chose it.",
+                               "--explicit-basis", "Use Astra at high for this task.", expect_code=1)
+        self.assertIn("explicit basis must name gpt-6-astra", ambiguous["reasons"][0])
         selected = self.check("--candidate", candidate, "--reason", "Principal chose it.",
-                              "--explicit-basis", "Use Astra at high for this task.",
+                              "--explicit-basis", "Use gpt-6-astra at high for this task.",
                               runtime={"harnesses": {"codex": {"quota": {"status": "known"}}}})
         self.assertEqual("selected", selected["status"])
-        self.assertEqual("Use Astra at high for this task.", selected["explicit_basis"])
+        self.assertEqual("Use gpt-6-astra at high for this task.", selected["explicit_basis"])
+        aliased = self.check("--candidate", "claude/claude-opus-5-5/high", "--reason", "Principal chose it.",
+                             "--explicit-basis", "Use Opus 5.5 at high for this task.",
+                             runtime={"harnesses": {"claude": {"quota": {"status": "known"}}}})
+        self.assertEqual("selected", aliased["status"])
+        self.assertEqual("Use Opus 5.5 at high for this task.", aliased["explicit_basis"])
     def test_exact_route_does_not_bypass_explicit_state(self):
         self.write_repo_layer({"version": 4, "routes": {},
                                "candidates": {"grok/grok-4.7/high": {"explicit": True}}})
