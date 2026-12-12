@@ -61,7 +61,7 @@ const mode = (p: TestPage) => p.getAttribute('.stage [aria-label="Comparison mod
 /** Fingers on the screen, through the browser's own touch input. */
 const fingers = async (p: TestPage) => {
   const cdp = await p.context().newCDPSession(p)
-  const send = (type: string, points: ReadonlyArray<Point>) =>
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", points: ReadonlyArray<Point>) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
   return {
     /** Two fingers from `from` to `to`, in steps. */
@@ -89,15 +89,14 @@ test("on a phone two fingers zoom an image around their midpoint, a lifted finge
   const box = (await p.locator(".stage .viewer-2d").boundingBox())!
   const fit = await zoomOf(p)
   const mid: Point = [box.x + box.width / 2, box.y + box.height / 2]
-  const local = (point: Point) => [point[0] - box.x, point[1] - box.y]
-  const pictureAt = (z: Any, point: Point) => [(local(point)[0] - z.x) / z.scale, (local(point)[1] - z.y) / z.scale]
+  const pictureAt = (z: Any, point: Point): Point => [(point[0] - box.x - z.x) / z.scale, (point[1] - box.y - z.y) / z.scale]
 
   const touch = await fingers(p)
   await touch.pinch([[mid[0] - 40, mid[1]], [mid[0] + 40, mid[1]]], [[mid[0] - 120, mid[1]], [mid[0] + 120, mid[1]]])
   const pinched = await zoomOf(p)
   assert.ok(Math.abs(pinched.scale / fit.scale - 3) < 0.05, `the zoom follows the fingers' spread (${fit.scale} → ${pinched.scale})`)
   const [was, now] = [pictureAt(fit, mid), pictureAt(pinched, mid)]
-  assert.ok(Math.hypot(was[0]! - now[0]!, was[1]! - now[1]!) < 1.5, "the picture under the fingers' midpoint stays under it")
+  assert.ok(Math.hypot(was[0] - now[0], was[1] - now[1]) < 1.5, "the picture under the fingers' midpoint stays under it")
   await touch.lift([mid[0] - 120, mid[1]])
   assert.deepEqual(await zoomOf(p), pinched, "lifting a finger does not move the picture")
   await touch.end()
