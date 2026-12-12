@@ -90,11 +90,10 @@ test("review viewer: arrows step views from viewer controls; Wide and comparison
     await settled(p)
     assert.deepEqual(await state(p), { view: "Level 1", mode: "Toggle", wide: "true", full: false })
 
-    // A pair of different sizes cannot open in the remembered mode; it opens side by side and leaves
-    // the remembered choice alone.
+    // A pair of different sizes opens in the remembered mode too: the choice is the reviewer's.
     await p.getByRole("button", { name: "Next item" }).click()
     await settled(p)
-    assert.equal((await state(p)).mode, "Side by side")
+    assert.equal((await state(p)).mode, "Toggle")
     await p.getByRole("button", { name: "Previous item" }).click()
     await settled(p)
     assert.equal((await state(p)).mode, "Toggle")

@@ -296,6 +296,9 @@ kbd { font: 10.5px var(--mono); color: var(--faint); border: 1px solid var(--lin
 .viewer:focus-visible { outline-offset: -2px; }
 .viewer-2d { cursor: grab; background-color: #0f1114; background-image: linear-gradient(45deg, #15181c 25%, transparent 25%), linear-gradient(-45deg, #15181c 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #15181c 75%), linear-gradient(-45deg, transparent 75%, #15181c 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0; }
 .viewer-2d:active { cursor: grabbing; }
+/* Zoom surfaces take every touch: one finger drags, two pinch, and the page never zooms instead. */
+.viewer-2d { touch-action: none; -webkit-user-select: none; user-select: none; }
+.tool.icon { display: inline-grid; place-items: center; padding: 2px 6px; }
 .viewer-2d img { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; image-rendering: auto; }
 .viewer-3d canvas { display: block; cursor: grab; }
 .viewer-video { display: grid; place-items: center; background: #000; }
@@ -386,6 +389,9 @@ kbd { font: 10.5px var(--mono); color: var(--faint); border: 1px solid var(--lin
 .slider-caps { display: flex; justify-content: space-between; }
 .slider { position: relative; height: min(58vh, 560px); background: #0f1114; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; cursor: ew-resize; touch-action: none; }
 .slider :is(img, .comparison-image) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
+/* Toggle and divider frames zoom by transforming their pictures; the divider's split stays in frame space. */
+.zoom-layer, .split-layer { position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none; }
+.slider .viewer-tools, .frame .viewer-tools { z-index: 5; }
 .slider-bar { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); transform: translateX(-1px); pointer-events: none; }
 .slider-range { position: absolute; left: 10px; right: 10px; bottom: 8px; opacity: .6; }
 .attr-diff { border-collapse: collapse; min-width: 360px; }
@@ -535,7 +541,7 @@ model-thumb.failed { background: repeating-linear-gradient(-45deg, #1a1212 0 4px
 .frame { position: relative; height: min(58vh, 560px); background: #0f1114; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .frame :is(img, .comparison-image) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .frame[style*="aspect-ratio"], .slider[style*="aspect-ratio"] { height: auto; max-height: min(72vh, 760px); }
-.frame.flip { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+.frame.flip { cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; }
 .frame.flip:focus-visible { outline-offset: -2px; }
 .frame-tag { position: absolute; left: 8px; top: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 7px; border-radius: 999px; background: #000b; color: #fff; font-size: 12px; font-weight: 600; pointer-events: none; }
 .frame-tag .ab { width: 6px; height: 6px; border-radius: 50%; background: #ffffff55; }

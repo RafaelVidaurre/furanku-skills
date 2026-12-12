@@ -7,15 +7,18 @@ import { registerMediaKind } from '../media-kinds.js';
 import { Msg, StageFullscreen } from '../viewers.js';
 import { sideLabel, SideError } from '../compare.js';
 import { SpriteCompare, SpriteThumb, SpriteViewer } from './sprite.js';
-import { wheelZoom, wheelPan, pinchHandlers } from '../gestures.js';
+import { wheelZoom, wheelPan, pinchHandlers, usePointerGestures, touchedRecently, zoomView } from '../gestures.js';
 import { TrimmedImage } from './trim.js';
 import { cropFits, CroppedImage } from './crop.js';
 
 // ---------- 2D image: fit, zoom around pointer, pan, 1:1; controlled or uncontrolled view ----------
 // Magnified, an image shows its own pixels (nearest neighbour): smoothing would blur detail it does
 // not have. Shown smaller, it is smoothed unless the project's display keeps hard texels.
-export function ImageViewer({ src, crop, label, view: extView, onView, viewerId, shows, onStatus }) {
+export function ImageViewer({ src, crop, label, view: extView, onView, viewerId, shows, onStatus, inComparison = false }) {
   const box = useRef();
+  // A single image on a page whose stage can fill the screen offers that; a comparison has its own button.
+  const stageFull = useContext(StageFullscreen);
+  const stage = inComparison ? null : stageFull;
   const [loaded, setLoaded] = useState({ src: null });
   const [failed, setFailed] = useState(null);
   const [nonce, setNonce] = useState(0);
@@ -65,14 +68,10 @@ export function ImageViewer({ src, crop, label, view: extView, onView, viewerId,
     for (const [name, handler] of Object.entries(pinch)) el.addEventListener(name, handler);
     return () => { el.removeEventListener('wheel', wheel); for (const [name, handler] of Object.entries(pinch)) el.removeEventListener(name, handler); };
   });
-  const onDown = (e) => {
-    if (!v || e.button !== 0 || e.target.closest('.viewer-tools')) return;
-    const el = box.current; const start = { x: e.clientX, y: e.clientY, v };
-    el.setPointerCapture(e.pointerId);
-    const move = (m) => setView({ ...start.v, x: start.v.x + m.clientX - start.x, y: start.v.y + m.clientY - start.y });
-    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-  };
+  // A drag pans; two fingers pinch around their midpoint; a double tap (or double click) toggles
+  // between the fit and actual size.
+  const fitOrActual = () => (view ? setView(null) : natural && oneToOne());
+  usePointerGestures(box, { view: () => v, setView, doubleTap: fitOrActual, ignore: '.viewer-tools' });
   const onKey = (e) => {
     if (e.key === '+' || e.key === '=') zoomAt(1.25, ...center());
     else if (e.key === '-') zoomAt(0.8, ...center());
@@ -83,7 +82,7 @@ export function ImageViewer({ src, crop, label, view: extView, onView, viewerId,
   const stateError = outside ? error : failed === src ? `Failed to load ${shows?.path ?? src}` : null;
   useViewer(viewerId, () => ({ kind: 'image', status, error: stateError, shows, ...(crop ? { crop } : {}), natural: natural ? { width: natural.w, height: natural.h } : null, zoom: v ? { scale: +v.scale.toFixed(4), x: Math.round(v.x), y: Math.round(v.y) } : null, controls: ['zoom'] }),
     (c) => { if (c.zoom) { if (c.zoom.fit) setView(null); else setView({ scale: c.zoom.scale ?? v?.scale ?? 1, x: c.zoom.x ?? v?.x ?? 0, y: c.zoom.y ?? v?.y ?? 0 }); return true; } return false; });
-  return html`<div class="viewer viewer-2d" ref=${box} tabindex="0" data-viewer-input aria-label=${label ?? 'Image'} onPointerDown=${onDown} onDblClick=${() => (view ? setView(null) : natural && oneToOne())} onKeyDown=${onKey}>
+  return html`<div class="viewer viewer-2d" ref=${box} tabindex="0" data-viewer-input aria-label=${label ?? 'Image'} onDblClick=${() => { if (!touchedRecently()) fitOrActual(); }} onKeyDown=${onKey}>
     <${Msg} status=${status} error=${error} onRetry=${outside ? null : () => { setFailed(null); setNonce(nonce + 1); }} />
     <img key=${`${src}#${nonce}`} src=${src} draggable="false" alt="" style=${imageStyle()}
       onLoad=${async (e) => { const el = e.target; try { await el.decode(); setLoaded({ src, w: el.naturalWidth, h: el.naturalHeight }); } catch { setFailed(src); } }} onError=${() => setFailed(src)} />
@@ -91,6 +90,7 @@ export function ImageViewer({ src, crop, label, view: extView, onView, viewerId,
       <button class="tool" onClick=${() => setView(null)} title="Fit (0)">Fit</button>
       <button class="tool" onClick=${oneToOne} title="Actual size">1:1</button>
       <span class="tool-readout">${Math.round((v?.scale ?? 1) * 100)}%</span>
+      ${stage && html`<button class="tool icon" onClick=${() => stage.setFull(!stage.full)} aria-label=${stage.full ? 'Exit full screen' : 'Full screen'} title=${stage.full ? 'Exit full screen' : 'Full screen'}><${Icon} name=${stage.full ? 'collapse' : 'expand'} size=${14} /></button>`}
     </div>`}
   </div>`;
 }
@@ -137,9 +137,12 @@ export function ImageCompare({ a, b, labels, mark, control }) {
   const aligned = both && dimA?.size && dimB?.size && dimA.size[0] === dimB.size[0] && dimA.size[1] === dimB.size[1];
   const left = dimA?.error ? { ...a, status: 'invalid', error: dimA.error } : { ...a, sourceSize: dimA?.sourceSize };
   const right = dimB?.error ? { ...b, status: 'invalid', error: dimB.error } : { ...b, sourceSize: dimB?.sourceSize };
-  // Unaligned or partial images default to side by side unless the reviewer chose otherwise here;
-  // aligned images open in the remembered mode, else the divider.
-  const m = both ? control?.mode ?? mode ?? (aligned ? readPref(MODE_PREF, MODES.map(([k]) => k)) ?? 'divider' : 'side') : 'side';
+  // A pair opens in the mode the reviewer last chose in this browser, whatever its sizes; without
+  // one, same-size images open on the divider and others side by side. A partial pair is side by side.
+  const m = both ? control?.mode ?? mode ?? readPref(MODE_PREF, MODES.map(([k]) => k)) ?? (aligned ? 'divider' : 'side') : 'side';
+  // Toggle and divider zoom together, so flipping or switching between them keeps the detail in view.
+  const [zoom, setZoom] = useState(null);
+  useEffect(() => { setZoom(null); }, [key]);
   useEffect(() => { if (control?.divider != null) setDivider(Math.max(0, Math.min(100, control.divider))); if (control?.side) setShowB(control.side === 'b'); }, [control?.divider, control?.side]);
   const setMode = (x) => { setModeState(x); writePref(MODE_PREF, x); };
   // Inline, divider and toggle frames take the images' shape so neither letterboxes on a narrow
@@ -157,11 +160,11 @@ export function ImageCompare({ a, b, labels, mark, control }) {
     ${both && !aligned && dimA?.size && dimB?.size && html`<div class="muted small cmp-dims">${dimA.size.join('×')} vs ${dimB.size.join('×')}</div>`}
     <div class="cmp-stage">
     ${m === 'side' && html`<div class="cmp-side">
-      <div class="cmp-stage">${sideLabel(left, labels[0])}${left.status === 'ok' ? html`<${ImageViewer} src=${left.url} crop=${left.crop} view=${view} onView=${setView} />` : html`<${SideError} side=${left} />`}${modes(inFull)}</div>
-      <div>${sideLabel(right, labels[1])}${right.status === 'ok' ? html`<${ImageViewer} src=${right.url} crop=${right.crop} view=${view} onView=${setView} />` : html`<${SideError} side=${right} />`}</div>
+      <div class="cmp-stage">${sideLabel(left, labels[0])}${left.status === 'ok' ? html`<${ImageViewer} src=${left.url} crop=${left.crop} view=${view} onView=${setView} inComparison />` : html`<${SideError} side=${left} />`}${modes(inFull)}</div>
+      <div>${sideLabel(right, labels[1])}${right.status === 'ok' ? html`<${ImageViewer} src=${right.url} crop=${right.crop} view=${view} onView=${setView} inComparison />` : html`<${SideError} side=${right} />`}</div>
     </div>`}
-    ${m === 'divider' && html`<${Divider} a=${left} b=${right} labels=${labels} value=${divider} onChange=${setDivider} ratio=${inFull ? null : ratio} />`}
-    ${m === 'toggle' && html`<${Toggle} a=${left} b=${right} labels=${labels} showB=${showB} onFlip=${() => setShowB(!showB)} ratio=${inFull ? null : ratio} />`}
+    ${m === 'divider' && html`<${Divider} a=${left} b=${right} labels=${labels} value=${divider} onChange=${setDivider} ratio=${inFull ? null : ratio} zoom=${zoom} setZoom=${setZoom} />`}
+    ${m === 'toggle' && html`<${Toggle} a=${left} b=${right} labels=${labels} showB=${showB} onFlip=${() => setShowB(!showB)} ratio=${inFull ? null : ratio} zoom=${zoom} setZoom=${setZoom} />`}
     ${m !== 'side' && modes(inFull)}
     </div>
   </div>`;
@@ -182,32 +185,77 @@ function ComparisonImage({ side, label, style }) {
     crop=${side.crop} size=${side.sourceSize} label=${label} style=${style} />` : null;
 }
 
+// The zoom of a toggle or divider frame: at fit the picture fills the frame (`zoom` null); zoomed,
+// it never leaves a gap at an edge. Returns the layer's transform, a Fit button while zoomed, and
+// the +, - and 0 keys.
+function useFrameZoom(box, zoom, setZoom, { tap, drag }) {
+  const current = zoom ?? { scale: 1, x: 0, y: 0 };
+  const settle = (v) => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r || v.scale <= 1.001) return setZoom(null);
+    const clamp = (p, size) => Math.min(0, Math.max(size - size * v.scale, p));
+    setZoom({ scale: v.scale, x: clamp(v.x, r.width), y: clamp(v.y, r.height) });
+  };
+  usePointerGestures(box, { view: () => current, setView: settle, min: 1, tap, drag, ignore: '.viewer-tools' });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    // Ctrl/⌘ with the wheel (a trackpad pinch) zooms; a slide pans once zoomed and otherwise
+    // scrolls the page as usual.
+    const wheel = (e) => {
+      const r = el.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); settle(zoomView(current, wheelZoom(e), e.clientX - r.left, e.clientY - r.top, 1)); }
+      else if (zoom) { e.preventDefault(); const [dx, dy] = wheelPan(e); settle({ ...current, x: current.x - dx, y: current.y - dy }); }
+    };
+    const pinch = pinchHandlers((factor, e) => { const r = el.getBoundingClientRect(); settle(zoomView(current, factor, e.clientX - r.left, e.clientY - r.top, 1)); });
+    el.addEventListener('wheel', wheel, { passive: false });
+    for (const [name, handler] of Object.entries(pinch)) el.addEventListener(name, handler);
+    return () => { el.removeEventListener('wheel', wheel); for (const [name, handler] of Object.entries(pinch)) el.removeEventListener(name, handler); };
+  });
+  const middle = () => { const r = box.current.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
+  return {
+    style: zoom ? `transform: translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` : '',
+    fit: zoom && html`<div class="viewer-tools"><button class="tool" onClick=${(e) => { e.stopPropagation(); setZoom(null); }} title="Fit (0)">Fit</button><span class="tool-readout">${Math.round(zoom.scale * 100)}%</span></div>`,
+    key: (e) => {
+      if (e.key === '+' || e.key === '=') settle(zoomView(current, 1.25, ...middle(), 1));
+      else if (e.key === '-') settle(zoomView(current, 0.8, ...middle(), 1));
+      else if (e.key === '0') setZoom(null);
+      else return;
+      e.preventDefault(); e.stopPropagation();
+    },
+  };
+}
+
 // Toggle: one frame showing one side; clicking or tapping the image (or Space/Enter on it) shows the other.
-function Toggle({ a, b, labels, showB, onFlip, ratio }) {
+// Two fingers (or a pinch, Ctrl/⌘ with the wheel) zoom it, a drag pans once zoomed.
+function Toggle({ a, b, labels, showB, onFlip, ratio, zoom, setZoom }) {
+  const box = useRef();
   const [label, other] = showB ? [labels[1], labels[0]] : [labels[0], labels[1]];
   const side = showB ? b : a;
+  const layer = useFrameZoom(box, zoom, setZoom, { tap: onFlip });
   return html`<div class="cmp-one">
     <div class="toggle-caps">${sideLabel(side, label)}</div>
-    <div class="frame flip" role="button" tabindex="0" aria-pressed=${showB} aria-label=${`Showing ${label}. Show ${other}`} title=${`Show ${other}`} style=${ratio ? `aspect-ratio: ${ratio}` : ''}
-      onClick=${onFlip} onKeyDown=${(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) onFlip(); } }}>
-      <${ComparisonImage} side=${side} label=${label} />
+    <div class="frame flip" ref=${box} role="button" tabindex="0" aria-pressed=${showB} aria-label=${`Showing ${label}. Show ${other}`} title=${`Show ${other}`} style=${ratio ? `aspect-ratio: ${ratio}` : ''}
+      onKeyDown=${(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) onFlip(); } else layer.key(e); }}>
+      <div class="zoom-layer" style=${layer.style}><${ComparisonImage} side=${side} label=${label} /></div>
+      ${layer.fit}
       <span class="frame-tag" aria-hidden="true"><span class=${`ab${showB ? '' : ' on'}`}></span><span class=${`ab${showB ? ' on' : ''}`}></span>${label}</span>
       <span class="frame-hint" aria-hidden="true">${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to show ${other}</span>
     </div>
   </div>`;
 }
 
-function Divider({ a, b, labels, value, onChange, ratio }) {
+// Divider: one finger or the mouse drags the divider (a tap places it); two fingers (or a pinch,
+// Ctrl/⌘ with the wheel) zoom both sides together, and a slide pans them once zoomed.
+function Divider({ a, b, labels, value, onChange, ratio, zoom, setZoom }) {
   const box = useRef();
-  const drag = useRef(null);
   const set = (e) => { const r = box.current.getBoundingClientRect(); onChange(Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100))); };
+  const layer = useFrameZoom(box, zoom, setZoom, { tap: set, drag: set });
   return html`<div class="cmp-one"><div class="slider-caps">${sideLabel(a, labels[0])}${sideLabel(b, labels[1])}</div>
-    <div class="slider" ref=${box} style=${ratio ? `aspect-ratio: ${ratio}` : ''}
-      onPointerDown=${(e) => { drag.current = { x: e.clientX, moved: false }; box.current.setPointerCapture(e.pointerId); }}
-      onPointerMove=${(e) => { if (!drag.current) return; if (Math.abs(e.clientX - drag.current.x) > 4) drag.current.moved = true; if (drag.current.moved) set(e); }}
-      onPointerUp=${(e) => { if (drag.current && !drag.current.moved) set(e); drag.current = null; }} onPointerCancel=${() => { drag.current = null; }}>
-      <${ComparisonImage} side=${a} label=${labels[0]} />
-      <${ComparisonImage} side=${b} label=${labels[1]} style=${`clip-path: inset(0 0 0 ${value}%)`} />
+    <div class="slider" ref=${box} style=${ratio ? `aspect-ratio: ${ratio}` : ''}>
+      <div class="zoom-layer" style=${layer.style}><${ComparisonImage} side=${a} label=${labels[0]} /></div>
+      <div class="split-layer" style=${`clip-path: inset(0 0 0 ${value}%)`}><div class="zoom-layer" style=${layer.style}><${ComparisonImage} side=${b} label=${labels[1]} /></div></div>
+      ${layer.fit}
       <div class="slider-bar" style=${`left:${value}%`}></div>
       <div class="slider-handle" role="slider" tabindex="0" aria-label=${`Divider: ${labels[0]} left, ${labels[1]} right`} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(value)} style=${`left:${value}%`}
         onKeyDown=${(e) => { const d = e.key === 'ArrowLeft' ? -5 : e.key === 'ArrowRight' ? 5 : e.key === 'Home' ? -100 : e.key === 'End' ? 100 : 0; if (d) { onChange(Math.max(0, Math.min(100, value + d))); e.preventDefault(); e.stopPropagation(); } }}></div>
