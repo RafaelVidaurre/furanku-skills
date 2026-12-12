@@ -11,6 +11,7 @@ import * as Layer from "effect/Layer"
 import type * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import { createServer } from "node:http"
+import { gzipSync } from "node:zlib"
 import { fail, isToolError, type ToolError, toolError } from "../../kernel/errors.ts"
 
 /** A request as route handlers see it. */
@@ -71,6 +72,26 @@ const fromPlatform = (request: HttpServerRequest.HttpServerRequest): Request => 
   }
 }
 
+// Text answers (the action results, some over a megabyte) travel compressed when the client takes
+// gzip: on a phone or a slow link that is most of their time. Files and byte ranges go as they are.
+const COMPRESSIBLE = /^(application\/json|text\/|image\/svg\+xml)/
+const MIN_COMPRESSED = 1024
+
+/** The answer gzipped, when the client accepts that and it is worth it; else the answer as it is. */
+export const compressed = (response: Response, acceptEncoding: string | undefined): Response => {
+  const body = response.body
+  if (response.status === 206 || response.headers["content-encoding"] !== undefined || !/\bgzip\b/.test(acceptEncoding ?? "")) return response
+  if (!COMPRESSIBLE.test(response.headers["content-type"] ?? "")) return response
+  const bytes = body.kind === "text" ? Buffer.from(body.text, "utf8") : body.kind === "bytes" ? body.bytes : null
+  if (bytes === null || bytes.length < MIN_COMPRESSED) return response
+  const etag = response.headers.etag
+  return {
+    status: response.status,
+    headers: { ...response.headers, "content-encoding": "gzip", vary: "accept-encoding", ...(etag === undefined ? {} : { etag: etag.replace(/"$/, "-gzip\"") }) },
+    body: { kind: "bytes", bytes: gzipSync(bytes) }
+  }
+}
+
 const toPlatform = (response: Response) => {
   const { "content-type": contentType, ...headers } = response.headers
   const options = { status: response.status, headers, ...(contentType === undefined ? {} : { contentType }) }
@@ -95,7 +116,7 @@ const platformApp = (handler: Handler, onError: ErrorResponse) =>
       Effect.catch((error) => Effect.succeed(onError(error))),
       Effect.catchCause((cause) => Effect.succeed(onError(toolError("internal", Cause.pretty(cause)))))
     )
-    return yield* toPlatform(answered).pipe(
+    return yield* toPlatform(compressed(answered, request.headers["accept-encoding"])).pipe(
       // The file vanished between the lookup and the read.
       Effect.catch(() => toPlatform(onError(toolError("not_found", "not found"))).pipe(Effect.orDie))
     )

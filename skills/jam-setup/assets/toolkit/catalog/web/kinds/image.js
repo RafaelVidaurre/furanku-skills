@@ -9,6 +9,7 @@ import { sideLabel, SideError } from '../compare.js';
 import { SpriteCompare, SpriteThumb, SpriteViewer } from './sprite.js';
 import { wheelZoom, wheelPan, pinchHandlers, usePointerGestures, touchedRecently, zoomView } from '../gestures.js';
 import { TrimmedImage } from './trim.js';
+import { useImage, widthFor } from '../images.js';
 import { cropFits, CroppedImage } from './crop.js';
 
 // ---------- 2D image: fit, zoom around pointer, pan, 1:1; controlled or uncontrolled view ----------
@@ -19,20 +20,23 @@ export function ImageViewer({ src, crop, label, view: extView, onView, viewerId,
   // A single image on a page whose stage can fill the screen offers that; a comparison has its own button.
   const stageFull = useContext(StageFullscreen);
   const stage = inComparison ? null : stageFull;
-  const [loaded, setLoaded] = useState({ src: null });
-  const [failed, setFailed] = useState(null);
   const [nonce, setNonce] = useState(0);
   const [localView, setLocalView] = useState(null);
-  const source = loaded.src === src ? loaded : null;
-  const outside = crop && source && !cropFits(crop, source.w, source.h);
-  const natural = outside ? null : crop && source ? { w: crop[2], h: crop[3] } : source;
-  const error = outside ? `Crop lies outside the ${source.w}×${source.h} image`
-    : failed === src ? 'Image could not be decoded or loaded' : null;
-  const status = error ? 'error' : natural ? 'ready' : 'loading';
   const view = extView !== undefined ? extView : localView;
   const setView = onView ?? setLocalView;
   const [, force] = useState(0);
   useEffect(() => { const ro = new ResizeObserver(() => force((n) => n + 1)); ro.observe(box.current); return () => ro.disconnect(); }, []);
+  // The picture is fetched as wide as it is drawn (see images.js); `pixels` is set below, once the
+  // view is known, and the first render only measures.
+  const [pixels, setPixels] = useState(undefined);
+  const picture = useImage(src, pixels, nonce);
+  const source = picture.picture;
+  const outside = crop && source && !cropFits(crop, source.w, source.h);
+  const natural = outside ? null : crop && source ? { w: crop[2], h: crop[3] } : source && { w: source.w, h: source.h };
+  const failed = !source && picture.error;
+  const error = outside ? `Crop lies outside the ${source.w}×${source.h} image`
+    : failed ? 'Image could not be decoded or loaded' : null;
+  const status = error ? 'error' : natural ? 'ready' : 'loading';
   useEffect(() => { onStatus?.(status); }, [status]);
   const fit = () => {
     if (!natural || !box.current) return null;
@@ -48,8 +52,18 @@ export function ImageViewer({ src, crop, label, view: extView, onView, viewerId,
     const pixelated = v.scale > 1 ? '; image-rendering: pixelated' : '';
     const [x, y, w, h] = crop ?? [0, 0, source.w, source.h];
     const clip = crop ? `; clip-path: inset(${y}px ${source.w - x - w}px ${source.h - y - h}px ${x}px)` : '';
-    return `transform: translate(${v.x - x * v.scale}px, ${v.y - y * v.scale}px) scale(${v.scale}); opacity: 1${pixelated}${clip}`;
+    // A copy is laid out at the original's size, so every position stays in the original's pixels.
+    return `width: ${source.w}px; height: ${source.h}px; transform: translate(${v.x - x * v.scale}px, ${v.y - y * v.scale}px) scale(${v.scale}); opacity: 1${pixelated}${clip}`;
   };
+  // How many device pixels the whole picture spans as drawn; before it is known, about the box's width.
+  useEffect(() => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r?.width) return;
+    const dpr = window.devicePixelRatio || 1;
+    const want = Math.ceil((v && source ? v.scale * source.w : r.width) * dpr);
+    // Only a change of copy width matters: zooming within one does not render again.
+    if (pixels === undefined || widthFor(want) !== widthFor(pixels)) setPixels(want);
+  });
   const center = () => { const r = box.current.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
   const zoomAt = (factor, cx, cy) => { if (!v) return; const scale = Math.min(32, Math.max(0.05, v.scale * factor)); const k = scale / v.scale; setView({ scale, x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k }); };
   const oneToOne = () => { const [cx, cy] = center(); setView({ scale: 1, x: cx - natural.w / 2, y: cy - natural.h / 2 }); };
@@ -79,13 +93,13 @@ export function ImageViewer({ src, crop, label, view: extView, onView, viewerId,
     else return;
     e.preventDefault(); e.stopPropagation();
   };
-  const stateError = outside ? error : failed === src ? `Failed to load ${shows?.path ?? src}` : null;
-  useViewer(viewerId, () => ({ kind: 'image', status, error: stateError, shows, ...(crop ? { crop } : {}), natural: natural ? { width: natural.w, height: natural.h } : null, zoom: v ? { scale: +v.scale.toFixed(4), x: Math.round(v.x), y: Math.round(v.y) } : null, controls: ['zoom'] }),
+  const stateError = outside ? error : failed ? `Failed to load ${shows?.path ?? src}` : null;
+  // An agent's capture waits for the picture it asked for, not a copy shown meanwhile.
+  useViewer(viewerId, () => ({ kind: 'image', status: status === 'ready' && picture.loading ? 'loading' : status, error: stateError, shows, ...(crop ? { crop } : {}), natural: natural ? { width: natural.w, height: natural.h } : null, zoom: v ? { scale: +v.scale.toFixed(4), x: Math.round(v.x), y: Math.round(v.y) } : null, controls: ['zoom'] }),
     (c) => { if (c.zoom) { if (c.zoom.fit) setView(null); else setView({ scale: c.zoom.scale ?? v?.scale ?? 1, x: c.zoom.x ?? v?.x ?? 0, y: c.zoom.y ?? v?.y ?? 0 }); return true; } return false; });
   return html`<div class="viewer viewer-2d" ref=${box} tabindex="0" data-viewer-input aria-label=${label ?? 'Image'} onDblClick=${() => { if (!touchedRecently()) fitOrActual(); }} onKeyDown=${onKey}>
-    <${Msg} status=${status} error=${error} onRetry=${outside ? null : () => { setFailed(null); setNonce(nonce + 1); }} />
-    <img key=${`${src}#${nonce}`} src=${src} draggable="false" alt="" style=${imageStyle()}
-      onLoad=${async (e) => { const el = e.target; try { await el.decode(); setLoaded({ src, w: el.naturalWidth, h: el.naturalHeight }); } catch { setFailed(src); } }} onError=${() => setFailed(src)} />
+    <${Msg} status=${status} error=${error} onRetry=${outside ? null : () => setNonce(nonce + 1)} />
+    ${source && html`<img key=${src} src=${source.src} draggable="false" alt="" style=${imageStyle()} />`}
     ${natural && html`<div class="viewer-tools">
       <button class="tool" onClick=${() => setView(null)} title="Fit (0)">Fit</button>
       <button class="tool" onClick=${oneToOne} title="Actual size">1:1</button>
@@ -102,7 +116,6 @@ export function ImageViewer({ src, crop, label, view: extView, onView, viewerId,
 const MODES = [['side', 'Side by side', 'sideBySide'], ['divider', 'Divider', 'split'], ['toggle', 'Toggle', 'swap']];
 const MODE_PREF = 'image-compare-mode';
 export function ImageCompare({ a, b, labels, mark, control }) {
-  const [dims, setDims] = useState({});
   const [mode, setModeState] = useState(null);
   const [divider, setDivider] = useState(50);
   const [showB, setShowB] = useState(true);
@@ -112,46 +125,38 @@ export function ImageCompare({ a, b, labels, mark, control }) {
   const setFull = stage ? stage.setFull : setOwnFull;
   const [view, setView] = useState(null);
   const key = JSON.stringify([a.url, a.crop, b.url, b.crop]);
-  useEffect(() => {
-    let live = true;
-    for (const [k, side] of [['a', a], ['b', b]]) {
-      if (side.status !== 'ok') continue;
-      const image = new Image();
-      const set = (value) => { if (live) setDims((d) => ({ ...(d.key === key ? d : { key }), [k]: value })); };
-      image.onload = () => {
-        const sourceSize = [image.naturalWidth, image.naturalHeight];
-        if (side.crop && !cropFits(side.crop, ...sourceSize)) {
-          set({ error: `Crop lies outside the ${sourceSize.join('×')} image` });
-        } else {
-          set({ sourceSize, size: side.crop?.slice(2) ?? sourceSize });
-        }
-      };
-      image.onerror = () => set({ error: 'Image could not be decoded or loaded' });
-      image.src = side.url;
-    }
-    return () => { live = false; };
-  }, [key, a.status, b.status]);
-  const dimA = dims.key === key ? dims.a : null;
-  const dimB = dims.key === key ? dims.b : null;
-  const both = a.status === 'ok' && b.status === 'ok' && !dimA?.error && !dimB?.error;
-  const aligned = both && dimA?.size && dimB?.size && dimA.size[0] === dimB.size[0] && dimA.size[1] === dimB.size[1];
-  const left = dimA?.error ? { ...a, status: 'invalid', error: dimA.error } : { ...a, sourceSize: dimA?.sourceSize };
-  const right = dimB?.error ? { ...b, status: 'invalid', error: dimB.error } : { ...b, sourceSize: dimB?.sourceSize };
-  // A pair opens in the mode the reviewer last chose in this browser, whatever its sizes; without
-  // one, same-size images open on the divider and others side by side. A partial pair is side by side.
-  const m = both ? control?.mode ?? mode ?? readPref(MODE_PREF, MODES.map(([k]) => k)) ?? (aligned ? 'divider' : 'side') : 'side';
   // Toggle and divider zoom together, so flipping or switching between them keeps the detail in view.
   const [zoom, setZoom] = useState(null);
   useEffect(() => { setZoom(null); }, [key]);
+  // Each side is fetched about as wide as the window shows it (see images.js); its size is the original's.
+  const pixels = Math.ceil(window.innerWidth * (window.devicePixelRatio || 1) * (zoom?.scale ?? 1));
+  const pictureA = useImage(a.status === 'ok' ? a.url : null, pixels);
+  const pictureB = useImage(b.status === 'ok' ? b.url : null, pixels);
+  const dimsOf = (side, picture) => {
+    if (side.status !== 'ok') return null;
+    if (!picture.picture) return picture.error ? { error: 'Image could not be decoded or loaded' } : null;
+    const sourceSize = [picture.picture.w, picture.picture.h];
+    if (side.crop && !cropFits(side.crop, ...sourceSize)) return { error: `Crop lies outside the ${sourceSize.join('×')} image` };
+    return { sourceSize, size: side.crop?.slice(2) ?? sourceSize, src: picture.picture.src };
+  };
+  const dimA = dimsOf(a, pictureA);
+  const dimB = dimsOf(b, pictureB);
+  const both = a.status === 'ok' && b.status === 'ok' && !dimA?.error && !dimB?.error;
+  const aligned = both && dimA?.size && dimB?.size && dimA.size[0] === dimB.size[0] && dimA.size[1] === dimB.size[1];
+  const left = dimA?.error ? { ...a, status: 'invalid', error: dimA.error } : { ...a, sourceSize: dimA?.sourceSize, src: dimA?.src };
+  const right = dimB?.error ? { ...b, status: 'invalid', error: dimB.error } : { ...b, sourceSize: dimB?.sourceSize, src: dimB?.src };
+  // A pair opens in the mode the reviewer last chose in this browser, whatever its sizes; without
+  // one, same-size images open on the divider and others side by side. A partial pair is side by side.
+  const m = both ? control?.mode ?? mode ?? readPref(MODE_PREF, MODES.map(([k]) => k)) ?? (aligned ? 'divider' : 'side') : 'side';
   useEffect(() => { if (control?.divider != null) setDivider(Math.max(0, Math.min(100, control.divider))); if (control?.side) setShowB(control.side === 'b'); }, [control?.divider, control?.side]);
   const setMode = (x) => { setModeState(x); writePref(MODE_PREF, x); };
   // Inline, divider and toggle frames take the images' shape so neither letterboxes on a narrow
   // screen; full screen fills the window instead.
   const ratio = aligned ? `${dimA.size[0]} / ${dimA.size[1]}` : null;
   useEffect(() => {
-    mark('a')(left.status !== 'ok' ? 'error' : dimA?.size ? 'ready' : 'loading');
-    mark('b')(right.status !== 'ok' ? 'error' : dimB?.size ? 'ready' : 'loading');
-  }, [left.status, right.status, dimA, dimB]);
+    mark('a')(left.status !== 'ok' ? 'error' : dimA?.size && !pictureA.loading ? 'ready' : 'loading');
+    mark('b')(right.status !== 'ok' ? 'error' : dimB?.size && !pictureB.loading ? 'ready' : 'loading');
+  }, [left.status, right.status, !!dimA?.size, !!dimB?.size, pictureA.loading, pictureB.loading]);
   const modes = (inFull) => html`<div class="cmp-modes">
     <span role="radiogroup" aria-label="Comparison mode">${MODES.map(([k, l, icon]) => html`<button role="radio" aria-checked=${m === k} aria-label=${l} data-tip=${l} class=${m === k ? 'on' : ''} disabled=${k !== 'side' && !both} onClick=${() => setMode(k)}><${Icon} name=${icon} size=${15} /></button>`)}</span>
     <button class="full-btn" onClick=${() => setFull(!inFull)} aria-label=${inFull ? 'Exit full screen' : 'Full screen'} data-tip=${inFull ? 'Exit full screen' : 'Full screen'}><${Icon} name=${inFull ? 'collapse' : 'expand'} size=${15} /></button>
@@ -179,9 +184,11 @@ function FullScreen({ onClose, children }) {
     <div class="compare-body">${children}</div></div></div>`;
 }
 
+// Drawn from the loaded picture (a copy, laid out at the original's size), once there is one.
 function ComparisonImage({ side, label, style }) {
-  if (!side.crop) return html`<img class="comparison-image" src=${side.url} alt=${label} draggable="false" style=${style} />`;
-  return side.sourceSize ? html`<${CroppedImage} className="comparison-image" src=${side.url}
+  if (!side.src) return null;
+  if (!side.crop) return html`<img class="comparison-image" src=${side.src} alt=${label} draggable="false" style=${style} />`;
+  return side.sourceSize ? html`<${CroppedImage} className="comparison-image" src=${side.src}
     crop=${side.crop} size=${side.sourceSize} label=${label} style=${style} />` : null;
 }
 
@@ -271,7 +278,8 @@ registerMediaKind('image', {
   viewer: ({ media, label, ...rest }) => media.sheet
     ? html`<${SpriteViewer} src=${media.url} sheet=${media.sheet} label=${label ?? media.id} ...${rest} />`
     : html`<${ImageViewer} src=${media.url} crop=${media.crop} label=${label ?? media.id} ...${rest} />`,
-  thumbnail: ({ asset }) => asset.sheet ? html`<${SpriteThumb} asset=${asset} />` : html`<${TrimmedImage} key=${JSON.stringify([asset.url, asset.crop])} src=${asset.url} crop=${asset.crop} />`,
+  // A tile asks for a copy about its own size; a card that fills its box, for a screen-sized one.
+  thumbnail: ({ asset, size, fill }) => asset.sheet ? html`<${SpriteThumb} asset=${asset} />` : html`<${TrimmedImage} key=${JSON.stringify([asset.url, asset.crop])} src=${asset.url} crop=${asset.crop} width=${fill ? widthFor(400 * (window.devicePixelRatio || 1)) : widthFor((size ?? 64) * (window.devicePixelRatio || 1))} />`,
   compare: (props) => (props.a.sheet || props.b.sheet ? html`<${SpriteCompare} ...${props} />` : html`<${ImageCompare} ...${props} />`),
   components: { ImageViewer, SpriteViewer },
 });

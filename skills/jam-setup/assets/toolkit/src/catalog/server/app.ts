@@ -3,13 +3,17 @@
 // catalog's own confinement.
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
+import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
+import * as fsp from "node:fs/promises"
 import * as nodePath from "node:path"
 import { decode } from "../../kernel/decode.ts"
 import { fail, type ToolError } from "../../kernel/errors.ts"
 import type { Catalog } from "../Catalog.ts"
+import { LOCAL_DIR } from "../records/layout.ts"
 import { isViewerAction, viewerActionInfo } from "../viewerActions.ts"
 import { bytesResponse, confined, fileResponse } from "./files.ts"
+import { copyWidth, type ImageCopies, imageCopies } from "./imageCopies.ts"
 import type { Handler, Request, Response } from "./http.ts"
 import type { Renderer } from "./Renderer.ts"
 import { type AllowedOrigins, NO_ORIGINS } from "./origins.ts"
@@ -25,6 +29,8 @@ export interface AppConfig {
   readonly identity: { readonly pid: number; readonly toolkit: string; readonly root: string }
   /** Origins admitted besides this machine's (`--allow-origin`). */
   readonly allowed?: AllowedOrigins
+  /** Where smaller copies of large images are kept; default `.catalog/.local/media-copies` under the root. */
+  readonly copies?: ImageCopies
 }
 
 const TYPES: Readonly<Record<string, string>> = {
@@ -89,8 +95,23 @@ export const makeHandler = (catalog: Catalog["Service"], renderer: Renderer["Ser
     return bytesResponse(request, module.bytes, { "content-type": SCRIPT, etag: `"${module.sha256}"`, "cache-control": "no-cache", "content-security-policy": SCRIPT_CSP })
   }
 
-  const frozen = (request: Request, media: { readonly bytes: Uint8Array; readonly mime: string | undefined; readonly sha256: string }): Response =>
-    bytesResponse(request, media.bytes, { "content-type": media.mime ?? "application/octet-stream", etag: `"${media.sha256}"`, "cache-control": IMMUTABLE, "content-security-policy": MEDIA_CSP })
+  const copies = config.copies ?? imageCopies(nodePath.join(config.identity.root, LOCAL_DIR, "media-copies"))
+  /**
+   * The smaller copy `?w=` asks for, or null to serve the original. A copy that fails to be made is
+   * no error for the page: it gets the original.
+   */
+  const copyFor = (request: Request, mime: string, key: string, read: () => Promise<Uint8Array>, cache: string): Effect.Effect<Response | null> => {
+    const width = copyWidth(request.query.get("w"), mime)
+    if (width === null) return Effect.succeed(null)
+    return Effect.tryPromise(() => copies.get(key, mime, width, read)).pipe(
+      Effect.map((copy) => copy && bytesResponse(request, copy.bytes, { "content-type": copy.mime, etag: `"${createHash("sha256").update(key).digest("hex").slice(0, 32)}-w${width}"`, "cache-control": cache, "content-security-policy": MEDIA_CSP, "x-source-size": copy.source.join("x") })),
+      Effect.orElseSucceed(() => null)
+    )
+  }
+
+  const frozen = (request: Request, media: { readonly bytes: Uint8Array; readonly mime: string | undefined; readonly sha256: string }): Effect.Effect<Response> =>
+    Effect.map(copyFor(request, media.mime ?? "", media.sha256, () => Promise.resolve(media.bytes), IMMUTABLE), (copy) =>
+      copy ?? bytesResponse(request, media.bytes, { "content-type": media.mime ?? "application/octet-stream", etag: `"${media.sha256}"`, "cache-control": IMMUTABLE, "content-security-policy": MEDIA_CSP }))
 
   /** The three identifiers of a submitted file's address, each one path segment. */
   const three = (rest: string): Effect.Effect<readonly [string, string, string] | null, ToolError> =>
@@ -127,17 +148,19 @@ export const makeHandler = (catalog: Catalog["Service"], renderer: Renderer["Ser
         const asset = yield* catalog.assetFile(path.slice("/media/asset/".length), request.query.get("file"))
         // The address carries the file's version: that exact answer never changes.
         const pinned = request.query.get("v") === asset.version
+        const copy = request.query.get("file") === null ? yield* copyFor(request, asset.mime, `${asset.file}\n${asset.version}`, async () => new Uint8Array(await fsp.readFile(asset.file)), pinned ? IMMUTABLE : "no-cache") : null
+        if (copy) return copy
         return fileResponse(request, asset.file, asset.size, { "content-type": asset.mime, "cache-control": pinned ? IMMUTABLE : "no-cache", "content-security-policy": MEDIA_CSP })
       }
       const snapshot = under("/media/snapshot/")
       if (snapshot !== null) {
         const ids = yield* three(snapshot)
-        return ids === null ? NOT_FOUND : frozen(request, yield* catalog.snapshotMedia(ids[0], ids[1], ids[2], request.query.get("leaf") ?? "", request.query.get("file")))
+        return ids === null ? NOT_FOUND : yield* frozen(request, yield* catalog.snapshotMedia(ids[0], ids[1], ids[2], request.query.get("leaf") ?? "", request.query.get("file")))
       }
       const before = under("/media/before/")
       if (before !== null) {
         const ids = yield* three(before)
-        return ids === null ? NOT_FOUND : frozen(request, yield* catalog.beforeMedia(ids[0], ids[1], ids[2], request.query.get("file")))
+        return ids === null ? NOT_FOUND : yield* frozen(request, yield* catalog.beforeMedia(ids[0], ids[1], ids[2], request.query.get("file")))
       }
       // Trusted project code for the page, by declared name only: no path is ever taken from the address.
       const module = under("/project/module/")

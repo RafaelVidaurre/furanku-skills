@@ -278,7 +278,7 @@ export function Thumb({ asset, size = 40, label, fill, pixel }) {
   if (asset.state && asset.state !== 'ok') return html`<span class=${`thumb err${fill ? ' fill' : ''}`} style=${style} title=${asset.error ?? asset.state}><${Icon} name="warn" size=${Math.min(18, size / 2 || 18)} /></span>`;
   const kind = mediaKind(asset.kind);
   if (!kind?.thumbnail) return html`<span class=${`thumb plain${fill ? ' fill' : ''}`} style=${style} title=${kindLabel(asset.kind)}><${Icon} path=${kind?.icon} name="file" size=${Math.min(22, size / 2 || 22)} /></span>`;
-  return html`<span class=${`thumb${fill ? ' fill' : ''}${(pixel ?? pixelArt(null)) ? ' pixel' : ''}`} style=${style}><${kind.thumbnail} asset=${asset} size=${size} /></span>`;
+  return html`<span class=${`thumb${fill ? ' fill' : ''}${(pixel ?? pixelArt(null)) ? ' pixel' : ''}`} style=${style}><${kind.thumbnail} asset=${asset} size=${size} fill=${!!fill} /></span>`;
 }
 export function CopyId({ id, label }) {
   return html`<button class="id" title="Copy reference" onClick=${() => { navigator.clipboard?.writeText(id).then(() => toast(`Copied ${id}`), () => toast(`Copy failed; select ${id}`, 'err')); }}>${label ?? id}<${Icon} name="copy" size=${11} /></button>`;

@@ -24,9 +24,11 @@
     "dompurify": "3.4.17",
     "effect": "4.1.4",
     "htm": "3.1.1",
+    "jpeg-js": "0.4.4",
     "marked": "18.2.0",
     "overmaind": "https://github.com/RafaelVidaurre/overmaind/releases/download/v0.22.0/overmaind-0.22.0.tgz",
     "playwright": "1.65.0",
+    "pngjs": "7.0.0",
     "preact": "11.2.0",
     "three": "0.187.0",
     "yaml": "2.9.1"
