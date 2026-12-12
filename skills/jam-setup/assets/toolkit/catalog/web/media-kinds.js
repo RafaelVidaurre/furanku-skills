@@ -5,7 +5,8 @@
 //     icon,       // SVG path data for a 20×20 glyph (optional)
 //     viewer,     // component: ({ media, viewerId, shows, label, onStatus, context, ... }) => markup
 //     controls,   // the control names its viewer's state lists (optional)
-//     thumbnail,  // component: ({ asset, size }) => markup shown inside a square thumbnail
+//     thumbnail,  // component: ({ asset, size, fill }) => markup shown inside a square thumbnail
+//     preload,    // (media) => void: fetch ahead what its viewer will need (optional)
 //     compare,    // component: ({ a, b, labels, mark, control, camera, state, apiRef }) => markup
 //     capture,    // { renderer: string | (state) => string, blocked?: (state) => string | null }
 //   });

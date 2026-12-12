@@ -84,7 +84,9 @@ export interface MediaKindDefinition {
   /** The control names its viewer's state lists. `registerMediaKind` throws for `session`, `select` or `inspector`. */
   readonly controls?: ReadonlyArray<string>
   /** Drawn inside the square thumbnail; without it the kind's icon is shown. */
-  readonly thumbnail?: Component<{ readonly asset: MediaRef; readonly size: number }>
+  readonly thumbnail?: Component<{ readonly asset: MediaRef; readonly size: number; readonly fill: boolean }>
+  /** Fetch ahead what the viewer will need for media the reviewer is likely to open next. */
+  readonly preload?: (media: MediaRef) => void
   /** Both sides of a comparison; without it the viewer is shown twice, side by side. */
   readonly compare?: Component<{
     readonly a: CompareSide

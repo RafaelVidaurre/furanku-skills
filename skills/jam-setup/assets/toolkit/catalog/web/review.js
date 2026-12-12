@@ -1,5 +1,4 @@
 import { html, useState, useRef, useEffect, useQuery, write, href, withQuery, entityHref, ago, Icon, Person, Verdict, VerdictBar, VERDICT, STATE_LABEL, useDraft, useDialog, useUnsaved, ownsArrows, readPref, writePref, toast, newRequestId, ErrorLine, shortHash, CopyId, replace, parseHash, isTyping, scopes, scopeOf, defaultScope, pixelArt, Thumb } from './core.js';
-import { preloadImage, widthFor } from './images.js';
 import { MediaViewer, UnavailableViewer, StageFullscreen } from './viewers.js';
 import { mediaKind } from './media-kinds.js';
 import { PreviewHost } from './previews.js';
@@ -319,11 +318,10 @@ function ViewGallery({ item, views, view, setView, label }) {
   useEffect(() => {
     const at = views.indexOf(view);
     if (at < 0) return;
-    const width = widthFor(window.innerWidth * (window.devicePixelRatio || 1));
     for (const v of [views[at + 1], views[at - 1]]) {
       const p = v && item.parts.find((x) => x.id === v.part);
       const leaves = !p?.leaves ? [] : v.leaf ? p.leaves.filter((x) => x.key === v.leaf) : p.leaves;
-      for (const l of leaves) if (l.kind === 'image' && !l.sheet && l.url && l.status === 'ok') preloadImage(l.url, width);
+      for (const l of leaves) if (l.url && l.status === 'ok') mediaKind(l.kind)?.preload?.(l);
     }
   }, [view, views]);
   const tile = (v) => { const thumb = thumbOf(item, v); return html`<button key=${v.id} role="tab" aria-selected=${v === view} tabindex=${v === view ? 0 : -1} class=${`tile view-tile${thumb ? ' has-thumb' : ''}${v === view ? ' on' : ''}`} onClick=${() => v !== view && setView(v.id)}>${thumb && html`<${Thumb} asset=${thumb} size=${64} pixel=${false} />`}<span class="view-tile-l">${v.before && html`<span class="view-cmp" title=${`${v.before.label} / ${v.afterLabel} comparison`}><${Icon} name="split" size=${11} /></span>`}${label(v)}</span></button>`; };

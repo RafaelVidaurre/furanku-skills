@@ -9,7 +9,7 @@ import { sideLabel, SideError } from '../compare.js';
 import { SpriteCompare, SpriteThumb, SpriteViewer } from './sprite.js';
 import { wheelZoom, wheelPan, pinchHandlers, usePointerGestures, touchedRecently, zoomView } from '../gestures.js';
 import { TrimmedImage } from './trim.js';
-import { useImage, widthFor } from '../images.js';
+import { preloadImage, useImage, widthFor } from '../images.js';
 import { cropFits, CroppedImage } from './crop.js';
 
 // ---------- 2D image: fit, zoom around pointer, pan, 1:1; controlled or uncontrolled view ----------
@@ -280,6 +280,8 @@ registerMediaKind('image', {
     : html`<${ImageViewer} src=${media.url} crop=${media.crop} label=${label ?? media.id} ...${rest} />`,
   // A tile asks for a copy about its own size; a card that fills its box, for a screen-sized one.
   thumbnail: ({ asset, size, fill }) => asset.sheet ? html`<${SpriteThumb} asset=${asset} />` : html`<${TrimmedImage} key=${JSON.stringify([asset.url, asset.crop])} src=${asset.url} crop=${asset.crop} width=${fill ? widthFor(400 * (window.devicePixelRatio || 1)) : widthFor((size ?? 64) * (window.devicePixelRatio || 1))} />`,
+  // The next view's picture, as wide as the window would show it.
+  preload: (media) => { if (!media.sheet) preloadImage(media.url, widthFor(window.innerWidth * (window.devicePixelRatio || 1))); },
   compare: (props) => (props.a.sheet || props.b.sheet ? html`<${SpriteCompare} ...${props} />` : html`<${ImageCompare} ...${props} />`),
   components: { ImageViewer, SpriteViewer },
 });
