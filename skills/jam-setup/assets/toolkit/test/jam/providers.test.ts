@@ -226,7 +226,7 @@ describe("balances", () => {
     const root = jamProject({
       config: { routes: { mesh: "meshy" } },
       files: {
-        "bin/meshy": program("balance --format json --no-update-check", { ok: true, result: { balance: 812, monthly_credits: 800, permanent_credits: 12, monthly_resets_at: 1798156800000 } }),
+        "bin/meshy": program("balance get --format json --no-update-check", { ok: true, result: { balance: 812, monthly_credits: 800, permanent_credits: 12, monthly_resets_at: 1798156800000 } }),
         "bin/tripo": program("balance --json", { balance: 40, frozen: 5 }),
         "bin/elevenlabs": program("user subscription get --format json", { tier: "creator", character_count: 4000, character_limit: 30000, next_character_count_reset_unix: 1798156800 }),
         "jam.local.json": JSON.stringify({ providers: { meshy: "bin/meshy", tripo: "bin/tripo", elevenlabs: "bin/elevenlabs" } })

@@ -10,7 +10,7 @@
     },
     "motion": {
       "modes": ["library", "text"],
-      "note": "Clips play only on a rig Meshy builds (a rigging task on the character's mesh): its 24-bone default skeleton, whose joint names are not published, or for bipeds a standard skeleton named by `skeleton_template`. Library: 1 to 10 preset clips per request from Meshy's catalog. Text: a 2 to 10 s clip from a prompt, standalone, FBX or BVH, applied to biped rigs. Retargeting brings either onto the project rig, through a landmark map written from the downloaded clip (no rig.landmarks: see docs/providers.md, Motion)."
+      "note": "Clips play only on a rig Meshy builds (a rigging task on the character's mesh): for bipeds a standard skeleton named by `skeleton_template` (`mixamo` by default on API v2), or Meshy's own `meshyrig`, whose joint names are not published. Library: 1 to 10 preset clips per request from Meshy's catalog. Text: a 2 to 10 s clip from a prompt, standalone, FBX or BVH, applied to biped rigs. Retargeting brings either onto the project rig, through a landmark map written from the downloaded clip (no rig.landmarks: see docs/providers.md, Motion)."
     }
   },
   "transports": [
@@ -20,20 +20,20 @@
       "probe": ["--version"],
       "auth": ["auth", "status", "--format", "json", "--no-update-check"],
       "balance": {
-        "args": ["balance", "--format", "json", "--no-update-check"],
+        "args": ["balance", "get", "--format", "json", "--no-update-check"],
         "remaining": "result.balance",
         "parts": { "monthly": "result.monthly_credits", "permanent": "result.permanent_credits" },
         "resets": "result.monthly_resets_at",
         "resetsAs": "unix-ms"
       },
       "npmLauncher": true,
-      "note": "Device or browser sign-in."
+      "note": "CLI 1.1.1 or later. Sign-in is a device code approved in a browser."
     },
     { "kind": "skill", "name": "meshy-3d-generation" }
   ],
   "pacing": { "concurrent": 1, "typicalWait": "A mesh job takes about 3 to 5 minutes; start the next when the previous finishes." },
   "quote": { "kind": "estimate", "how": "`make --dry-run` on the CLI is an estimate; the actual charge comes from the finished task." },
-  "recovery": "After a lost create response keep the job as lost, wait about a minute, then list the newest tasks by creation time and match operation, input and time. Absence from one partial page is not enough. If the match stays ambiguous, stop and reconcile rather than resubmit.",
+  "recovery": "Give every create an `--operation-id`. After a lost create response (exit 10, `submission_unknown`) keep the job as lost and read `meshy operations show <id>`: an accepted record names the task. When it stays unknown, wait about a minute, page through `meshy tasks list` past its start time and match operation, input and time; absence from one partial page is not enough. If the match stays ambiguous, stop and reconcile rather than resubmit.",
   "skills": ["meshy-3d-generation"],
   "docs": "docs/providers/meshy.md",
   "notes": [
