@@ -590,8 +590,12 @@ def codexbar_runtime(measurements, candidates):
                 quota['bounded_by'] = bounded_by
                 if left is None and provider == 'claude' and accounts.FABLE_SCOPE in accounts.model_scopes(model):
                     quota['detail'] = accounts.FABLE_UNVERIFIED_DETAIL
-                elif left is None and provider == 'antigravity' and 'model:gemini' in accounts.model_scopes(model):
-                    quota['detail'] = 'CodexBar reported no Gemini quota window for Antigravity'
+                elif left is None and provider == 'antigravity':
+                    pool_scope = accounts.antigravity_pool_scope(model)
+                    if pool_scope == 'model:gemini':
+                        quota['detail'] = 'CodexBar reported no Gemini quota window for Antigravity'
+                    elif pool_scope == 'third_party':
+                        quota['detail'] = 'CodexBar reported no Claude/GPT quota window for Antigravity'
             if measurement.get('detail'):
                 quota['detail'] = '; '.join(filter(None, (quota.get('detail'), measurement['detail'])))
             return attach_account({'quota': quota}, identity)

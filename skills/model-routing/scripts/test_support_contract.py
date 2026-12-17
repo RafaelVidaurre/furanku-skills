@@ -213,6 +213,43 @@ def test_gemini_4_reaches_check_and_crew_as_exact_antigravity_tuple(cli, model, 
     assert 'launch_warning' not in packet
 
 
+@pytest.mark.parametrize('model,effort', [
+    ('claude-opus-5-5', 'low'),
+    ('claude-opus-5-5', 'medium'),
+    ('claude-opus-5-5', 'high'),
+    ('claude-sonnet-5-5', 'low'),
+    ('claude-sonnet-5-5', 'medium'),
+    ('claude-sonnet-5-5', 'high'),
+])
+def test_antigravity_partner_claude_reaches_check_and_crew_with_third_party_pool_gating(cli, model, effort):
+    _, run = cli
+    key = f'antigravity/{model}/{effort}'
+    brief = json.loads(run(router.__file__, 'brief', '--format', 'json'))
+    candidate = brief['candidates'][key]
+    assert candidate['launch'] == {'agent': 'antigravity', 'model': model, 'effort': effort}
+    assert candidate['features'] == ['vision']
+    # In the synthetic fixture, Claude/GPT 5-hour is 100% used (0% left) while Gemini has 75% left.
+    refused = json.loads(run(
+        router.__file__, 'check', '--candidate', key, '--codexbar',
+        '--launchable-via', 'antigravity', '--require-feature', 'vision',
+        '--reason', 'Synthetic Antigravity partner Claude pool-exhausted check.',
+        code=1,
+    ))
+    assert refused['status'] == 'refused'
+    assert any('exhausted' in reason for reason in refused['reasons'])
+    decision = {'status': 'selected', 'selected': {'id': key, **candidate['launch']},
+                'reason': 'Synthetic Antigravity partner Claude contract test.', 'quota': {'status': 'known'}}
+    packet = json.loads(run(
+        CREW, 'packet', '--title', 'Check Antigravity Claude', '--role', 'worker',
+        '--reports-to', 'user', '--manifest', 'orca', '--extra', 'front_key=test/ag-claude',
+        '--work-ref', 'beads:synthetic', '--decision-json', json.dumps(decision),
+    ))
+    assert {field: packet['routing'][field] for field in ('agent', 'model', 'effort')} == candidate['launch']
+    assert packet['launch_argv'] == ['agy', '--model', model, '--effort', effort]
+    assert shlex.split(packet['launch_command']) == packet['launch_argv']
+    assert 'launch_warning' not in packet
+
+
 @pytest.mark.parametrize('effort', ['medium', 'high', 'xhigh', 'max'])
 def test_astra_63_reaches_crew_as_an_exact_codex_tuple(cli, effort):
     _, run = cli

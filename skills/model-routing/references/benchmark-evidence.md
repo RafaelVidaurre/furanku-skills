@@ -107,3 +107,19 @@ from Artificial Analysis. CursorBench 4.1, Design Arena 3D, Arena WebDev, and
 DeepSWE v1.1 had not yet published GPT-6.3 Astra rows, so `implementation`,
 `ui`, `spatial-3d`, and `task-cost` remain `unknown`. See the
 [GPT-6.3 Astra note](../../../docs/research/gpt-6-3-astra-capability-evidence-2026-12-11.md).
+
+## Antigravity partner Claude 5.5 support added on 2026-12-17
+
+`antigravity/claude-opus-5-5` (`low`, `medium`, `high`) and
+`antigravity/claude-sonnet-5-5` (`low`, `medium`, `high`) are added on the
+`antigravity` (`agy`) harness with `vision` support, matching the partner models
+documented in [Antigravity models](https://antigravity.google/docs/models) and
+verified via `agy` v1.5.32 (`xhigh` and `max` are rejected by `agy`).
+`antigravity/claude-opus-5-5/high` and `antigravity/claude-sonnet-5-5/{low,medium,high}`
+carry the catalog's existing exact-effort third-party benchmark rows (AA
+Intelligence Index v4.3.2, CursorBench 4.0, AA-Briefcase v1.1, and Arena WebDev
+for Sonnet 5.5 `high`), which already apply harness-transfer reserves.
+`antigravity/claude-opus-5-5/{low,medium}` remain `unknown` launch-support-only
+entries because exact-effort benchmark rows have not been assessed for those
+tuples. All six candidates gate on Antigravity's `Claude/GPT` (`third_party`)
+quota pool rather than the Gemini pool.

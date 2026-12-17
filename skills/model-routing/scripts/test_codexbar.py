@@ -101,14 +101,59 @@ def test_antigravity_reports_distinct_gemini_and_third_party_pools_and_gates_gem
     assert ng_quota['status'] == 'unknown' and 'no Gemini quota window' in ng_quota['detail']
 
 
+def test_antigravity_third_party_candidates_gate_on_third_party_pool_only():
+    candidates = {
+        'ag/opus/high': {'launch': {'agent': 'antigravity', 'model': 'claude-opus-5-5', 'effort': 'high'}},
+        'ag/sonnet/medium': {'launch': {'agent': 'antigravity', 'model': 'claude-sonnet-5-5', 'effort': 'medium'}},
+        'ag/neon/high': {'launch': {'agent': 'antigravity', 'model': 'gemini-4-neon', 'effort': 'high'}},
+        'ag/unknown/high': {'launch': {'agent': 'antigravity', 'model': 'unrecognized-model', 'effort': 'high'}},
+    }
+    # Gemini pool is exhausted (0% left), while Claude/GPT pool has headroom (60% 5h, 45% weekly).
+    m = codexbar.measurement(antigravity_payload(gemini_5h=100, gemini_weekly=100, third_party_5h=40, third_party_weekly=55), 'antigravity')
+    runtime = router.codexbar_runtime({'antigravity': m}, candidates)
+    for key in ('ag/opus/high', 'ag/sonnet/medium'):
+        quota = router.quota_summary(router.runtime_for(runtime, key, candidates[key]))
+        assert quota['status'] == 'known'
+        assert quota['effective_percent_remaining'] == 45
+        assert quota['bounded_by'] == ['Claude/GPT weekly']
+    neon = router.quota_summary(router.runtime_for(runtime, 'ag/neon/high', candidates['ag/neon/high']))
+    assert neon['status'] == 'exhausted'
+    unknown = router.quota_summary(router.runtime_for(runtime, 'ag/unknown/high', candidates['ag/unknown/high']))
+    assert unknown['status'] == 'unknown'
+
+    # Claude/GPT 5-hour exhausted blocks Claude candidates while Gemini stays known.
+    ex = codexbar.measurement(antigravity_payload(gemini_5h=10, gemini_weekly=20, third_party_5h=100, third_party_weekly=30), 'antigravity')
+    ex_runtime = router.codexbar_runtime({'antigravity': ex}, candidates)
+    opus_ex = router.quota_summary(router.runtime_for(ex_runtime, 'ag/opus/high', candidates['ag/opus/high']))
+    assert opus_ex['status'] == 'exhausted'
+    assert opus_ex['bounded_by'] == ['Claude/GPT 5-hour']
+    neon_ok = router.quota_summary(router.runtime_for(ex_runtime, 'ag/neon/high', candidates['ag/neon/high']))
+    assert neon_ok['status'] == 'known' and neon_ok['effective_percent_remaining'] == 80
+
+    # Missing Claude/GPT windows fails closed with a clear diagnostic.
+    no_3p = codexbar.measurement(antigravity_payload(gemini_5h=10, gemini_weekly=20, third_party_5h=None, third_party_weekly=None), 'antigravity')
+    no_3p_runtime = router.codexbar_runtime({'antigravity': no_3p}, candidates)
+    opus_no_3p = router.quota_summary(router.runtime_for(no_3p_runtime, 'ag/opus/high', candidates['ag/opus/high']))
+    assert opus_no_3p['status'] == 'unknown' and 'no Claude/GPT quota window' in opus_no_3p['detail']
+
+
 def test_antigravity_legacy_payload_without_extra_windows_maps_primary_and_secondary():
-    raw = antigravity_payload()
+    raw = antigravity_payload(gemini_5h=10, third_party_5h=35)
     raw[0]['usage'].pop('extraRateWindows')
     m = codexbar.measurement(raw, 'antigravity')
     assert m['status'] == 'known'
     assert [(w['label'], w['percentRemaining'], w['scope']) for w in m['windows']] == [
-        ('Gemini Models', 90, 'model:gemini'), ('Claude and GPT', 100, 'third_party'),
+        ('Gemini Models', 90, 'model:gemini'), ('Claude and GPT', 65, 'third_party'),
     ]
+    candidates = {
+        'ag/neon/high': {'launch': {'agent': 'antigravity', 'model': 'gemini-4-neon', 'effort': 'high'}},
+        'ag/opus/high': {'launch': {'agent': 'antigravity', 'model': 'claude-opus-5-5', 'effort': 'high'}},
+    }
+    runtime = router.codexbar_runtime({'antigravity': m}, candidates)
+    assert router.quota_summary(router.runtime_for(runtime, 'ag/neon/high', candidates['ag/neon/high']))['effective_percent_remaining'] == 90
+    opus_q = router.quota_summary(router.runtime_for(runtime, 'ag/opus/high', candidates['ag/opus/high']))
+    assert opus_q['effective_percent_remaining'] == 65
+    assert opus_q['bounded_by'] == ['Claude and GPT']
 
 
 @pytest.mark.parametrize('change', ['source', 'tertiary', 'unknown-extra', 'legacy-label', 'email-conflict', 'empty'])

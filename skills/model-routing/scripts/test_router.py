@@ -182,30 +182,58 @@ class RouterTest(unittest.TestCase):
         self.assertEqual("unknown", quota["status"])
         self.assertEqual("cursor", quota["account"]["provider"])
 
-    def test_antigravity_gemini_4_candidates_have_evidence_modalities_and_isolated_quota(self):
+    def test_antigravity_candidates_have_evidence_modalities_and_isolated_quota(self):
         brief = json.loads(self.run_router("brief", "--format", "json", "--launchable-via", "antigravity").stdout)
-        expected_ids = {
+        gemini_ids = {
             "antigravity/gemini-4-carbon/high",
             "antigravity/gemini-4-neon/high",
             "antigravity/gemini-4-neon/xhigh",
             "antigravity/gemini-4-hydrogen/high",
             "antigravity/gemini-4-hydrogen/xhigh",
         }
+        claude_ids = {
+            "antigravity/claude-opus-5-5/low",
+            "antigravity/claude-opus-5-5/medium",
+            "antigravity/claude-opus-5-5/high",
+            "antigravity/claude-sonnet-5-5/low",
+            "antigravity/claude-sonnet-5-5/medium",
+            "antigravity/claude-sonnet-5-5/high",
+        }
+        expected_ids = gemini_ids | claude_ids
         self.assertEqual(expected_ids, set(brief["candidates"]))
         other_runtime = {"harnesses": {agent: {"quota": {"status": "exhausted"}}
                                        for agent in ("codex", "claude", "grok", "cursor")}}
-        for candidate_id in sorted(expected_ids):
+        ready = {"harnesses": {**other_runtime["harnesses"], "antigravity": {"quota": {"status": "known"}}}}
+        for candidate_id in sorted(gemini_ids):
             args = ("--candidate", candidate_id, "--reason", "Use Antigravity Gemini 4 for multimodal work.")
             with self.subTest(candidate_id=candidate_id):
                 pending = self.check(*args, runtime=other_runtime, expect_code=2)
                 self.assertEqual("unknown", pending["quota"]["status"])
-                ready = {"harnesses": {**other_runtime["harnesses"], "antigravity": {"quota": {"status": "known"}}}}
                 selected = self.check(
                     *args, "--launchable-via", "antigravity",
                     "--require-feature", "vision", "--require-feature", "video",
                     runtime=ready,
                 )
                 self.assertEqual(candidate_id, selected["selected"]["id"])
+                refused = self.check(*args, "--launchable-via", "claude,codex,cursor", runtime=ready, expect_code=1)
+                self.assertEqual("refused", refused["status"])
+        for candidate_id in sorted(claude_ids):
+            args = ("--candidate", candidate_id, "--reason", "Use Antigravity partner Claude 5.5.")
+            with self.subTest(candidate_id=candidate_id):
+                pending = self.check(*args, runtime=other_runtime, expect_code=2)
+                self.assertEqual("unknown", pending["quota"]["status"])
+                selected = self.check(
+                    *args, "--launchable-via", "antigravity",
+                    "--require-feature", "vision",
+                    runtime=ready,
+                )
+                self.assertEqual(candidate_id, selected["selected"]["id"])
+                no_video = self.check(
+                    *args, "--launchable-via", "antigravity",
+                    "--require-feature", "video",
+                    runtime=ready, expect_code=1,
+                )
+                self.assertEqual("refused", no_video["status"])
                 refused = self.check(*args, "--launchable-via", "claude,codex,cursor", runtime=ready, expect_code=1)
                 self.assertEqual("refused", refused["status"])
 

@@ -133,9 +133,9 @@ For Orca, use [Custom model arguments](orca.md#custom-model-arguments) to create
 
 ### Antigravity
 
-Use routing agent `antigravity` for models served through the Antigravity CLI (`agy`). Read [Antigravity routing](../../model-routing/references/antigravity.md) for verified Gemini 4 tuples, plan eligibility, and CodexBar CLI quota pools before selecting or launching one.
+Use routing agent `antigravity` for models served through the Antigravity CLI (`agy`). Read [Antigravity routing](../../model-routing/references/antigravity.md) for verified Gemini 4 and partner Claude 5.5 tuples, plan eligibility, and CodexBar CLI quota pools before selecting or launching one.
 
-The verified CLI accepts `agy --model <model> --effort <effort>`, and Orca natively accepts `worker-start --agent antigravity --model <model> --effort <effort>`. Crew's built-in Orca manifest includes `antigravity` in `launchable_agents` and expands `launch_argv` to `agy --model <model> --effort <effort>` for direct terminal launches as well. Confirm account plan access via `agy models` (`gemini-4-carbon` supports up to `high`, while `gemini-4-neon` and `gemini-4-hydrogen` also support `xhigh`).
+The verified CLI accepts `agy --model <model> --effort <effort>`, and Orca natively accepts `worker-start --agent antigravity --model <model> --effort <effort>`. Crew's built-in Orca manifest includes `antigravity` in `launchable_agents` and expands `launch_argv` to `agy --model <model> --effort <effort>` for direct terminal launches as well. Confirm account plan access via `agy models` (`gemini-4-carbon`, `claude-opus-5-5`, and `claude-sonnet-5-5` support up to `high`, while `gemini-4-neon` and `gemini-4-hydrogen` also support `xhigh`).
 
 **Complete when:** the selected surface honors the exact Antigravity model and effort tuple, plan eligibility and launch evidence are verified, and resource ownership is recorded.
 

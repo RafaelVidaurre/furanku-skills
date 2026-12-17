@@ -56,9 +56,10 @@ KNOWN_MANIFESTS = {
                 "Read Crew's references/seams.md#antigravity and model-routing's "
                 "references/antigravity.md before dispatch. Orca supports "
                 "`worker-start --agent antigravity --model <packet model> --effort <packet effort>` "
-                "directly; verify account plan eligibility with `agy models` (Carbon has no "
-                "`xhigh` effort). For terminal-backed launch, use the packet's `launch_command` "
-                "(`agy --model <model> --effort <effort>`) and attach through `worker-start --terminal`."
+                "directly; verify account plan eligibility with `agy models` (Carbon and Claude 5.5 "
+                "models have no `xhigh` effort). For terminal-backed launch, use the packet's "
+                "`launch_command` (`agy --model <model> --effort <effort>`) and attach through "
+                "`worker-start --terminal`."
             ),
             "cursor": (
                 "Read Crew's references/seams.md#cursor and references/orca.md#custom-model-arguments "

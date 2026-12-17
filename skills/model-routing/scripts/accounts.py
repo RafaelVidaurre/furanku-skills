@@ -440,6 +440,17 @@ def inventory(policy, dependency, now=None, *, refresh=False, providers=None, na
     return {'captured_at': now.isoformat(), 'accounts': measured}
 
 
+def antigravity_pool_scope(model):
+    if not model:
+        return None
+    tokens = set(model.split('[', 1)[0].split('-'))
+    if 'gemini' in tokens:
+        return 'model:gemini'
+    if tokens & {'claude', 'opus', 'sonnet', 'haiku', 'fable', 'gpt'}:
+        return 'third_party'
+    return None
+
+
 def model_scopes(model):
     name = model.split('[', 1)[0]
     families = set(name.split('-')) & {'fable', 'opus', 'sonnet', 'haiku', 'gemini'}
@@ -462,7 +473,11 @@ def window_label(window, provider):
 
 def quota_headroom(row, model=''):
     provider = row.get('provider')
-    scopes = model_scopes(model) | {'all_models'}
+    if provider == 'antigravity':
+        pool_scope = antigravity_pool_scope(model)
+        scopes = {pool_scope} if pool_scope else set()
+    else:
+        scopes = model_scopes(model) | {'all_models'}
     windows = [w for w in row['measurement']['windows'] if w.get('scope', 'all_models') in scopes]
     values = [w.get('percentRemaining') for w in windows]
     if not values or any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or not 0 <= x <= 100 for x in values):

@@ -615,6 +615,12 @@ class PacketTest(unittest.TestCase):
             ("gemini-4-neon", "xhigh"),
             ("gemini-4-hydrogen", "high"),
             ("gemini-4-hydrogen", "xhigh"),
+            ("claude-opus-5-5", "low"),
+            ("claude-opus-5-5", "medium"),
+            ("claude-opus-5-5", "high"),
+            ("claude-sonnet-5-5", "low"),
+            ("claude-sonnet-5-5", "medium"),
+            ("claude-sonnet-5-5", "high"),
         ):
             with self.subTest(model=model, effort=effort):
                 decision = {**SELECTED, "selected": {"id": f"antigravity/{model}/{effort}",
