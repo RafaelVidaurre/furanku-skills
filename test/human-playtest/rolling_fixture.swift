@@ -3,7 +3,34 @@ import AVFoundation
 
 @main
 struct RollingFixture {
+    static func checkWindowStack() {
+        let screen = CGRect(x: -1600, y: 120, width: 1600, height: 900)
+        let point = CGPoint(x: -400, y: 500)
+        let pointer = CGRect(x: -406, y: 494, width: 28, height: 40)
+        func surface(_ id: Int, _ level: Int, _ frame: CGRect, alpha: Double = 1) -> WindowSurface? {
+            WindowSurface([kCGWindowNumber as String: id, kCGWindowOwnerPID as String: 123,
+                           kCGWindowBounds as String: frame.dictionaryRepresentation,
+                           kCGWindowLayer as String: level, kCGWindowAlpha as String: alpha], displays: [screen])
+        }
+        let cursor = surface(92, Int(CGWindowLevelForKey(.cursorWindow)), pointer)
+        let game = surface(93, 0, screen)
+        let floating = surface(94, 3, pointer)
+        let invisible = surface(95, 0, pointer, alpha: 0)
+        let input = InputScope(area: screen, window: 93, owner: 123)
+        func hit(_ stack: [WindowSurface?]) -> CGWindowID? {
+            stack.compactMap { $0 }.first { $0.bounds.contains(point) }?.id
+        }
+        precondition(cursor == nil && invisible == nil)
+        precondition(hit([cursor, invisible, game]) == 93)
+        precondition(input.point(point, hit: hit([cursor, game])) != nil)
+        // A real panel at the exact same size and location must still block the game.
+        precondition(hit([cursor, floating, game]) == 94)
+        precondition(input.point(point, hit: hit([cursor, floating, game])) == nil)
+        precondition(hit([cursor]) == nil)
+    }
+
     @MainActor static func main() async throws {
+        checkWindowStack()
         let plan = planCapture(width: 1920, height: 1080, video: true, interval: nil, microphone: false,
                                free: 32 << 30, maxBytes: 5 << 30, maxSeconds: nil)
         precondition(plan.duration == "~44 min – 2 h 58 min")

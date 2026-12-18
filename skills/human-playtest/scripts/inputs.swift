@@ -41,7 +41,7 @@ final class InputMonitor {
     var sampled = -Double.infinity
     var moved = -Double.infinity
     var scope: InputScope?
-    var windows: [(id: CGWindowID, pid: pid_t, bounds: CGRect)] = []
+    var windows: [WindowSurface] = []
     var pads: [String: Int] = [:]
     var active = true
 
@@ -55,21 +55,7 @@ final class InputMonitor {
     func refresh(_ now: Double, force: Bool = false) {
         if !force && now - sampled < 0.08 { return }
         sampled = now
-        let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let displays = NSScreen.screens.compactMap { screen -> CGRect? in
-            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { return nil }
-            return CGDisplayBounds(id)
-        }
-        windows = rows.compactMap { row in
-            guard let id = row[kCGWindowNumber as String] as? UInt32,
-                  let pid = row[kCGWindowOwnerPID as String] as? Int32,
-                  let bounds = row[kCGWindowBounds as String] as? [String: Any],
-                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
-                  (row[kCGWindowAlpha as String] as? Double ?? 1) > 0 else { return nil }
-            let layer = row[kCGWindowLayer as String] as? Int ?? 0
-            if layer < 0 || (layer > 0 && displays.contains(where: { frame.contains($0) })) { return nil }
-            return (id, pid, frame)
-        }
+        windows = WindowSurface.onScreen()
         if options.type == "window" {
             scope = windows.first { $0.id == options.id && $0.pid == options.owner }.map {
                 InputScope(area: $0.bounds, window: $0.id, owner: $0.pid)

@@ -25,6 +25,44 @@ final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
+// Quartz returns surfaces front to back. Use the same stack for choosing
+// a window and deciding whether a pointer event belongs to that window.
+struct WindowSurface {
+    let id: CGWindowID
+    let pid: pid_t
+    let bounds: CGRect
+    let layer: Int
+    private static let cursorLayer = Int(CGWindowLevelForKey(.cursorWindow))
+
+    init?(_ row: [String: Any], displays: [CGRect]) {
+        let level = (row[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
+        // The system cursor can itself be the first window at every pointer
+        // position. Its size, owner name and window ID are not stable.
+        guard level >= 0, level != Self.cursorLayer,
+              ((row[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1) > 0,
+              let number = row[kCGWindowNumber as String] as? NSNumber,
+              let owner = row[kCGWindowOwnerPID as String] as? NSNumber,
+              let rect = row[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: rect as CFDictionary) else { return nil }
+        // The Dock and similar helpers keep clear display-sized surfaces.
+        if level > 0 && displays.contains(where: { frame.contains($0) }) { return nil }
+        id = number.uint32Value
+        pid = owner.int32Value
+        bounds = frame
+        layer = level
+    }
+
+    static func onScreen() -> [WindowSurface] {
+        let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                              kCGNullWindowID) as? [[String: Any]] ?? []
+        let displays = NSScreen.screens.compactMap { screen -> CGRect? in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { return nil }
+            return CGDisplayBounds(id)
+        }
+        return rows.compactMap { WindowSurface($0, displays: displays) }
+    }
+}
+
 // Takes keys without activating the app, so Esc works after switching apps or Spaces.
 final class PickPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -541,24 +579,13 @@ final class Picker: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         windowAt(flip(CGRect(origin: NSEvent.mouseLocation, size: .zero)).origin)
     }
 
-    func windowAt(_ point: CGPoint) -> PickTarget? {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                    kCGNullWindowID) as? [[String: Any]] else { return nil }
-        let screens = NSScreen.screens.map { flip($0.frame) }
+    func windowAt(_ point: CGPoint, in list: [WindowSurface] = WindowSurface.onScreen()) -> PickTarget? {
         var covers: [CGRect] = []
-        for info in list {
-            guard let id = (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
-                  let pid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value, pid != getpid(),
-                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
-            let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
-            let alpha = (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1
-            if layer < 0 || alpha <= 0 { continue }
-            // The Dock and similar helpers keep clear, display-sized surfaces above every window.
-            if layer > 0 && screens.contains(where: { frame.contains($0) }) { continue }
+        for surface in list where surface.pid != getpid() {
+            let frame = surface.bounds
             guard frame.contains(point) else { covers.append(frame); continue }
-            let match = layer == 0
-                ? windows.first { $0.windowID == id && $0.owningApplication?.processID == pid } : nil
+            let match = surface.layer == 0
+                ? windows.first { $0.windowID == surface.id && $0.owningApplication?.processID == surface.pid } : nil
             return PickTarget(window: match, frame: frame, covers: covers.filter { $0.intersects(frame) })
         }
         return nil
