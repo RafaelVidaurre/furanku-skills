@@ -32,7 +32,7 @@ def regular(path):
         raise Error(f"Missing, linked or empty file: {path}")
 
 
-def check(folder, empty=False):
+def check(folder, empty=False, *, require_clips=False):
     """The index and each movable finding must resolve without the raw capture."""
     if folder.resolve() != folder:
         raise Error("Use the original session folder")
@@ -55,6 +55,7 @@ def check(folder, empty=False):
     if not items and not empty:
         raise Error("No insights. Use --no-findings only after a complete review.")
     digest = hashlib.sha256()
+    indexed, expected, count = set(), set(), 0
     for doc in [index, *items.values()]:
         text = doc.read_text(encoding="utf-8")
         if not text.strip() or re.search(r"/(?:Users|Volumes|home|private/var|var/folders|tmp)/|file://|[A-Za-z]:\\", text):
@@ -62,28 +63,53 @@ def check(folder, empty=False):
         if EMBED.search(text):
             raise Error(f"Escape copied markup and use inline relative Markdown links in {doc.name}")
         links = {s for s in LINK.findall(text) if not s.startswith("#")}
-        if doc == index and links != set(items):
-            raise Error("feedback.md must link every insights/F01-slug/insight.md and only those files")
         digest.update(doc.relative_to(folder).as_posix().encode())
         digest.update(text.encode())
         if doc == index:
+            indexed = links
             continue
+        hashes = {}
         for link in sorted(links):
             if not re.fullmatch(r"evidence/[A-Za-z0-9_][A-Za-z0-9_.-]*", link):
                 raise Error(f"Keep evidence in this insight's evidence directory: {link}")
             file = doc.parent / link
             regular(file)
-            digest.update(sha256(file).encode())
-    return {"insights": len(items), "report": str(index), "digest": digest.hexdigest()}
+            hashes[link] = sha256(file)
+            digest.update(hashes[link].encode())
+        manifest = doc.parent / "clips.json"
+        playable = {link for link in links if link.endswith((".mp4", ".m4a"))}
+        if manifest.exists() or playable or require_clips:
+            if not playable:
+                raise Error(f"Missing playable evidence for {doc.parent.name}. Export clips before finish.")
+            regular(manifest)
+            rows = config.read_json(manifest)["clips"]
+            if not isinstance(rows, list) or {r["file"] for r in rows} != playable or len(rows) != len(playable):
+                raise Error(f"Clip links changed for {doc.parent.name}")
+            for row in rows:
+                link = row["file"]
+                if hashes[link] != row["sha256"]:
+                    raise Error(f"Clip changed: {link}")
+                expected.add((doc.parent / link).relative_to(folder).as_posix())
+                count += 1
+            digest.update(sha256(manifest).encode())
+    if indexed != set(items) | expected:
+        raise Error("feedback.md must link every insight and its exported clips")
+    return {"insights": len(items), "clips": count, "report": str(index), "digest": digest.hexdigest()}
 
 
-def identify(folder):
+def has_playback(parts):
+    return any(set(config.read_json(part / "manifest.json").get("media", {})) & {"video", "rolling", "audio"}
+               for part in parts)
+
+
+def identify(folder, *, allow_partial=False):
     """Resolve through both the local registry and the original finalized receipts."""
     if folder.resolve() != folder or not folder.is_dir():
         raise Error("Invalid recording directory")
+    terminal = {"stopped", "failed"} if allow_partial else {"stopped"}
     if folder.name.startswith("run-"):
         run = runs.read(folder.name)
-        if run.get("session_path") != str(folder) or run["state"] != "stopped" or not run["parts"]:
+        if run.get("session_path") != str(folder) or run["state"] not in terminal or not run["parts"]:
             raise Error("Only a stopped run in its original folder can enter retention")
         parts = [folder / p["session_id"] for p in run["parts"]]
         if any(str(part) != data["session_path"] for part, data in zip(parts, run["parts"])):
@@ -102,8 +128,8 @@ def identify(folder):
         if (entry["path"] != str(part) or manifest["session_path"] != str(part)
                 or manifest["session_id"] != part.name or entry["session_id"] != part.name
                 or manifest["settings"]["output_root"] != str(part.parent)
-                or final["state"] != "stopped" or not final.get("ever_ready")
-                or final.get("errors") or final.get("pid") != manifest["process"]["pid"]):
+                or final["state"] not in terminal or not final.get("ever_ready")
+                or (final.get("errors") and not allow_partial) or final.get("pid") != manifest["process"]["pid"]):
             raise Error(f"Unverified recording: {part.name}")
         started.append(datetime.fromisoformat(manifest["created_at"]).timestamp())
         projects.add(manifest["project_path"])
@@ -150,7 +176,8 @@ def prune(project, apply=False):
         folder = Path(entry["folder"])
         try:
             owner, created, parts = identify(folder)
-            if owner != project or created != entry["created"] or check(folder, entry["empty"])["digest"] != entry["digest"]:
+            report = check(folder, entry["empty"], require_clips=has_playback(parts))
+            if owner != project or created != entry["created"] or report["digest"] != entry["digest"]:
                 raise Error("Review or recording changed")
             files = inventory(folder, parts)
             if files != entry["files"]:
@@ -172,8 +199,8 @@ def prune(project, apply=False):
 
 
 def finish(folder, empty=False):
-    report = check(folder, empty)
     project, created, parts = identify(folder)
+    report = check(folder, empty, require_clips=has_playback(parts))
     directory = catalog(project)
     with playtest.locked(directory / "cleanup.lock"):
         path = directory / (folder.name + ".json")

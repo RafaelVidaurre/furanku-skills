@@ -12,8 +12,10 @@ sh scripts/setup.sh
 If the user requests installation of missing dependencies, run
 `sh scripts/setup.sh --install`. This can open Apple's command-line tools
 installer and use an existing Homebrew installation for Python and FFmpeg.
-After Apple's installer finishes, repeat the check. FFmpeg includes ffprobe
-and enables inspection and frame extraction. Setup uses no speech model.
+After Apple's installer finishes, repeat the check. Clip export requires
+FFmpeg with H.264 (libx264) and AAC encoding, plus ffprobe. The Homebrew
+FFmpeg package supplies these tools. Capture can start without them.
+Setup uses no speech model.
 
 On first use, macOS may request Screen Recording, Microphone or Input
 Monitoring access for the invoking app or helper. The person at the Mac

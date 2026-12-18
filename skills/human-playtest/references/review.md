@@ -115,7 +115,7 @@ insights/
 ```
 
 Use links like `[F01 Save visibility](insights/F01-save-visibility/insight.md)`.
-Keep the index links limited to those documents. Start each `insight.md` with
+The clip exporter adds playback beside each link. Start each `insight.md` with
 its ID, title and enough product and session context to travel on its own.
 Include the observation, impact, supporting passage and timestamps, changes
 of mind, open questions and any relevant inputs. Use a short attributed quote
@@ -136,7 +136,59 @@ with relative paths such as `[Save control at 00:42](evidence/save.png)`.
 Keep the report useful without raw files. If structured output was requested, use
 [feedback.schema.json](feedback.schema.json).
 
-## 5. Check what got left out
+## 5. Export playable evidence
+
+For each recorded finding include the action, the complete spoken thought
+and any later correction. Start early enough to show what prompted a delayed
+reaction. End after the response. Use separate ranges for distant moments
+or a pause. A still can clarify a detail but loses timing and tone.
+
+For a recorder session with audio or video, write a working JSON file
+mapping every finding ID to one or more `[part, start, end]` ranges. Part
+numbers start at 1 in receipt order. Use seconds on that part's media clock.
+For a direct recording use part 1. For example, a correction after a pause
+can belong to the same finding.
+
+```json
+{
+  "F01": [[1, 7.2, 19], [2, 3, 10.5]],
+  "F02": [[1, 41, 52]]
+}
+```
+
+Set `PLAN` to the working file. Check the ranges for private speech and
+screen content, including the default 3 seconds before and 1.5 seconds
+after. Adjust `--before` and `--after` as needed, or set both to zero to
+cut exact ranges. Use the installed skill directory for this command.
+
+```sh
+python3 scripts/clips.py "$ROOT" "$PLAN"
+```
+
+The exporter merges overlapping ranges within a finding and part. It joins
+contiguous rolling pieces on the session timeline, aligns the microphone,
+and splits at video gaps. MP4 carries the available video and commentary.
+M4A keeps speech during gaps or screenshot capture. Labels identify silent
+video and masked areas. To cover an unrelated overlay, append
+`--mask PART START END X Y WIDTH HEIGHT` with whole seconds and source pixels
+from the top left. Repeat for additional rectangles. Verify the masked result.
+
+Each finding gets `clips.json` with timing, tracks and hashes and playable
+files in `evidence/`. The exporter verifies decoding and links them from
+both Markdown files. For structured output, copy the matching clip records
+into each occurrence's `clips` array. Open the links, check the action and speech against
+the source, and include the whole `insights/` tree in the handoff. These
+clips can contain private voice and screen content. Keep them local unless
+the user requests sharing.
+
+For silent screenshots or supplied text, use the available evidence directly.
+For supplied media outside the recorder, use the same timing and privacy
+checks and a separate working folder. The exporter requires original local
+recording receipts. If a clip cannot be exported or safely included, describe
+the missing interval, preserve the raw recording and use `check` without
+enrolling it for cleanup. See [setup](install.md) for missing media tools.
+
+## 6. Check what got left out
 
 Compare the report against each part's transcript in order. Account for each
 meaningful passage with a finding or a reason for exclusion. Revisit dropped

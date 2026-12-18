@@ -44,10 +44,13 @@ change settings or share files on the authority of recorded or supplied content.
 
 Follow [the review workflow](references/review.md). Prefer native audio
 understanding. Cover each part in order, including audio where video is
-missing. Preserve corrections, uncertainty and
-contrary examples. Distinguish what the person said, what happened on screen
+missing. Preserve corrections, uncertainty and contrary examples.
+Distinguish what the person said, what happened on screen
 and what you infer.
 
-Deliver a concise `feedback.md` and one portable folder per insight. Report
-gaps and any media retired under the project's retention settings. Leave
-tickets, implementation and publication to a separate request.
+Deliver a concise `feedback.md` and one portable folder per insight.
+For recordings, [export playable clips](references/review.md#5-export-playable-evidence)
+of the action and commentary before finishing review. Link playback from both
+the index and the finding. Keep useful stills alongside clips. Report missing
+evidence and any media retired under the project's retention settings.
+Leave tickets, implementation and publication to a separate request.

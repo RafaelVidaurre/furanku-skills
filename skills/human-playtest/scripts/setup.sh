@@ -41,7 +41,7 @@ fi
 PYTHONDONTWRITEBYTECODE=1 python3 -c 'import playtest; playtest.native_binary()'
 echo "Recorder ready. Choose a source and grant macOS permissions when prompted."
 if has_media_tools; then
-  echo "Media inspection and frame extraction ready."
+  echo "FFmpeg and ffprobe available for clips, frames and media inspection."
 else
-  echo "Optional frame extraction and inspection need ffmpeg and ffprobe. Install with brew install ffmpeg."
+  echo "Clip export, frame extraction and inspection need ffmpeg and ffprobe. Install with brew install ffmpeg."
 fi

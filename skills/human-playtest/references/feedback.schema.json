@@ -36,6 +36,20 @@
         "uncertainty": {"type": "string"}
       }
     },
+    "clip": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["part", "start", "end", "file", "tracks", "masks", "sha256"],
+      "properties": {
+        "part": {"type": "integer", "minimum": 1},
+        "start": {"type": "number"},
+        "end": {"type": "number"},
+        "file": {"type": "string", "pattern": "^evidence/clip-[p0-9-]+[.](mp4|m4a)$"},
+        "tracks": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["audio", "video"]}},
+        "masks": {"type": "array", "items": {"type": "array", "minItems": 6, "maxItems": 6, "items": {"type": "integer"}}},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
     "occurrence": {
       "type": "object",
       "additionalProperties": false,
@@ -48,6 +62,7 @@
         "feedback_received_at": {"type": "string", "format": "date-time"},
         "quotes": {"type": "array", "items": {"$ref": "#/$defs/quote"}},
         "frames": {"type": "array", "items": {"$ref": "#/$defs/frame"}},
+        "clips": {"type": "array", "items": {"$ref": "#/$defs/clip"}},
         "evidence_status": {"enum": ["matched", "partial", "pending", "pre_recording", "unavailable"]},
         "evidence_uncertainty": {"type": "array", "items": {"type": "string"}},
         "source_note": {"type": "string"}

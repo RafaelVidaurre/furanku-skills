@@ -83,8 +83,11 @@ are kept by default. For older sessions, cleanup removes registered movies,
 microphone audio, rolling segments, screenshot files and indexes, input logs,
 extracted stills and standard transcription and inspection intermediates.
 
-The report, all insight folders, their evidence, capture receipts and
-unrecognized files stay. Active, failed, unreviewed and legacy sessions
+The report, all insight folders, playable clips, stills, capture receipts and
+unrecognized files stay. Recordings with playable tracks and findings need
+[verified clips](review.md#5-export-playable-evidence) for each finding before
+cleanup. Older image-only reviews of those recordings remain protected.
+Active, failed, unreviewed and legacy sessions
 without a review receipt are outside the rotation. Changes to the checked
 report, referenced evidence or inventoried media protect the session. Review
 receipts live in the machine directory under `reviews/`. Custom output

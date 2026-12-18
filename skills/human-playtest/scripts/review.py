@@ -698,7 +698,8 @@ def audit(session, output, report, mapping):
             if not session_path(report.parent, link).is_file():
                 raise ValueError(f"Missing insight: {link}")
             continue
-        if not link.startswith("evidence/") or ".." in Path(link).parts:
+        clip = re.fullmatch(r"insights/F[0-9]{2,}-[a-z0-9-]+/evidence/clip-[0-9p-]+[.](?:mp4|m4a)", link)
+        if not (clip or link.startswith("evidence/")) or ".." in Path(link).parts:
             raise ValueError(f"Expected a relative evidence link: {link}")
         path = session_path(report.parent, link)
         if not path.is_file() or not path.stat().st_size:

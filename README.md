@@ -89,7 +89,9 @@ node bin/furanku-skills.js guidance-composer inject --ids simplest-current --mod
 
 **Useful if:** you want to speak feedback while using an app, website, prototype or game, or turn an existing recording into reliable notes.
 
-Choose a window by clicking it, or select a display or area. Combine timed screenshots with continuous video or clips around speech. Microphone and Inputs start enabled. The picker remembers your choices per project. Pause or stop from the floating timer or menu bar. Each finding has a movable folder with its evidence. By default the three most recent reviewed sessions per project keep their raw media.
+Choose a window by clicking it, or select a display or area. Combine timed screenshots with continuous video or clips around speech. Microphone and Inputs start enabled. The picker remembers your choices per project. Pause or stop from the floating timer or menu bar.
+
+Play the action and commentary from the report or each finding's own folder. Audio excerpts cover periods without video. [Exported clips](skills/human-playtest/references/review.md#5-export-playable-evidence) and selected stills travel with the finding and survive cleanup. By default the three most recent reviewed sessions per project keep their raw media.
 
 ```sh
 npx skills add RafaelVidaurre/furanku-skills -g --skill human-playtest
