@@ -73,6 +73,13 @@ Retained footage rounds out to whole pieces (roughly 5 seconds each). Long
 conversations can keep nearly all the video. The size cap covers retained
 and pending footage plus audio. A failed session can leave unclassified pieces.
 
+If a piece fails to finalize, the timer shows **Video gap**. The microphone
+and subsequent pieces keep recording. Check `unverified_parts` in `rolling.json`
+for filenames, times and causes. These intervals are separate from routine
+expiry of silent footage. Check any surviving file before using it as evidence.
+Under encoder load, video may skip frames to keep audio flowing. The index
+records the count in `dropped_frames`. Frame timestamps stay on the original clock.
+
 The picker offers 0.25, 0.5, 1, 2, 5 and 10 seconds between screenshots plus a
 custom configured interval. Sparse sampling misses transitions. Dense PNGs can
 exceed video size. When space is tight, crop first, then lower the sampling

@@ -97,7 +97,10 @@ def rolling_index(session):
         gaps.append([previous, observed + shift])
     windows = [[lo + shift, hi + shift] for lo, hi in data.get("windows", [])]
     speech = [[lo + shift, hi + shift] for lo, hi in data.get("speech", [])]
+    unverified = [{**part, "start": part["start"] + shift, "end": part["end"] + shift}
+                  for part in data.get("unverified_parts", [])]
     return {**data, "windows": windows, "speech": speech, "parts": parts, "video_gaps": gaps,
+            "unverified_parts": unverified,
             "kept_seconds": sum(row["end"] - row["start"] for row in parts)}
 
 

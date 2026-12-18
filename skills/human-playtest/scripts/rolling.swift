@@ -1,4 +1,5 @@
 import AVFoundation
+import Darwin
 import SoundAnalysis
 
 // Merge half-open ranges in host time. The index is relative to the first screen sample.
@@ -119,14 +120,16 @@ private final class VideoPiece {
         writer.startSession(atSourceTime: .zero)
     }
 
-    func append(_ image: CVPixelBuffer, at time: Double) throws {
-        guard time > last else { return }
+    // Never block the shared microphone queue on a busy video encoder.
+    // The next accepted frame keeps its original timestamp.
+    func append(_ image: CVPixelBuffer, at time: Double) -> Bool {
+        guard time > last else { return true }
         let pts = CMTime(seconds: time - start, preferredTimescale: 60000)
-        guard input.isReadyForMoreMediaData, pixels.append(image, withPresentationTime: pts) else {
-            throw writer.error ?? CaptureError.message("Rolling encoder could not keep up")
-        }
+        guard writer.status == .writing, input.isReadyForMoreMediaData,
+              pixels.append(image, withPresentationTime: pts) else { return false }
         last = time
         lastImage = image
+        return true
     }
 }
 
@@ -139,35 +142,48 @@ final class RollingVideo {
 
     private let directory: URL
     private let queue: DispatchQueue
+    private let onGap: ([String: Any]) -> Void
     private let failure: (String) -> Void
     private let pending = DispatchGroup()
     private var detector: SpeechDetector?
     private var analysisDone = false
-    private var analyzedThrough: Double?
+    private(set) var analyzedThrough: Double?
     private var screenOrigin: Double?
     private var windows: SpeechWindows
     private var speech = SpeechWindows(lookback: 0, after: 0)
     private var current: VideoPiece?
     private var closing: [URL] = []
     private var parts: [Part] = []
+    private var unverified: [[String: Any]] = []
     private var sequences = 0
     private var discarded = 0
+    private(set) var droppedFrames = 0
     private(set) var expiredBytes: Int64 = 0
     private var closedBytes: Int64 = 0
     private var failed = false
     private(set) var finishing = false
 
-    init(session: URL, lookback: Double, queue: DispatchQueue, failure: @escaping (String) -> Void) throws {
+    init(session: URL, lookback: Double, queue: DispatchQueue, onGap: @escaping ([String: Any]) -> Void,
+         failure: @escaping (String) -> Void) throws {
         directory = session.appendingPathComponent("rolling", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         self.queue = queue
+        self.onGap = onGap
         self.failure = failure
         windows = SpeechWindows(lookback: lookback)
     }
 
+    // URL.resourceValues can reuse the size sampled when the writer opened
+    // the file (even zero) after finishWriting. Always ask the filesystem.
+    func fileSize(_ url: URL) -> Int64? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+        return info.st_size
+    }
+
     var bytes: Int64 {
         let open = closing + (current.map { [$0.url] } ?? [])
-        return closedBytes + open.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return closedBytes + open.reduce(0) { $0 + (fileSize($1) ?? 0) }
     }
 
     var highlights: Int { windows.spans.count }
@@ -219,7 +235,7 @@ final class RollingVideo {
             sequences += 1
             current = try VideoPiece(url: url, start: pts, image: image)
         }
-        try current?.append(image, at: pts)
+        if let current, !current.append(image, at: pts) { droppedFrames += 1 }
     }
 
     func tick(at now: Double, image: CVPixelBuffer?) throws {
@@ -236,37 +252,62 @@ final class RollingVideo {
         }
     }
 
+    // A bad segment is independent of the microphone and the next writer.
+    // Preserve its file for recovery, but never offer it as verified footage.
+    private func gap(_ piece: VideoPiece, until: Double, reason: String) {
+        let origin = screenOrigin ?? piece.start
+        let record: [String: Any] = ["file": "rolling/" + piece.url.lastPathComponent,
+                                    "start": piece.start - origin, "end": until - origin,
+                                    "reason": piece.writer.error?.localizedDescription ?? reason]
+        closedBytes += fileSize(piece.url) ?? 0
+        unverified.append(record)
+        onGap(record)
+    }
+
     private func close(_ piece: VideoPiece, at end: Double) {
         current = nil
         let until = max(piece.last + 1.0 / 60000, end)
         guard piece.writer.status == .writing, let image = piece.lastImage else {
-            fail("Rolling video writer stopped unexpectedly")
+            gap(piece, until: until, reason: "Video writer stopped before closing")
             return
         }
         // Give a static screen a closing sample. AVAssetWriter can otherwise
         // infer a short last-frame duration from the preceding moving frames.
         if until - piece.last > 0.05 {
-            do { try piece.append(image, at: until - 1.0 / 600) }
-            catch { fail("Closing static video frame: \(error)") }
+            // This duplicate is optional. Still finalize the real frames on backpressure.
+            _ = piece.append(image, at: until - 1.0 / 600)
         }
-        guard piece.writer.status == .writing else { fail("Rolling video writer failed"); return }
+        guard piece.writer.status == .writing else {
+            gap(piece, until: until, reason: "Video writer failed while closing")
+            return
+        }
         piece.writer.endSession(atSourceTime: CMTime(seconds: until - piece.start, preferredTimescale: 60000))
         piece.input.markAsFinished()
         pending.enter()
         closing.append(piece.url)
         piece.writer.finishWriting {
-            self.queue.async {
-                defer { self.pending.leave() }
-                self.closing.removeAll { $0 == piece.url }
-                guard piece.writer.status == .completed,
-                      let size = try? piece.url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else {
-                    self.fail("Rolling video finalization failed: \(String(describing: piece.writer.error))")
-                    return
-                }
-                self.parts.append(Part(url: piece.url, span: piece.start..<until, size: Int64(size)))
-                self.closedBytes += Int64(size)
-            }
+            self.queue.async { self.verify(piece, until: until, retries: 3) }
         }
+    }
+
+    private func verify(_ piece: VideoPiece, until: Double, retries: Int) {
+        let size = fileSize(piece.url)
+        if piece.writer.status == .completed, (size ?? 0) == 0, retries > 0 {
+            queue.asyncAfter(deadline: .now() + 0.1) { self.verify(piece, until: until, retries: retries - 1) }
+            return
+        }
+        defer { pending.leave() }
+        closing.removeAll { $0 == piece.url }
+        guard piece.writer.status == .completed else {
+            gap(piece, until: until, reason: "Video writer ended with status \(piece.writer.status.rawValue)")
+            return
+        }
+        guard let size, size > 0 else {
+            gap(piece, until: until, reason: size == nil ? "Video file unavailable" : "Video file empty")
+            return
+        }
+        parts.append(Part(url: piece.url, span: piece.start..<until, size: size))
+        closedBytes += size
     }
 
     private func expire(before cutoff: Double) throws {
@@ -309,6 +350,7 @@ final class RollingVideo {
                 try atomicJSON(["version": 1, "lookback_seconds": self.windows.lookback,
                                 "after_seconds": self.windows.after, "windows": relative(self.windows),
                                 "speech": relative(self.speech), "parts": files,
+                                "unverified_parts": self.unverified, "dropped_frames": self.droppedFrames,
                                 "expired_parts": self.discarded, "analysis_complete": !self.failed],
                                self.directory.deletingLastPathComponent().appendingPathComponent("rolling.json"))
             } catch { self.fail("Rolling index failed: \(error)") }

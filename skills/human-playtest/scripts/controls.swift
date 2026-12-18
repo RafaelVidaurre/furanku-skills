@@ -233,14 +233,18 @@ final class PlaytestControls: NSObject {
         if let left { facts.append("~" + timeLabel(left) + " left") }
         if let rate = live["observed_bytes_per_second"] as? Double { facts.append(rateLabel(rate)) }
         let detail = facts.joined(separator: "  ·  ")
-        let warnings = (live["warnings"] as? [String] ?? []).joined(separator: " ")
+        var notices = live["warnings"] as? [String] ?? []
+        if parts.contains(where: { ($0["warnings"] as? [String])?.contains("Video gap") == true }),
+           !notices.contains("Video gap") { notices.append("Video gap") }
+        let videoGap = notices.contains("Video gap")
+        let warnings = notices.joined(separator: " ")
         let endingSoon = (left ?? .infinity) < 120
         let warning = !warnings.isEmpty || endingSoon
         let status = active ? "Recording" : phase.capitalized
 
         // Panel
         timer.stringValue = clock
-        title.stringValue = endingSoon ? "~" + timeLabel(left ?? 0) + " left" : status
+        title.stringValue = endingSoon ? "~" + timeLabel(left ?? 0) + " left" : active && videoGap ? "Video gap" : status
         title.isHidden = active && !warning && Date() >= controlFailedUntil
         title.textColor = warning ? .systemOrange : .secondaryLabelColor
         if Date() < controlFailedUntil {
@@ -287,19 +291,19 @@ final class PlaytestControls: NSObject {
         if inputs { tips.append(menuInputs.title) }
         back.tip = tips.joined(separator: "\n")
 
-        if finished { finish(failed: phase == "failed", reason: reason, clock: clock, size: sizeLabel(bytes)) }
+        if finished { finish(failed: phase == "failed", reason: reason, clock: clock, size: sizeLabel(bytes), videoGap: videoGap) }
         resize()
     }
 
-    func finish(failed: Bool, reason: String, clock: String, size: String) {
+    func finish(failed: Bool, reason: String, clock: String, size: String, videoGap: Bool) {
         ending = true
         let messages = ["disk_reserve": "Low disk space", "duration_cap": "Time limit",
                         "storage_cap": "Size limit", "target_lost": "Source closed",
                         "target_geometry_changed": "Display changed", "user_requested": "Saved"]
         let empty = part == 0
         let message = failed ? "Recording failed" : empty ? "Cancelled" : (messages[reason] ?? "Recording ended")
-        let detail = failed ? "Check recording details" : empty ? "No recording" : clock + "  ·  " + size
-        let byUser = reason == "user_requested" && !failed
+        let detail = failed ? "Check recording details" : empty ? "No recording" : clock + "  ·  " + (videoGap ? "Video gap" : size)
+        let byUser = reason == "user_requested" && !failed && !videoGap
         title.stringValue = detail
         title.textColor = .secondaryLabelColor
         timer.stringValue = message
@@ -313,6 +317,6 @@ final class PlaytestControls: NSObject {
         menuStatus.title = message
         menuDetail.title = detail
         if !byUser { panel.orderFrontRegardless() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (reason == "user_requested" ? 2 : 8)) { exit(0) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (byUser ? 2 : 8)) { exit(0) }
     }
 }

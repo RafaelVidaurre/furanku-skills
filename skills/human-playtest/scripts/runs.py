@@ -148,6 +148,8 @@ def supervise(key):
             if final["pid"] != current["process"]["pid"]:
                 raise config.Error("Capture process changed")
             part.update({k: final[k] for k in ("stopped_at", "stop_reason", "state", "elapsed_seconds")})
+            if final.get("warnings"):
+                part["warnings"] = final["warnings"]
             part["bytes"] = recorder.disk_bytes(path)
             receipt["finished_bytes"] += part["bytes"]
             receipt["finished_seconds"] += part["elapsed_seconds"]

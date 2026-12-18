@@ -82,6 +82,14 @@ class RollingWorkflow(unittest.TestCase):
         self.assertEqual(review.select_frames(self.root, 6.5)["frames"][0]["delta_seconds"], 0)
         self.assertFalse(review.select_frames(self.root, 6.5, source="video")["frames"])
 
+    def test_unverified_video_has_audio_aligned_times_but_is_never_used_for_frames(self):
+        index = self.index()
+        index["unverified_parts"] = [{"file": "rolling/c.mov", "start": 5, "end": 10, "reason": "empty"}]
+        config.write_json(self.root / "rolling.json", index)
+        gap = review.rolling_index(self.root)["unverified_parts"][0]
+        self.assertEqual((gap["start"], gap["end"]), (5.5, 10.5))
+        self.assertFalse(review.select_frames(self.root, 7)["frames"])
+
     def test_invalid_index_cannot_double_count_or_escape(self):
         index = self.index()
         for change in ({"file": "rolling/a.mov"}, {"file": "../escape.mov"}, {"start": 4}):
@@ -101,7 +109,7 @@ class RollingWorkflow(unittest.TestCase):
         silent = self.root / "silent.wav"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=35", silent],
                        check=True, timeout=20)
-        result = subprocess.run([binary, silent, self.root], check=True, capture_output=True, text=True, timeout=30)
+        result = subprocess.run([binary, silent, self.root], check=True, stdout=subprocess.PIPE, text=True, timeout=30)
         self.assertLess(int(result.stdout.split()[-1]), 7)
         data = config.read_json(self.root / "rolling.json")
         self.assertTrue(data["analysis_complete"])
@@ -109,6 +117,25 @@ class RollingWorkflow(unittest.TestCase):
         self.assertEqual(data["parts"], [])
         self.assertEqual(list((self.root / "rolling").iterdir()), [])
         self.assertGreater((self.root / "mic.m4a").stat().st_size, 0)
+
+        with self.subTest("live size checks, one missing segment, and continued recording"):
+            session = self.root / "long"
+            session.mkdir()
+            audio = session / "silent.wav"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=80", audio],
+                           check=True, timeout=20)
+            result = subprocess.run([binary, audio, session, "--gap"], check=True, stdout=subprocess.PIPE,
+                                    text=True, timeout=45)
+            data = config.read_json(session / "rolling.json")
+            self.assertTrue(data["analysis_complete"])
+            self.assertIn("dropped_frames", data)
+            self.assertEqual([(p["start"], p["end"]) for p in data["unverified_parts"]], [(60, 65)])
+            files = {p["file"] for p in data["parts"]}
+            self.assertIn("rolling/000011.mov", files)
+            self.assertNotIn("rolling/000012.mov", files)
+            self.assertIn("rolling/000015.mov", files)
+            self.assertEqual(data["parts"][-1]["end"], 80)
+            self.assertEqual(int(result.stdout.split()[1]), sum((session / f).stat().st_size for f in files))
 
 
 if __name__ == "__main__":

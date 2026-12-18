@@ -12,7 +12,9 @@ from the material provided.
 For recorded sessions, set `SESSION` to each part's absolute path. With
 ffprobe available, run `python3 scripts/review.py inspect "$SESSION"`.
 Check the stop reason, track coverage, audio gaps, missed screenshots and
-any missing tail. If inspection is unavailable, use the media directly
+any missing tail. For a **Video gap** warning, check the rolling index's
+`unverified_parts` and report missing or uncertain intervals.
+If inspection is unavailable, use the media directly
 and flag any timing or coverage you could not verify.
 
 Listen to the microphone track in `screen.mov` or the separate `mic.m4a`

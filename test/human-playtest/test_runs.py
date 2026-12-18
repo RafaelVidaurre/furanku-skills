@@ -59,7 +59,8 @@ class Interactive(unittest.TestCase):
         def stop(path, patch):
             config.write_json(path / "native-final.json", {
                 "pid": 123, "stop_reason": patch["stop_reason"], "elapsed_seconds": 3,
-                "stopped_at": "done", "state": "stopped", "errors": []})
+                "stopped_at": "done", "state": "stopped", "errors": [],
+                "warnings": ["Video gap"] if len(settings) == 1 else []})
 
         (self.base / "controls-ready").touch()
         with patch.object(playtest, "choose", return_value=self.choice.copy()), \
@@ -73,6 +74,8 @@ class Interactive(unittest.TestCase):
         result = runs.read(self.key, wait=True)
         self.assertEqual(result["state"], "stopped")
         self.assertEqual([p["stop_reason"] for p in result["parts"]], ["paused", "user_requested"])
+        self.assertEqual(result["parts"][0]["warnings"], ["Video gap"])
+        self.assertNotIn("warnings", result["parts"][1])
         self.assertEqual(settings[1]["max_seconds"], 7)
         self.assertEqual(settings[1]["max_bytes"], 100000 - result["parts"][0]["bytes"])
         self.assertEqual(result["finished_seconds"], 6)

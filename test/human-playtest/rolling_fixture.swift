@@ -40,7 +40,20 @@ struct RollingFixture {
         precondition(reader.startReading())
         let queue = DispatchQueue.main
         var errors: [String] = []
-        let video = try RollingVideo(session: session, lookback: 6, queue: queue) { errors.append($0) }
+        let exerciseGap = CommandLine.arguments.contains("--gap")
+        var gaps = 0
+        let video = try RollingVideo(session: session, lookback: exerciseGap ? 30 : 6,
+                                     queue: queue, onGap: { _ in gaps += 1 }) { errors.append($0) }
+        // Meter and finalizer can see the same URL within a single run-loop turn.
+        let growing = session.appendingPathComponent("size-probe")
+        try Data().write(to: growing)
+        precondition(video.fileSize(growing) == 0)
+        try Data(repeating: 1, count: 1024).write(to: growing)
+        precondition(video.fileSize(growing) == 1024)
+        try Data(repeating: 2, count: 4096).write(to: growing)
+        precondition(video.fileSize(growing) == 4096)
+        try FileManager.default.removeItem(at: growing)
+        precondition(video.fileSize(growing) == nil)
         let mic = try MicWriter(session.appendingPathComponent("mic.m4a"))
         var pixel: CVPixelBuffer?
         precondition(CVPixelBufferCreate(nil, 160, 90, kCVPixelFormatType_32BGRA, nil, &pixel) == kCVReturnSuccess)
@@ -60,17 +73,37 @@ struct RollingFixture {
             try video.audio(sample)
             if time >= next {
                 // A static screen between 30 and 45 seconds must still roll.
-                if next < 30 || next > 45 { try video.video(image, at: next) }
+                if exerciseGap || next < 30 || next > 45 { try video.video(image, at: next) }
+                if exerciseGap && next == 55 {
+                    // A burst can saturate the encoder without interrupting the audio.
+                    for i in 1...200 { try video.video(image, at: next + Double(i) / 1000) }
+                }
+                // This fixture advances faster than real time. Let the classifier
+                // catch up so CPU contention doesn't simulate a 12-second stall.
+                while next - (video.analyzedThrough ?? 0) > 5 && errors.isEmpty {
+                    try await Task.sleep(nanoseconds: 2_000_000)
+                }
                 try video.tick(at: next, image: image)
+                // Poll during writing, including before the encoder emits its first bytes.
+                _ = video.bytes
+                if exerciseGap && next == 65 {
+                    // Move one test file out of reach before its completion callback.
+                    try FileManager.default.moveItem(at: session.appendingPathComponent("rolling/000012.mov"),
+                                                     to: session.appendingPathComponent("unavailable.mov"))
+                }
                 next += 0.25
                 try await Task.sleep(nanoseconds: 4_000_000)
                 peak = max(peak, try FileManager.default.contentsOfDirectory(atPath: session.appendingPathComponent("rolling").path).count)
             }
         }
         precondition(reader.status == .completed)
-        await withCheckedContinuation { done in video.finish(at: end, preserve: false) { done.resume() } }
+        await withCheckedContinuation { done in video.finish(at: end, preserve: exerciseGap) { done.resume() } }
         await withCheckedContinuation { done in mic.finish { error in precondition(error == nil); done.resume() } }
         if !errors.isEmpty { throw CaptureError.message(errors.joined(separator: ", ")) }
-        print("peak files", peak)
+        precondition(gaps == (exerciseGap ? 1 : 0))
+        let recorded = AVURLAsset(url: session.appendingPathComponent("mic.m4a"))
+        let duration = try await recorded.load(.duration)
+        precondition(abs(duration.seconds - end) < 0.1)
+        print("bytes", video.bytes, "peak files", peak)
     }
 }

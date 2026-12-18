@@ -245,6 +245,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             "microphone_video_offset_seconds": micFirstPTS.flatMap { mic in firstPTS.map { mic - $0 } } ?? NSNull(),
             "mode": options.mode, "lookback_seconds": options.lookback ?? NSNull(),
             "speech_windows": rolling?.highlights ?? NSNull(),
+            "rolling_dropped_frames": rolling?.droppedFrames ?? NSNull(),
             "screenshots": options.shots, "inputs": options.inputs, "input_count": inputCount,
             "input_warning": inputWarning ?? NSNull(),
             "estimated_seconds_left": estimate.seconds ?? NSNull(),
@@ -379,7 +380,10 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             }
             let mic = !options.movie && options.audio == "microphone" ? try MicWriter(url("mic.m4a")) : nil
             let rolling = try options.lookback.map { seconds in
-                try RollingVideo(session: options.session, lookback: seconds, queue: queue) { [weak self] message in
+                try RollingVideo(session: options.session, lookback: seconds, queue: queue, onGap: { [weak self] gap in
+                    self?.warnings.insert("Video gap")
+                    self?.event("rolling_video_gap", gap)
+                }) { [weak self] message in
                     self?.errors.append(message)
                     self?.stop("rolling_error")
                 }
