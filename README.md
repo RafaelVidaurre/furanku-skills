@@ -91,7 +91,9 @@ node bin/furanku-skills.js guidance-composer inject --ids simplest-current --mod
 
 Choose a window by clicking it, or select a display or area. Combine timed screenshots with continuous video or clips around speech. Microphone and Inputs start enabled. The picker remembers your choices per project. Pause or stop from the floating timer or menu bar.
 
-The review opens in your browser. Search findings, play the action with commentary and enlarge screenshots. Open an older report with “show my last playtest” or ask for a portable ZIP. Extract it and open `report.html` offline. See [report commands](skills/human-playtest/references/reports.md) for reading, packaging and cleanup.
+The review opens in your browser. Search findings, play the action with commentary and enlarge screenshots. The viewer follows your system appearance by default. Use the icon beside **Summary** to choose System, Light or Dark.
+
+Open an older report with “show my last playtest” or ask for a portable ZIP. Extract it and open `report.html` offline. See [report commands](skills/human-playtest/references/reports.md) for reading, packaging and cleanup.
 
 [Exported clips](skills/human-playtest/references/review.md#5-export-playable-evidence) and selected stills travel with each finding. Audio excerpts cover periods without video. By default the three most recent reviewed sessions per project keep their raw media. Reports survive raw media cleanup.
 
