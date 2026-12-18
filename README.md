@@ -91,7 +91,9 @@ node bin/furanku-skills.js guidance-composer inject --ids simplest-current --mod
 
 Choose a window by clicking it, or select a display or area. Combine timed screenshots with continuous video or clips around speech. Microphone and Inputs start enabled. The picker remembers your choices per project. Pause or stop from the floating timer or menu bar.
 
-Play the action and commentary from the report or each finding's own folder. Audio excerpts cover periods without video. [Exported clips](skills/human-playtest/references/review.md#5-export-playable-evidence) and selected stills travel with the finding and survive cleanup. By default the three most recent reviewed sessions per project keep their raw media.
+The review opens in your browser. Search findings, play the action with commentary and enlarge screenshots. Open an older report with “show my last playtest” or ask for a portable ZIP. Extract it and open `report.html` offline. See [report commands](skills/human-playtest/references/reports.md) for reading, packaging and cleanup.
+
+[Exported clips](skills/human-playtest/references/review.md#5-export-playable-evidence) and selected stills travel with each finding. Audio excerpts cover periods without video. By default the three most recent reviewed sessions per project keep their raw media. Reports survive raw media cleanup.
 
 ```sh
 npx skills add RafaelVidaurre/furanku-skills -g --skill human-playtest

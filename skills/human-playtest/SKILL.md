@@ -1,9 +1,12 @@
 ---
 name: human-playtest
-description: Capture spoken product feedback on macOS and organize it into findings with evidence. Use when someone wants to think aloud during a playtest, pause or stop a session, or review an existing recording, transcript or notes.
+description: Capture spoken product feedback on macOS and organize it into findings with playable evidence. Use to think aloud during a playtest, pause or stop a session, review a recording or notes, or find, open, summarize, package or clean up existing playtest reports.
 ---
 
 # Human playtest
+
+For an existing **report**, go directly to [reports](references/reports.md).
+Use the local reader for questions and the browser viewer for “show me”.
 
 ## Start a playtest
 
@@ -48,9 +51,7 @@ missing. Preserve corrections, uncertainty and contrary examples.
 Distinguish what the person said, what happened on screen
 and what you infer.
 
-Deliver a concise `feedback.md` and one portable folder per insight.
 For recordings, [export playable clips](references/review.md#5-export-playable-evidence)
-of the action and commentary before finishing review. Link playback from both
-the index and the finding. Keep useful stills alongside clips. Report missing
-evidence and any media retired under the project's retention settings.
+of the action and commentary. Finish by opening the offline report and giving
+the [short handoff](references/reports.md#handoff).
 Leave tickets, implementation and publication to a separate request.

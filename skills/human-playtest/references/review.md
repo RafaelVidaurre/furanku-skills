@@ -100,8 +100,9 @@ alignment and avoid reconstructing unseen actions or assigning unknown voices.
 
 ## 4. Write for someone who was absent
 
-Write `$ROOT/feedback.md` with context, major themes, meaningful gaps and
-a short summary linking every insight. Use one folder per distinct finding.
+Start `$ROOT/feedback.md` with `# Product and session`, context, major themes
+and meaningful gaps. List one linked finding per line under `## Topic`
+headings. Use one folder per distinct finding.
 
 ```text
 feedback.md
@@ -116,13 +117,13 @@ insights/
 
 Use links like `[F01 Save visibility](insights/F01-save-visibility/insight.md)`.
 The clip exporter adds playback beside each link. Start each `insight.md` with
-its ID, title and enough product and session context to travel on its own.
+`# F01 · Title` and enough product and session context to travel on its own.
 Include the observation, impact, supporting passage and timestamps, changes
 of mind, open questions and any relevant inputs. Use a short attributed quote
 or accurate paraphrase and include the person's suggestion if any.
 Mark machine quotes as unverified. Specify uncertainty where it matters.
 
-Group by topic. Merge genuine repetitions while retaining each occurrence,
+Merge genuine repetitions while retaining each occurrence,
 different contexts and contrary examples. Keep separate problems on the same
 screen distinct. State the latest position and link earlier revisions.
 Separate explicit requests, observations, possibilities, withdrawals and
@@ -202,11 +203,14 @@ then enrolls the session in [retention](configuration.md#retention). It
 automatically cleans up older reviewed captures for the same project.
 
 ```sh
-python3 scripts/library.py finish "$ROOT"
+python3 scripts/library.py finish "$ROOT" --open
 ```
 
-Use `check` in place of `finish` for supplied, failed, incomplete or legacy
-material. It verifies the handoff without enrolling it. Use `--no-findings`
-only for a completed review that yielded no findings. Resolve broken links
-and report any protected cleanup exceptions. Deliver the index and its
-`insights/` tree together. Keep raw recordings and working notes private.
+This builds and opens `report.html`. Omit `--open` for a headless run or
+when the person wants files only. Use `--no-findings` only after a complete
+review that yielded no findings.
+
+For supplied, failed, incomplete or legacy material run
+`python3 scripts/library.py check "$ROOT"` and [open the report](reports.md)
+without enrolling it. Resolve broken links. Give the [handoff](reports.md#handoff)
+once, including any gaps or cleanup exceptions.

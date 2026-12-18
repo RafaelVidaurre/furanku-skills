@@ -169,6 +169,8 @@ def prune(project, apply=False):
         entry = config.read_json(path)
         if entry["project"] != project or path.stem != Path(entry["folder"]).name:
             raise Error("Review registry mismatch")
+        if entry.get("report_trashed") and not (Path(entry["folder"]) / "feedback.md").exists():
+            continue
         entries.append((entry["created"], path, entry))
     for _, path, entry in sorted(entries, reverse=True)[keep:]:
         if entry.get("retired"):
@@ -198,16 +200,18 @@ def prune(project, apply=False):
     return result
 
 
-def finish(folder, empty=False):
+def finish(folder, empty=False, *, launch=False):
+    import reports
     project, created, parts = identify(folder)
     report = check(folder, empty, require_clips=has_playback(parts))
     directory = catalog(project)
     with playtest.locked(directory / "cleanup.lock"):
+        viewer = reports.build(folder, reports.read(folder, checked=report), launch=launch)
         path = directory / (folder.name + ".json")
         if not path.exists():
             config.write_json(path, {"project": project, "folder": str(folder), "created": created,
                                      "digest": report["digest"], "empty": empty, "files": inventory(folder, parts)})
-        return {**report, "cleanup": prune(project, apply=True)}
+        return {**report, **viewer, "cleanup": prune(project, apply=True)}
 
 
 def main():
@@ -217,6 +221,8 @@ def main():
         cmd = commands.add_parser(name)
         cmd.add_argument("folder", type=Path)
         cmd.add_argument("--no-findings", action="store_true")
+        if name == "finish":
+            cmd.add_argument("--open", action="store_true")
     clean = commands.add_parser("cleanup")
     clean.add_argument("--path", default=".")
     clean.add_argument("--apply", action="store_true")
@@ -226,9 +232,10 @@ def main():
             project = config.resolve(args.path)["project_path"]
             with playtest.locked(catalog(project) / "cleanup.lock"):
                 result = prune(project, args.apply)
+        elif args.command == "finish":
+            result = finish(args.folder.absolute(), args.no_findings, launch=args.open)
         else:
-            func = finish if args.command == "finish" else check
-            result = func(args.folder.absolute(), args.no_findings)
+            result = check(args.folder.absolute(), args.no_findings)
         print(json.dumps(result, indent=2))
     except (Error, OSError, ValueError, KeyError, TypeError) as error:
         print(str(error), file=sys.stderr)
