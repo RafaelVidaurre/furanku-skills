@@ -14,6 +14,16 @@ For Codex and Claude Code without prompts, append
 Start a new agent session and say “Start a playtest.” The first run builds
 the recorder automatically. If tools are missing, use the setup command below.
 
+To open the picker independently of the agent, run this from the project
+after a global installation. Use it when no other capture is starting.
+
+```sh
+python3 "$HOME/.agents/skills/human-playtest/scripts/playtest.py" run --path "$PWD" --wait
+```
+
+Give the first line's `run_id` to the agent for review. The recorder can
+only report problems once the launch command reaches the Mac.
+
 ## Prepare the Mac
 
 Run from the skill folder. For a global Codex install this is

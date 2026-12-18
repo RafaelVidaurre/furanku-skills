@@ -95,7 +95,7 @@ Choose a window by clicking it, or select a display or area. Combine timed scree
 npx skills add RafaelVidaurre/furanku-skills -g --skill human-playtest
 ```
 
-See [Mac setup](skills/human-playtest/references/install.md) for local installation and dependencies, and [retention](skills/human-playtest/references/configuration.md#retention) for storage settings.
+Wait for the red timer before playing. If recording stops early, a local alert stays visible until dismissed. See [Mac setup and direct launch](skills/human-playtest/references/install.md) and [retention settings](skills/human-playtest/references/configuration.md#retention).
 
 ```text
 > Record this app window and my voice while I give feedback.

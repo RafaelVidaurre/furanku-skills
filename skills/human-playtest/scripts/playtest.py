@@ -4,6 +4,7 @@
 import argparse
 from contextlib import contextmanager
 from datetime import datetime
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -44,22 +45,28 @@ def locked(path):
         yield
 
 
+@lru_cache(maxsize=1)
+def swift_version():
+    # One compiler lookup per supervisor, including all pause/resume cycles.
+    version = subprocess.run(["xcrun", "swiftc", "--version"], capture_output=True, text=True, timeout=15)
+    if version.returncode:
+        raise Error(f"Swift compiler unavailable: {version.stderr.strip()}")
+    return version.stdout
+
+
 def native_binary():
     if sys.platform != "darwin":
         raise Error("Native capture requires macOS 15 or later; no alternate recorder is substituted")
     if int(platform.mac_ver()[0].split(".")[0]) < 15:
         raise Error("Native capture requires macOS 15 or later")
     architecture = platform.machine()
-    version = subprocess.run(["xcrun", "swiftc", "--version"], capture_output=True, text=True, timeout=15)
-    if version.returncode:
-        raise Error(f"Swift compiler unavailable: {version.stderr.strip()}")
     info = plistlib.dumps({
         "CFBundleIdentifier": "io.furanku.skills.human-playtest.capture",
         "CFBundleName": "Human Playtest Capture",
         "NSMicrophoneUsageDescription": "Record your spoken playtest feedback alongside the explicitly selected capture target.",
     })
     source_bytes = b"\n".join(source.read_bytes() for source in SOURCES)
-    digest = hashlib.sha256(source_bytes + architecture.encode() + version.stdout.encode() + info).hexdigest()[:20]
+    digest = hashlib.sha256(source_bytes + architecture.encode() + swift_version().encode() + info).hexdigest()[:20]
     directory = config.home() / "cache" / "native" / digest
     binary = directory / "capture"
     with locked(directory / "build.lock"):
@@ -193,9 +200,12 @@ def status(identifier):
             "control": optional_json(path / "control.json"), "native": native, "final": final}
 
 
-def choose(settings):
+def choose(settings, *, ready_file=None):
     config.ensure_directory(settings["output_root"])
-    picker = subprocess.run([str(native_binary()), "pick", json.dumps(settings)], capture_output=True, text=True)
+    command = [str(native_binary()), "pick", json.dumps(settings)]
+    if ready_file:
+        command.append(str(ready_file))
+    picker = subprocess.run(command, capture_output=True, text=True)
     if picker.returncode:
         raise Error(f"Picker failed: {picker.stderr.strip()}")
     choice = json.loads(picker.stdout)
@@ -442,7 +452,11 @@ def main(argv=None):
         elif args.command == "permissions":
             result = authorize_permission(args.kind)
         elif args.command in ("pick", "run"):
-            result = runs.launch(args.path, overrides_from(args), args.wait_seconds)
+            try:
+                result = runs.launch(args.path, overrides_from(args), args.wait_seconds)
+            except (Error, OSError, ValueError) as error:
+                runs.fallback_alert({"title": "Launch failed", "detail": str(error)[:200]})
+                raise
             if args.wait:
                 print(json.dumps(result), flush=True)
                 result = runs.read(result["run_id"], wait=True)

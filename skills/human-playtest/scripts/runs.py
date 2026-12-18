@@ -12,6 +12,48 @@ import configuration as config
 TERMINAL = {"stopped", "failed", "cancelled"}
 
 
+def interruption(run):
+    """Keep local warnings short. Technical details stay in the receipt."""
+    reason = run.get("stop_reason")
+    if run["state"] not in {"failed", "stopped"}:
+        return None
+    if run["state"] == "stopped" and reason == "user_requested":
+        if any("Video gap" in part.get("warnings", []) for part in run["parts"]):
+            return {"title": "Saved with a video gap", "detail": "Check the affected clips"}
+        return None
+    started = any(part.get("ready_at") for part in run["parts"])
+    details = {
+        "target_lost": "Source closed", "target_geometry_changed": "Display changed",
+        "disk_reserve": "Low disk space", "duration_cap": "Time limit reached",
+        "storage_cap": "Size limit reached", "controls_closed": "Controls closed",
+        "control_error": "Controls unavailable", "rolling_error": "Rolling video failed",
+        "audio_error": "Microphone recording failed", "frame_error": "Screenshot failed",
+        "disk_error": "Disk check failed", "stream_error": "Capture stream ended",
+        "recording_error": "Video recording failed", "recording_ended": "Video stream ended",
+        "startup_error": "Check source and permissions", "readiness_timeout": "Capture timed out",
+        "capture_exited": "Recorder exited unexpectedly", "user_requested": "Could not finish saving",
+    }
+    return {"title": "Recording stopped" if started else "Recording didn't start",
+            "detail": details.get(reason, "Check the recording details" if started else "Check setup and try again")}
+
+
+def fallback_alert(notice):
+    """Independent of the Swift build, controller, chat connection and notification permissions."""
+    if sys.platform != "darwin":
+        return
+    script = '''on run argv
+        activate
+        beep
+        display alert (item 1 of argv) message (item 2 of argv) as critical buttons {"Dismiss"}
+    end run'''
+    try:
+        subprocess.Popen(["/usr/bin/osascript", "-e", script, "Human Playtest — " + notice["title"], notice["detail"]],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError as error:
+        print(f"Could not open the local alert: {error}", file=sys.stderr)
+
+
 def directory(key):
     if not re.fullmatch("run-[0-9a-f]{16}", key):
         raise config.Error("Invalid run ID")
@@ -51,6 +93,9 @@ def read(key, wait=False):
                 return latest
             raise config.Error(f"Run supervisor exited. Inspect {path} and its capture parts.")
         if not wait:
+            ready = path.parent / "picker-ready.json"
+            if data["state"] == "selecting" and ready.exists():
+                data["picker_opened_at"] = config.read_json(ready)["opened_at"]
             return data
         time.sleep(1)
 
@@ -71,10 +116,16 @@ def supervise(key):
     base = directory(key)
     receipt = {"run_id": key, "pid": os.getpid(), "parts": [], "created_at": recorder.now(),
                "finished_bytes": 0, "finished_seconds": 0}
+    controls = None
 
     def publish(state, **fields):
         receipt.update(state=state, updated_at=recorder.now(), **fields)
+        alert = interruption(receipt)
+        if alert:
+            receipt["alert"] = alert
         config.write_json(base / "run.json", receipt)
+        if alert and (controls is None or controls.poll() is not None or not (base / "controls-ready").exists()):
+            fallback_alert(alert)
         return receipt
 
     def requested(action):
@@ -90,7 +141,10 @@ def supervise(key):
     publish("selecting")
     try:
         job = config.read_json(base / "request.json")
-        choice = recorder.choose(job["settings"])
+        ready = base / "picker-ready.json"
+        choice = recorder.choose(job["settings"], ready_file=ready)
+        if ready.exists():
+            receipt["picker_opened_at"] = config.read_json(ready)["opened_at"]
         if choice is None:
             return publish("cancelled")
         expected = choice.pop("expected")
@@ -139,9 +193,10 @@ def supervise(key):
                             raise
                     publish("pausing" if pause else "saving")
                 if time.monotonic() - last_check > 2:
+                    # Reap a closed controller so the native liveness check can see it.
                     controls.poll()
                     if not recorder.owned_process(current) and not final_path.exists():
-                        raise config.Error("Capture exited without finalizing")
+                        return publish("failed", stop_reason="capture_exited", error="Capture exited without finalizing")
                     last_check = time.monotonic()
                 time.sleep(0.15)
             final = config.read_json(final_path)

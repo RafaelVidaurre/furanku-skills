@@ -7,29 +7,34 @@ description: Capture a spoken walkthrough of any product, website, prototype or 
 
 ## Record
 
-For installation or missing Mac tools, follow [setup](references/install.md).
-Recording needs macOS 15+, Python 3.9+ and Xcode command-line tools.
-Skip transcription checks and setup messages during capture. Tell the person
-they can pause or stop from the floating controls or menu bar. Run once from
-the skill directory with the original project directory in `PROJECT`.
+For a new playtest, including a bare skill invocation, launch the picker
+in the **first tool call**. Use this skill's absolute directory for
+`SKILL_DIR` and run from the project. The command handles setup checks.
+Defer project research, memory searches and review preparation until later.
+If instructions require a lookup now, include it in the same call as launch.
 
 ```sh
-python3 scripts/playtest.py run --path "$PROJECT" --wait
+python3 "$SKILL_DIR/scripts/playtest.py" run --path "$PWD" --wait
 ```
 
-Keep the first line's `run_id`. The user chooses a source and starts locally.
-Wait only for the final result. Never ask whether they opened the window,
-selected a source, started or stopped. No check-ins or readiness notifications.
-Answer direct questions and surface failures that need attention.
+Tell the person to choose a source and press Start. The red timer confirms
+recording. Pause, Resume and Stop are on the timer and menu bar.
+Keep the first line's `run_id`. Wait for the final result without asking for
+start confirmation. Answer direct questions and handle control requests.
 
-If the shell returns early, reattach with `python3 scripts/playtest.py wait "$ID"`.
+If the shell returns early, reattach with `python3 "$SKILL_DIR/scripts/playtest.py" wait "$ID"`.
 The recorder runs independently. Leave it running until the person stops it
 or a recording limit ends it. For chat controls, direct capture or recovery,
 use [capture.md](references/capture.md). For saved settings, use
 [configuration.md](references/configuration.md).
 
-A cancelled run needs no review. On failure check what survived. On completion
-use the top-level `session_path` for the report. Review every
+**Report a launch error, unexpected stop or incomplete capture immediately,
+before review.** Say whether recording is active, what went wrong, the last
+confirmed time if known and how to restart. Use [setup](references/install.md)
+for missing tools. If status is uncertain, check the existing run before
+starting another. Preserve partial files and check what survived.
+
+A cancelled run needs no review. Use the top-level `session_path` for the report. Review every
 `parts[].session_path` in order, including automatic stops.
 
 ## Review

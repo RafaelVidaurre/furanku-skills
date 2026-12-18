@@ -1,4 +1,4 @@
 interface:
   display_name: "Human Playtest"
   short_description: "Talk through a product and get feedback tied to evidence"
-  default_prompt: "Use $human-playtest to start a playtest. Let me talk freely, then review my comments and the screen together when I stop."
+  default_prompt: "Use $human-playtest to open the recorder now. Tell me immediately if recording fails or stops early. Review my spoken feedback and the screen together when I stop."

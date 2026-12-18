@@ -11,6 +11,14 @@ releases screen and microphone capture. Resume rechecks the same source
 and begins another part. Stop saves and ends the run, including while paused.
 Each part has its own media clock and speech buffer.
 
+Start playing once the timer shows recording. A stale status, video gap or
+input problem brings back hidden controls and sounds a system alert. A gap
+means capture continues with incomplete evidence. If status is unknown,
+check the existing run. An unexpected stop, automatic limit or failed save
+leaves a notice until you dismiss it. The folder button opens the session.
+If the picker or controls cannot open, the launcher requests a separate Mac
+alert. Check the command result for details.
+
 Use the initial run ID for chat requests. Check status after a change.
 
 ```sh
@@ -21,8 +29,11 @@ python3 scripts/playtest.py stop "$ID"
 ```
 
 The run receipt at `runs/$ID/run.json` under the [machine directory](configuration.md)
-exists before source selection. It records selection, readiness for each part,
-final states, paths and stop reasons. Selection and pauses have no deadline.
+exists before source selection. Compare `created_at`, `picker_opened_at`,
+`selected_at` and each part's `ready_at` to distinguish launcher, picker and
+capture time. While selecting, `status` reads the picker timestamp from
+`picker-ready.json`. Check `alert`, stop reason and errors before review.
+Selection and pauses have no deadline.
 A detached launch without `--wait` returns immediately. Reattach from any shell
 with the same machine directory. Use the existing ID if a tool times out.
 

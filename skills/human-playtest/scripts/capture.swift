@@ -147,6 +147,7 @@ struct Options {
 @available(macOS 15.0, *)
 final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutputDelegate, @unchecked Sendable {
     let options: Options
+    let supervisor = getppid()
     let queue = DispatchQueue(label: "human-playtest.capture")
     let context = CIContext(options: [.cacheIntermediates: false])
     let began = hostTime()
@@ -581,7 +582,8 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             }
             return
         }
-        if let controller = options.controller, kill(controller, 0) != 0 && errno == ESRCH {
+        if let controller = options.controller,
+           getppid() != supervisor || (kill(controller, 0) != 0 && errno == ESRCH) {
             stop("controls_closed")
             return
         }
@@ -929,9 +931,33 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             try atomicJSON(report, url("native-status.json"))
         } catch {
             fputs("Final metadata write failed: \(error)\n", stderr)
-            exit(1)
+            endProcess(failed: true)
+            return
         }
-        exit(errors.isEmpty ? 0 : 1)
+        endProcess(failed: !errors.isEmpty)
+    }
+
+    func endProcess(failed: Bool) {
+        let result: Int32 = failed ? 1 : 0
+        // Interactive runs have independent controls. Direct CLI runs have only
+        // a menu item, so keep a local alert after publishing the final receipt.
+        let gap = warnings.contains("Video gap")
+        guard options.controller == nil, failed || gap || stopReason != "user_requested" else { exit(result) }
+        let reason = stopReason ?? "unknown"
+        DispatchQueue.main.async {
+            if let indicator = self.indicator { NSStatusBar.system.removeStatusItem(indicator) }
+            let alert = NSAlert()
+            alert.messageText = failed ? "Playtest recording failed" :
+                reason == "user_requested" ? "Saved with a video gap" : "Playtest recording stopped"
+            alert.informativeText = reason == "user_requested" ? "Check the saved media before continuing." :
+                "Capture ended. Check the recording details (\(reason.replacingOccurrences(of: "_", with: " ")))."
+            alert.addButton(withTitle: "Dismiss")
+            alert.addButton(withTitle: "Show files")
+            alert.window.level = .statusBar
+            NSSound.beep()
+            if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.open(self.options.session) }
+            exit(result)
+        }
     }
 }
 
@@ -983,13 +1009,16 @@ struct Main {
                     exit(0)
                 } catch { fputs("\(error)\n", stderr); exit(1) }
             }
-        } else if command == "pick", args.count == 2 {
+        } else if command == "pick", args.count == 2 || args.count == 3 {
             guard let settings = try? JSONSerialization.jsonObject(with: Data(args[1].utf8)) as? [String: Any] else { exit(2) }
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)
             let picker = Picker(settings)
             capture = picker
             picker.show()
+            if args.count == 3 {
+                try? atomicJSON(["opened_at": wallTime()], URL(fileURLWithPath: args[2]))
+            }
             app.run()
         } else if command == "controls", args.count == 2 {
             let app = NSApplication.shared

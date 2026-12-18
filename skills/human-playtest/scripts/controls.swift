@@ -75,6 +75,24 @@ final class PlaytestControls: NSObject {
     var ending = false
     var inputWarning = ""
     var controlFailedUntil = Date.distantPast
+    var announced = Set<String>()
+    var sound: () -> Void = { NSSound.beep() }
+
+    // Bring back hidden controls once per problem, without taking keyboard focus.
+    func warn(_ key: String) {
+        guard announced.insert(key).inserted else { return }
+        panel.orderFrontRegardless()
+        menuReveal.title = "Hide Controls"
+        sound()
+    }
+
+    @objc func dismiss() { NSApp.terminate(nil) }
+
+    @objc func showFiles() {
+        let run = read(base.appendingPathComponent("run.json"))
+        let folder = (run?["session_path"] as? String).map { URL(fileURLWithPath: $0) } ?? base
+        NSWorkspace.shared.open(folder)
+    }
 
     init(_ base: URL) { self.base = base }
 
@@ -184,6 +202,7 @@ final class PlaytestControls: NSObject {
             toggle.isEnabled = false
             menuToggle.isEnabled = false
         } catch {
+            warn("control")
             controlFailedUntil = Date().addingTimeInterval(4)
             refresh()
         }
@@ -213,6 +232,7 @@ final class PlaytestControls: NSObject {
 
     @objc func refresh() {
         if ending { return }
+        let orphaned = getppid() != supervisor
         guard let run = read(base.appendingPathComponent("run.json")),
               let phase = run["state"] as? String, let parts = run["parts"] as? [[String: Any]] else { exit(1) }
         state = phase
@@ -221,7 +241,13 @@ final class PlaytestControls: NSObject {
         let active = phase == "recording"
         let reason = run["stop_reason"] as? String ?? ""
         let finished = ["stopped", "failed"].contains(phase)
-        if !finished && getppid() != supervisor { exit(1) }
+        if !finished && orphaned {
+            // The recorder also monitors its parent and stops independently.
+            finish(alert: ["title": "Playtest interrupted", "detail": "Connection to recorder lost"],
+                   clock: timer.stringValue, size: "")
+            resize()
+            return
+        }
         let partURL = URL(fileURLWithPath: parts.last?["session_path"] as? String ?? base.path)
         let live = active ? read(partURL.appendingPathComponent("native-status.json")) ?? [:] : [:]
         let bytes = (run["finished_bytes"] as? Int64 ?? 0) + (live["session_bytes"] as? Int64 ?? 0)
@@ -237,14 +263,36 @@ final class PlaytestControls: NSObject {
         if parts.contains(where: { ($0["warnings"] as? [String])?.contains("Video gap") == true }),
            !notices.contains("Video gap") { notices.append("Video gap") }
         let videoGap = notices.contains("Video gap")
+        if active { inputWarning = live["input_warning"] as? String ?? "" }
+        let interrupted = active && ["stopping", "failed", "stopped"].contains(live["state"] as? String ?? "")
+            && !["user_requested", "paused"].contains(live["stop_reason"] as? String ?? "")
+        // Native status normally updates once per second, even for a static screen.
+        let stale = active && !interrupted && hostTime() - (live["monotonic_seconds"] as? Double ?? 0) > 6
+        if stale { notices.append("Recorder status unavailable") }
+        if interrupted { notices.append("Recording stopped") }
+        if active && !inputWarning.isEmpty { notices.append("Input warning") }
         let warnings = notices.joined(separator: " ")
         let endingSoon = (left ?? .infinity) < 120
         let warning = !warnings.isEmpty || endingSoon
-        let status = active ? "Recording" : phase.capitalized
+        let status = interrupted ? "Recording stopped" : stale ? "Status unknown" : active ? "Recording" : phase.capitalized
 
         // Panel
         timer.stringValue = clock
-        title.stringValue = endingSoon ? "~" + timeLabel(left ?? 0) + " left" : active && videoGap ? "Video gap" : status
+        if interrupted {
+            title.stringValue = "Recording stopped"
+            warn("stopped")
+        } else if stale {
+            title.stringValue = "No recorder updates"
+            warn("stale")
+        } else if active && videoGap {
+            title.stringValue = "Video gap"
+            warn("gap")
+        } else if active && !inputWarning.isEmpty {
+            title.stringValue = "Check inputs"
+            warn("inputs")
+        } else {
+            title.stringValue = endingSoon ? "~" + timeLabel(left ?? 0) + " left" : status
+        }
         title.isHidden = active && !warning && Date() >= controlFailedUntil
         title.textColor = warning ? .systemOrange : .secondaryLabelColor
         if Date() < controlFailedUntil {
@@ -262,12 +310,11 @@ final class PlaytestControls: NSObject {
             toggle.toolTip = toggleTip
             toggle.setAccessibilityLabel(toggleTip)
         }
-        toggle.isEnabled = active || paused
-        stop.isEnabled = !finished && phase != "saving"
+        toggle.isEnabled = (active && !interrupted) || paused
+        stop.isEnabled = !finished && !interrupted && phase != "saving"
 
         // Inputs
         let inputs = run["inputs"] as? Bool ?? false
-        if active { inputWarning = live["input_warning"] as? String ?? "" }
         inputsIcon.isHidden = !inputs || finished
         inputsIcon.contentTintColor = inputWarning.isEmpty ? .secondaryLabelColor : .systemOrange
         menuInputs.isHidden = !inputs
@@ -291,32 +338,62 @@ final class PlaytestControls: NSObject {
         if inputs { tips.append(menuInputs.title) }
         back.tip = tips.joined(separator: "\n")
 
-        if finished { finish(failed: phase == "failed", reason: reason, clock: clock, size: sizeLabel(bytes), videoGap: videoGap) }
+        if finished {
+            var alert = run["alert"] as? [String: String]
+            if alert == nil && (phase == "failed" || reason != "user_requested") {
+                alert = ["title": "Playtest interrupted", "detail": "Check the recording details"]
+            }
+            finish(alert: alert, clock: clock, size: sizeLabel(bytes))
+        }
         resize()
     }
 
-    func finish(failed: Bool, reason: String, clock: String, size: String, videoGap: Bool) {
+    func finish(alert: [String: String]?, clock: String, size: String) {
         ending = true
-        let messages = ["disk_reserve": "Low disk space", "duration_cap": "Time limit",
-                        "storage_cap": "Size limit", "target_lost": "Source closed",
-                        "target_geometry_changed": "Display changed", "user_requested": "Saved"]
-        let empty = part == 0
-        let message = failed ? "Recording failed" : empty ? "Cancelled" : (messages[reason] ?? "Recording ended")
-        let detail = failed ? "Check recording details" : empty ? "No recording" : clock + "  ·  " + (videoGap ? "Video gap" : size)
-        let byUser = reason == "user_requested" && !failed && !videoGap
-        title.stringValue = detail
-        title.textColor = .secondaryLabelColor
+        let message = alert?["title"] ?? (part == 0 ? "Cancelled" : "Saved")
+        let detail = alert?["detail"] ?? (part == 0 ? "No recording" : size)
+        title.isHidden = false
+        title.stringValue = part == 0 ? detail : clock + "  ·  " + detail
+        title.textColor = alert == nil ? .secondaryLabelColor : .systemOrange
         timer.stringValue = message
-        if failed || !(byUser || empty) { setLight("exclamationmark.triangle.fill", .systemOrange, message) }
-        else if empty { setLight("xmark.circle.fill", .secondaryLabelColor, message) }
-        else { setLight("checkmark.circle.fill", .systemGreen, message) }
-        toggle.isHidden = true
-        stop.isHidden = true
-        stack.edgeInsets.right = 16
-        back.tip = message + "  ·  " + detail
+        inputsIcon.isHidden = true
+        back.tip = message + "  ·  " + title.stringValue
         menuStatus.title = message
-        menuDetail.title = detail
-        if !byUser { panel.orderFrontRegardless() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (byUser ? 2 : 8)) { exit(0) }
+        menuDetail.title = title.stringValue
+        menuWarning.isHidden = true
+        menuInputs.isHidden = true
+        guard alert != nil else {
+            setLight("checkmark.circle.fill", .systemGreen, message)
+            toggle.isHidden = true
+            stop.isHidden = true
+            stack.edgeInsets.right = 16
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { exit(0) }
+            return
+        }
+
+        // Stay visible until acknowledged. Closing the notice never changes the recording.
+        setLight("exclamationmark.triangle.fill", .systemOrange, message)
+        item.button?.image = symbol("exclamationmark.triangle.fill", 14, message)
+        item.button?.contentTintColor = .systemOrange
+        item.button?.title = " " + message
+        item.button?.setAccessibilityLabel(back.tip)
+        for (button, entry, icon, label, action) in [
+            (toggle, menuToggle, "folder", "Show files", #selector(showFiles)),
+            (stop, menuStop, "xmark", "Dismiss", #selector(dismiss))
+        ] {
+            button.image = symbol(icon, 14, label)
+            button.contentTintColor = .labelColor
+            button.toolTip = label
+            button.setAccessibilityLabel(label)
+            button.action = action
+            button.isEnabled = true
+            entry.title = label
+            entry.action = action
+            entry.isEnabled = true
+        }
+        menuReveal.isHidden = true
+        panel.level = .statusBar
+        panel.orderFrontRegardless()
+        warn("stopped")
     }
 }
