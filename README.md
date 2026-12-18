@@ -89,7 +89,13 @@ node bin/furanku-skills.js guidance-composer inject --ids simplest-current --mod
 
 **Useful if:** you want to speak feedback while using an app, website, prototype or game, or turn an existing recording into reliable notes.
 
-**What it does:** quietly records video and microphone audio for an exact macOS window or display, with timestamped screenshots (default four per second). It keeps machine-local project preferences and live limits, then extracts feedback with quotes, timestamps and visual evidence and organizes it by topic and user intent. It produces portable results with selected evidence and an agreed source-retention policy. Feedback collection does not authorize fixes or tracker issues. See the [skill and capture requirements](skills/human-playtest/SKILL.md).
+Choose a window by clicking it, or select a display or area. Combine timed screenshots with continuous video or clips around speech. Optional input events give the reviewer context. Pause or stop from the floating timer or menu bar. Each finding has a movable folder with its evidence. By default the three most recent reviewed sessions per project keep their raw media.
+
+```sh
+npx skills add RafaelVidaurre/furanku-skills -g --skill human-playtest
+```
+
+See [Mac setup](skills/human-playtest/references/install.md) for local installation and dependencies, and [retention](skills/human-playtest/references/configuration.md#retention) for storage settings.
 
 ```text
 > Record this app window and my voice while I give feedback.

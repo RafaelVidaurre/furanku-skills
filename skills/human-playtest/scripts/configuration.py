@@ -12,7 +12,7 @@ class Error(Exception):
     pass
 
 
-FIELDS = {"interval", "max_seconds", "max_bytes", "audio", "target", "output_root"}
+FIELDS = {"keep_sessions", "inputs", "mode", "screenshots", "lookback_minutes", "interval", "max_seconds", "max_bytes", "audio", "target", "output_root"}
 
 
 def home():
@@ -22,9 +22,14 @@ def home():
 
 def defaults():
     return {
-        "interval": 0.25,
-        "max_seconds": 3600,
-        "max_bytes": 2147483648,
+        "mode": "video",
+        "screenshots": False,
+        "inputs": False,
+        "keep_sessions": 3,
+        "interval": 1.0,
+        "lookback_minutes": 2,
+        "max_seconds": None,
+        "max_bytes": None,
         "audio": "microphone",
         "target": None,
         "output_root": str(home() / "sessions"),
@@ -83,6 +88,19 @@ def validate_settings(settings):
     unknown = set(settings) - FIELDS
     if unknown:
         raise Error(f"Unknown settings fields: {', '.join(sorted(unknown))}")
+    if "mode" in settings and settings["mode"] not in ("video", "screenshots", "rolling"):
+        raise Error("mode must be video, screenshots or rolling")
+    keep = settings.get("keep_sessions")
+    if keep is not None and (type(keep) is not int or keep < 1):
+        raise Error("keep_sessions must be a positive integer or null for unlimited")
+    if "inputs" in settings and type(settings["inputs"]) is not bool:
+        raise Error("inputs must be true or false")
+    if "screenshots" in settings and type(settings["screenshots"]) is not bool:
+        raise Error("screenshots must be true or false")
+    if "lookback_minutes" in settings:
+        positive_number(settings["lookback_minutes"], "lookback_minutes")
+        if settings["lookback_minutes"] > 1440:
+            raise Error("lookback_minutes cannot exceed 24 hours")
     for field in ("interval", "max_seconds"):
         if field in settings:
             if field == "max_seconds" and settings[field] is None:
@@ -100,10 +118,15 @@ def validate_settings(settings):
             raise Error("output_root must be an absolute path")
     target = settings.get("target")
     if target is not None:
-        if not isinstance(target, dict) or set(target) != {"type", "id"}:
-            raise Error("target must contain only type and id, or be null")
+        if not isinstance(target, dict) or set(target) not in ({"type", "id"}, {"type", "id", "rect"}):
+            raise Error("target requires type, id and optionally a display rect")
         if target["type"] not in ("window", "display") or type(target["id"]) is not int or target["id"] <= 0:
             raise Error("target requires type window|display and a positive integer id")
+        if "rect" in target:
+            rect = target["rect"]
+            if (target["type"] != "display" or not isinstance(rect, list) or len(rect) != 4
+                    or any(type(n) is not int or n < 0 for n in rect) or min(rect[2:]) < 2):
+                raise Error("rect requires display-local integer x,y,width,height and at least 2×2 points")
     return settings
 
 
@@ -172,6 +195,8 @@ def resolve(path=".", overrides=None):
         for field, value in settings.items():
             effective[field] = value
             provenance.setdefault(field, []).append({"layer": kind, "source": source, "value": value})
+    if effective["mode"] == "screenshots":
+        effective["screenshots"] = True
     effective["output_root"] = str(Path(effective["output_root"]).expanduser().resolve())
     return {"project_path": str(project), "settings": effective, "provenance": provenance,
             "config_path": str(home() / "config.json")}

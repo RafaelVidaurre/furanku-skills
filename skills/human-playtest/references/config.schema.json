@@ -42,6 +42,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "mode": {"enum": ["video", "screenshots", "rolling"]},
+        "keep_sessions": {"type": ["integer", "null"], "minimum": 1},
+        "inputs": {"type": "boolean"},
+        "screenshots": {"type": "boolean"},
+        "lookback_minutes": {"type": "number", "exclusiveMinimum": 0, "maximum": 1440},
         "interval": {
           "type": "number",
           "exclusiveMinimum": 0
@@ -83,6 +88,9 @@
             {
               "type": "object",
               "additionalProperties": false,
+              "dependentSchemas": {
+                "rect": {"properties": {"type": {"const": "display"}}}
+              },
               "required": [
                 "type",
                 "id"
@@ -92,6 +100,17 @@
                   "enum": [
                     "window",
                     "display"
+                  ]
+                },
+                "rect": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "prefixItems": [
+                    {"type": "integer", "minimum": 0},
+                    {"type": "integer", "minimum": 0},
+                    {"type": "integer", "minimum": 2},
+                    {"type": "integer", "minimum": 2}
                   ]
                 },
                 "id": {

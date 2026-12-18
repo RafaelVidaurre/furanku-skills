@@ -17,6 +17,7 @@ import time
 import uuid
 
 import configuration as config
+import runs
 
 try:
     import fcntl
@@ -25,7 +26,7 @@ except ImportError:
 
 
 Error = config.Error
-SOURCE = Path(__file__).with_name("capture.swift")
+SOURCES = [Path(__file__).with_name(name) for name in ("capture.swift", "picker.swift", "rolling.swift", "storage.swift", "controls.swift", "inputs.swift")]
 
 
 def now():
@@ -48,8 +49,6 @@ def native_binary():
         raise Error("Native capture requires macOS 15 or later; no alternate recorder is substituted")
     if int(platform.mac_ver()[0].split(".")[0]) < 15:
         raise Error("Native capture requires macOS 15 or later")
-    if not SOURCE.is_file():
-        raise Error(f"Native capture source is unavailable: {SOURCE}")
     architecture = platform.machine()
     version = subprocess.run(["xcrun", "swiftc", "--version"], capture_output=True, text=True, timeout=15)
     if version.returncode:
@@ -59,7 +58,7 @@ def native_binary():
         "CFBundleName": "Human Playtest Capture",
         "NSMicrophoneUsageDescription": "Record your spoken playtest feedback alongside the explicitly selected capture target.",
     })
-    source_bytes = SOURCE.read_bytes()
+    source_bytes = b"\n".join(source.read_bytes() for source in SOURCES)
     digest = hashlib.sha256(source_bytes + architecture.encode() + version.stdout.encode() + info).hexdigest()[:20]
     directory = config.home() / "cache" / "native" / digest
     binary = directory / "capture"
@@ -111,7 +110,13 @@ def exact_target(target, available):
     matches = [row for row in available[key] if row.get("id") == target["id"]]
     if len(matches) != 1:
         raise Error(f"Requested {target['type']} {target['id']} is unavailable; capture was not started")
-    return {"type": target["type"], **matches[0]}
+    selected = {"type": target["type"], **matches[0]}
+    if "rect" in target:
+        x, y, w, h = target["rect"]
+        if x + w > selected["width"] or y + h > selected["height"]:
+            raise Error("Region extends beyond the selected display")
+        selected["rect"] = target["rect"]
+    return selected
 
 
 def process_identity(pid):
@@ -188,13 +193,44 @@ def status(identifier):
             "control": optional_json(path / "control.json"), "native": native, "final": final}
 
 
-def start(project, overrides, wait_seconds=30):
+def choose(settings):
+    config.ensure_directory(settings["output_root"])
+    picker = subprocess.run([str(native_binary()), "pick", json.dumps(settings)], capture_output=True, text=True)
+    if picker.returncode:
+        raise Error(f"Picker failed: {picker.stderr.strip()}")
+    choice = json.loads(picker.stdout)
+    if choice.get("cancelled"):
+        return None
+    if set(choice) != {"inputs", "mode", "screenshots", "audio", "interval", "lookback_minutes", "max_bytes", "max_seconds", "target", "expected"}:
+        raise Error("Picker returned incomplete choices")
+    return choice
+
+
+def start(project, overrides, wait_seconds=30, *, expected=None, controller=None, opened=None, stop_file=None):
     resolved = config.resolve(project, overrides)
     settings = resolved["settings"]
     if settings["target"] is None:
         raise Error("Choose an exact target with --window ID or --display ID after running targets")
+    rolling = settings["mode"] == "rolling"
+    if rolling and settings["audio"] != "microphone":
+        raise Error("Rolling video requires the microphone for speech detection")
     binary = native_binary()
     target = exact_target(settings["target"], list_targets(binary))
+    if expected is not None and any(target.get(key) != value for key, value in expected.items()):
+        raise Error("The selected source changed. Reopen the picker.")
+    if stop_file and stop_file.exists():
+        return None
+    media = {}
+    if settings["mode"] == "video":
+        media["video"] = "screen.mov"
+    elif settings["audio"] == "microphone":
+        media["audio"] = "mic.m4a"
+    if rolling:
+        media["rolling"] = "rolling.json"
+    if settings["inputs"]:
+        media["inputs"] = "inputs.jsonl"
+    if settings["screenshots"]:
+        media["frames"] = "frames/index.jsonl"
     session_id = datetime.now().astimezone().strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:12]
     path = Path(settings["output_root"]) / session_id
     config.ensure_directory(path.parent)
@@ -204,12 +240,27 @@ def start(project, overrides, wait_seconds=30):
                 "created_at": created.isoformat(), "timezone": os.environ.get("TZ") or created.tzname(),
                 "project_path": resolved["project_path"], "settings": settings,
                 "provenance": resolved["provenance"], "target": target,
-                "media": {"video": "screen.mov"}, "state": "starting", "process": None}
+                "media": media, "state": "starting", "process": None}
     config.write_json(path / "manifest.json", manifest)
     config.write_json(path / "control.json", {"stop_reason": None, "max_seconds": settings["max_seconds"], "max_bytes": settings["max_bytes"]})
     config.write_json(config.home() / "session-index" / f"{session_id}.json", {"session_id": session_id, "path": str(path)})
+    if opened:
+        opened(path)
     command = [str(binary), "run", "--session", str(path), "--target-type", settings["target"]["type"],
                "--target-id", str(settings["target"]["id"]), "--interval", str(settings["interval"]), "--audio", settings["audio"]]
+    command += ["--mode", settings["mode"], "--screenshots", "yes" if settings["screenshots"] else "no"]
+    if settings["inputs"]:
+        command += ["--inputs", "yes"]
+    if controller:
+        command += ["--controller", str(controller)]
+    if rolling:
+        command += ["--lookback", str(settings["lookback_minutes"] * 60.0)]
+    if "rect" in target:
+        command += ["--rect", ",".join(map(str, target["rect"]))]
+    if "pid" in target:
+        command += ["--owner", str(target["pid"])]
+    if target["type"] == "display":
+        command += ["--size", f'{target["width"]},{target["height"]}']
     try:
         descriptor = os.open(path / "native.log", os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600)
         with os.fdopen(descriptor, "a") as log:
@@ -225,12 +276,21 @@ def start(project, overrides, wait_seconds=30):
     manifest["process"] = {**(identity or {"pid": child.pid, "start_token": None, "command": None}), "binary": str(binary)}
     config.write_json(path / "manifest.json", manifest)
     deadline = time.monotonic() + wait_seconds
+    stopping = False
     while time.monotonic() < deadline:
         native = optional_json(path / "native-status.json")
         final = optional_json(path / "native-final.json")
+        if controller and final is not None:
+            return status(str(path))
         if child.poll() is not None or final is not None or (native or {}).get("state") == "failed":
             raise Error(f"Capture failed or stopped before readiness; inspect {path / 'native.log'} and native-final.json. Session: {path}")
-        if native and native.get("pid") == child.pid and native.get("ready") is True and native.get("state") == "recording" and identity is not None:
+        if stop_file and stop_file.exists() and not stopping:
+            with locked(path / "control.lock"):
+                control = config.read_json(path / "control.json")
+                control["stop_reason"] = control.get("stop_reason") or "user_requested"
+                config.write_json(path / "control.json", control)
+            stopping = True
+        if not stopping and native and native.get("pid") == child.pid and native.get("ready") is True and native.get("state") == "recording" and identity is not None:
             manifest["state"] = "recording"
             manifest["ready_at"] = now()
             config.write_json(path / "manifest.json", manifest)
@@ -240,7 +300,7 @@ def start(project, overrides, wait_seconds=30):
     # satisfy a readiness deadline or a cap update.
     with locked(path / "control.lock"):
         control = config.read_json(path / "control.json")
-        control["stop_reason"] = "startup_readiness_timeout"
+        control["stop_reason"] = control.get("stop_reason") or "startup_readiness_timeout"
         config.write_json(path / "control.json", control)
     raise Error(f"Capture did not become ready within {wait_seconds}s; graceful stop requested. No process killed. Inspect status for session {path}")
 
@@ -279,7 +339,10 @@ def stop(identifier, wait_seconds=30):
         if not current["process_owned_and_live"]:
             break
         time.sleep(0.2)
-    return {**status(identifier), "stop_complete": False,
+    final_check = status(identifier)
+    if final_check["final"] is not None:
+        return {**final_check, "stop_complete": True}
+    return {**final_check, "stop_complete": False,
             "message": "Graceful stop requested; finalization is not confirmed. Evidence retained; no forced termination."}
 
 
@@ -297,7 +360,13 @@ def setting_arguments(parser):
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--window", type=int)
     target.add_argument("--display", type=int)
-    parser.add_argument("--interval", type=float)
+    target.add_argument("--region", type=int, nargs=5, metavar=("DISPLAY", "X", "Y", "WIDTH", "HEIGHT"))
+    parser.add_argument("--mode", choices=("video", "screenshots", "rolling"))
+    parser.add_argument("--lookback-minutes", type=float, help="Video lead-in for rolling mode")
+    parser.add_argument("--screenshots", action=argparse.BooleanOptionalAction, default=None,
+                        help="Also save periodic PNGs while recording video")
+    parser.add_argument("--interval", type=float, help="PNG interval in seconds. Alone selects screenshots only")
+    parser.add_argument("--inputs", action=argparse.BooleanOptionalAction, default=None, help="Record interactions during this capture")
     parser.add_argument("--audio", choices=("microphone", "none"))
     parser.add_argument("--max-seconds", type=cap_value, default=argparse.SUPPRESS)
     parser.add_argument("--max-bytes", type=lambda value: cap_value(value, True), default=argparse.SUPPRESS)
@@ -307,7 +376,21 @@ def setting_arguments(parser):
 def overrides_from(args):
     values = vars(args)
     result = {key: values[key] for key in ("max_seconds", "max_bytes") if key in values}
-    result.update({key: values[key] for key in ("interval", "audio", "output_root") if values.get(key) is not None})
+    result.update({key: values[key] for key in ("mode", "lookback_minutes", "interval", "screenshots", "inputs", "audio", "output_root") if values.get(key) is not None})
+    if values.get("region"):
+        display, *rect = values["region"]
+        result["target"] = {"type": "display", "id": display, "rect": rect}
+    if "lookback_minutes" in result:
+        if result.get("mode", "rolling") != "rolling":
+            raise Error("--lookback-minutes is only for rolling mode")
+        result["mode"] = "rolling"
+    if result.get("screenshots") is False and ("interval" in result or result.get("mode") == "screenshots"):
+        raise Error("--no-screenshots conflicts with the requested screenshot capture")
+    if "interval" in result:
+        if "mode" not in result and "screenshots" not in result:
+            result["mode"] = "screenshots"  # Legacy interval-only invocation.
+        else:
+            result["screenshots"] = True
     for kind in ("window", "display"):
         if values.get(kind) is not None:
             result["target"] = {"type": kind, "id": values[kind]}
@@ -320,11 +403,14 @@ def main(argv=None):
     commands.add_parser("targets")
     permission = commands.add_parser("permissions", help="Explicitly request OS permission; does not start recording")
     permission.add_argument("kind", choices=("screen", "microphone"))
-    launch = commands.add_parser("start", help="Start only when the user authorized recording the chosen target/audio")
-    launch.add_argument("--path", default=".")
-    launch.add_argument("--wait-seconds", type=float, default=30)
-    setting_arguments(launch)
-    for name in ("status", "stop", "limits"):
+    for name in ("pick", "run", "start"):
+        launch = commands.add_parser(name, help="Interactive setup" if name != "start" else "Direct capture")
+        launch.add_argument("--path", default=".")
+        launch.add_argument("--wait-seconds", type=float, default=30)
+        if name != "start":
+            launch.add_argument("--wait", action="store_true", help="Wait for the completed run, including any pauses")
+        setting_arguments(launch)
+    for name in ("status", "wait", "stop", "pause", "resume", "limits"):
         command = commands.add_parser(name)
         command.add_argument("session")
         if name == "stop":
@@ -332,6 +418,9 @@ def main(argv=None):
         if name == "limits":
             command.add_argument("--max-seconds", type=cap_value, default=argparse.SUPPRESS)
             command.add_argument("--max-bytes", type=lambda value: cap_value(value, True), default=argparse.SUPPRESS)
+    policy = commands.add_parser("retention", help="Update only the number of reviewed sessions to keep")
+    policy.add_argument("--scope", help="Project directory. Omit for machine-wide settings.")
+    policy.add_argument("--keep", required=True, help="Positive number of reviewed sessions, or all")
     config_parser = commands.add_parser("config")
     config_commands = config_parser.add_subparsers(dest="config_command", required=True)
     for name in ("read", "write"):
@@ -352,8 +441,35 @@ def main(argv=None):
             result = list_targets()
         elif args.command == "permissions":
             result = authorize_permission(args.kind)
+        elif args.command in ("pick", "run"):
+            result = runs.launch(args.path, overrides_from(args), args.wait_seconds)
+            if args.wait:
+                print(json.dumps(result), flush=True)
+                result = runs.read(result["run_id"], wait=True)
         elif args.command == "start":
             result = start(args.path, overrides_from(args), args.wait_seconds)
+        elif getattr(args, "session", "").startswith("run-"):
+            if args.command in ("wait", "status"):
+                result = runs.read(args.session, wait=args.command == "wait")
+            elif args.command == "limits":
+                raise Error("Change limits in setup. Live limit edits apply only to direct sessions.")
+            else:
+                result = runs.request(args.session, args.command)
+                if args.command == "stop":
+                    deadline = time.monotonic() + args.wait_seconds
+                    while result["state"] not in runs.TERMINAL and time.monotonic() < deadline:
+                        time.sleep(0.2)
+                        result = runs.read(args.session)
+                    result["stop_complete"] = result["state"] in runs.TERMINAL
+        elif args.command in ("pause", "resume"):
+            raise Error("Pause and resume require the run ID from the interactive recorder")
+        elif args.command == "wait":
+            path, manifest = session_path(args.session)
+            while not (path / "native-final.json").exists() and owned_process(manifest):
+                time.sleep(2)
+            result = status(args.session)
+            if result["final"] is None:
+                raise Error(f"Capture exited without finalization. Inspect {path}")
         elif args.command == "status":
             result = status(args.session)
         elif args.command == "stop":
@@ -363,6 +479,15 @@ def main(argv=None):
             if not patch:
                 raise Error("limits needs --max-seconds and/or --max-bytes; none disables that cap")
             result = update_control(args.session, patch)
+        elif args.command == "retention":
+            keep = None if args.keep.lower() == "all" else int(args.keep)
+            scope = str(Path(args.scope).expanduser().resolve()) if args.scope else None
+            with locked(config.home() / "config.lock"):
+                doc = config.load()
+                layer = doc["settings"] if not scope else next(
+                    (item["settings"] for item in doc["scopes"] if str(config.scope_path(item["path"])) == scope), {})
+                config.write_layer({**layer, "keep_sessions": keep}, scope)
+            result = {"scope": scope, "keep_sessions": keep}
         elif args.config_command == "resolve":
             result = config.resolve(args.path, overrides_from(args))
         elif args.config_command == "read":
@@ -375,7 +500,7 @@ def main(argv=None):
             with locked(config.home() / "config.lock"):
                 result = config.write_layer(settings, args.scope)
         print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))
-        return 2 if result.get("stop_complete") is False else 0
+        return 2 if result.get("stop_complete") is False or result.get("state") == "failed" else 0
     except (Error, OSError, ValueError, subprocess.TimeoutExpired) as error:
         print(json.dumps({"error": str(error)}), file=sys.stderr)
         return 1

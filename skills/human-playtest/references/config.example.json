@@ -1,9 +1,12 @@
 {
   "version": 1,
   "settings": {
-    "interval": 0.25,
-    "max_seconds": 3600,
-    "max_bytes": 2147483648,
+    "mode": "video",
+    "keep_sessions": 3,
+    "inputs": false,
+    "screenshots": false,
+    "max_seconds": null,
+    "max_bytes": null,
     "audio": "microphone",
     "target": null
   },
@@ -11,6 +14,7 @@
     {
       "path": "/path/to/projects",
       "settings": {
+        "mode": "screenshots",
         "interval": 0.5,
         "audio": "none"
       }

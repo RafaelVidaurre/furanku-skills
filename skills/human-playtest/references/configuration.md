@@ -6,7 +6,7 @@ Run from the installed skill directory:
 python3 scripts/playtest.py config resolve --path /path/to/project
 python3 scripts/playtest.py config read
 python3 scripts/playtest.py config read --scope /path/to/project
-printf '%s\n' '{"interval":0.5,"max_bytes":null}' |
+printf '%s\n' '{"mode":"screenshots","interval":0.5,"max_bytes":null}' |
   python3 scripts/playtest.py config write --scope /path/to/project
 ```
 
@@ -30,18 +30,47 @@ An absent field inherits; `null` disables a cap. See the
 
 | Setting | Default | Values |
 | --- | --- | --- |
-| `interval` | `0.25` seconds | Positive finite number |
-| `max_seconds` | `3600` | Positive finite number or `null` |
-| `max_bytes` | `2147483648` | Positive signed 64-bit integer or `null` |
+| `mode` | `"video"` | `"video"`, `"screenshots"` or `"rolling"` (requires microphone) |
+| `lookback_minutes` | `2` | Positive number up to 1440. Only affects rolling video. |
+| `screenshots` | `false` | Add timed PNGs to either video option. Always on in screenshots mode. |
+| `inputs` | `false` | Capture pointer, clicks, scroll, gamepad and selected window keys |
+| `keep_sessions` | `3` | Raw recordings per project after review. Positive integer or `null` for all. |
+| `interval` | `1` second | Positive finite number for screenshots |
+| `max_seconds` | `null` | Positive finite number or `null` |
+| `max_bytes` | `null` | Positive signed 64-bit integer or `null` |
 | `audio` | `"microphone"` | `"microphone"` or `"none"` |
 | `target` | `null` | `{"type":"window","id":123}` or display equivalent |
 | `output_root` | Machine namespace's `sessions/` | Absolute directory |
 
-Saved window/display IDs still need verification against current `targets`.
-For changes to an active recording, use `limits` in [capture.md](capture.md);
-editing defaults affects future sessions.
+A display target may include `"rect":[x,y,width,height]` in display-local
+points. Verify saved IDs with `targets` before direct capture. The picker
+always requires a fresh selection and uses its choices for one session only.
+Legacy settings without a mode default to video. Their saved interval applies
+when screenshots are selected. For live changes use [capture.md](capture.md).
 
-Retention is a session choice, not a JSON setting: results plus selected images,
-or results with sources kept. State the plan before capture and obtain source
-deletion authorization as described in [review.md](review.md). There is no
-automatic deletion or hidden retention setting.
+
+## Retention
+
+Change just this preference with `retention`. Omit `--scope` for the machine
+default. Each original project directory has its own history. Paused parts
+count together. Changing the setting alone deletes nothing.
+
+```sh
+python3 scripts/playtest.py retention --scope "$PROJECT" --keep 5
+python3 scripts/playtest.py retention --scope "$PROJECT" --keep all
+python3 scripts/library.py cleanup --path "$PROJECT"
+```
+
+Cleanup previews eligible bytes. Append `--apply` to apply the current
+setting immediately. Each successful `library.py finish` runs this pass
+automatically, ordering reviewed sessions by capture time. The newest three
+are kept by default. For older sessions, cleanup removes registered movies,
+microphone audio, rolling segments, screenshot files and indexes, input logs,
+extracted stills and standard transcription and inspection intermediates.
+
+The report, all insight folders, their evidence, capture receipts and
+unrecognized files stay. Active, failed, unreviewed and legacy sessions
+without a review receipt are outside the rotation. Changes to the checked
+report, referenced evidence or inventoried media protect the session. Review
+receipts live in the machine directory under `reviews/`. Custom output
+locations still use that same local registry.

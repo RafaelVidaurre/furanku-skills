@@ -1,53 +1,47 @@
 ---
 name: human-playtest
-description: Record audio and video while a person speaks feedback about an app, website, prototype or game, with timestamped screenshots. Use to capture a feedback session, control an ongoing recording, or extract and organize feedback from supplied evidence.
+description: Capture a spoken walkthrough of any product, website, prototype or game. Use when someone wants to think aloud while playtesting, pause or stop a session, or turn recordings, transcripts or notes into feedback supported by evidence.
 ---
 
 # Human playtest
 
-Let the user interact and speak freely while you record quietly. Return feedback
-organized by topic, supported by quotes, timestamps and visual evidence.
+## Record
 
-- To **record or control a session**, use [capture.md](references/capture.md).
-- To **read or save preferences**, use [configuration.md](references/configuration.md).
-- To **extract and organize feedback**, use [review.md](references/review.md).
+For installation or missing Mac tools, follow [setup](references/install.md).
+Recording needs macOS 15+, Python 3.9+ and Xcode command-line tools.
+Skip transcription checks and setup messages during capture. Tell the person
+they can pause or stop from the floating controls or menu bar. Run once from
+the skill directory with the original project directory in `PROJECT`.
 
-## Recording
+```sh
+python3 scripts/playtest.py run --path "$PROJECT" --wait
+```
 
-Resolve the target from the request, context or saved settings, then verify its
-current window/display ID. Ask only if the target is still unclear. Never widen
-a window capture to the desktop when that window is unavailable.
+Keep the first line's `run_id`. The user chooses a source and starts locally.
+Wait only for the final result. Never ask whether they opened the window,
+selected a source, started or stopped. No check-ins or readiness notifications.
+Answer direct questions and surface failures that need attention.
 
-Honor an explicit or saved screenshot interval. Otherwise offer **0.25 seconds**
-(default, four images per second), **0.5 seconds** (half the images), or **1 second**
-(lighter storage, less detail). Positive custom intervals work through `--interval`.
+If the shell returns early, reattach with `python3 scripts/playtest.py wait "$ID"`.
+The recorder runs independently. Leave it running until the person stops it
+or a recording limit ends it. For chat controls, direct capture or recovery,
+use [capture.md](references/capture.md). For saved settings, use
+[configuration.md](references/configuration.md).
 
-Defaults are microphone audio, H.264 video, live PNG screenshots, and soft caps
-of **60 minutes / 2 GiB**. Configuration resolves per field: built-in defaults →
-machine-global → matching path scopes, most specific last → invocation flags.
-Project preferences stay in the machine configuration, outside project files.
+A cancelled run needs no review. On failure check what survived. On completion
+use the top-level `session_path` for the report. Review every
+`parts[].session_path` in order, including automatic stops.
 
-Before capture, state the retention plan: the default deliverable is one portable
-feedback report with selected screenshots. Raw recordings and transcripts are
-working material. Honor an existing retention choice; source deletion requires
-the user's authorization for that session, not merely a request to record.
+## Review
 
-Announce readiness only after `start` confirms capture output. Keep the returned
-session ID/path for `status`, `limits` and `stop`. During recording, stay quiet
-except for direct questions, capture errors or cap warnings. Muting a voice chat
-does not necessarily mute the microphone being recorded.
+For completed or supplied material, follow [review.md](references/review.md).
+Prefer native audio input for listening and transcription. Check for a local
+transcriber only if native input is unavailable or the user requests local processing.
+Mention tooling only when it affects the result or requires a user decision.
+Read the full account before grouping topics. Check unclear references against
+the screen and later speech. Preserve changes of mind, uncertainty and intent.
 
-After `stop`, confirm finalization and inspect the saved media. Report missing
-coverage or missed screenshot intervals that affect the feedback.
-
-## Feedback
-
-Keep raw media and transcripts intact during review; keep corrections separate. Use media times,
-not transcript arrival times. Distinguish the user's intent from uncertainty in
-the evidence and from how specific their proposed solution is.
-
-Consolidate repeated concerns, retain distinct concerns, positive feedback and
-withdrawals, and omit vague placeholders. Collecting feedback authorizes notes,
-not product changes or tracker issues.
-After verifying the final report and its evidence, apply the agreed source
-cleanup. If deletion was not authorized, ask before removing recordings.
+Deliver a `feedback.md` index and a self-contained folder per insight.
+Follow the final review check to apply the configured retention policy. Distinguish the
+person's words, visible behavior and inference. Leave prioritization, tickets,
+decisions and edits to the recipient unless separately requested.

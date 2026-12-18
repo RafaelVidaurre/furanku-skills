@@ -1,4 +1,4 @@
 interface:
   display_name: "Human Playtest"
-  short_description: "Record spoken feedback with audio and visual evidence"
-  default_prompt: "Use $human-playtest to record this app window and my spoken feedback, then organize it with timestamps and visual evidence."
+  short_description: "Talk through a product and get feedback tied to evidence"
+  default_prompt: "Use $human-playtest to start a playtest. Let me talk freely, then review my comments and the screen together when I stop."

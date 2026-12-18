@@ -1,4 +1,4 @@
-// Build: xcrun swiftc -O -parse-as-library capture.swift -o capture
+// Built with picker.swift by playtest.py.
 // macOS 15+. All media is written directly into the explicitly selected session.
 import AppKit
 import AVFoundation
@@ -73,11 +73,20 @@ struct Options {
     let id: UInt32
     let interval: Double
     let audio: String
+    let mode: String
+    let lookback: Double?
+    let inputs: Bool
+    let shots: Bool
+    let controller: Int32?
+    var movie: Bool { mode == "video" }
+    var rect: CGRect?
+    let owner: Int32?
+    let size: String?
 
     init(_ arguments: [String]) throws {
         var args: [String: String] = [:]
         var index = 0
-        let allowed = Set(["--session", "--target-type", "--target-id", "--interval", "--audio"])
+        let allowed = Set(["--session", "--target-type", "--target-id", "--interval", "--audio", "--owner", "--size", "--mode", "--rect", "--lookback", "--screenshots", "--controller", "--inputs"])
         while index < arguments.count {
             let name = arguments[index]
             guard allowed.contains(name), index + 1 < arguments.count, args[name] == nil else {
@@ -91,7 +100,7 @@ struct Options {
               let rawID = args["--target-id"], let id = UInt32(rawID), id > 0 else {
             throw CaptureError.message("Required: --session ABS_DIR --target-type window|display --target-id INT")
         }
-        let interval = Double(args["--interval"] ?? "0.25") ?? .nan
+        let interval = Double(args["--interval"] ?? "") ?? .nan
         guard interval.isFinite, interval > 0 else {
             throw CaptureError.message("--interval must be positive and finite")
         }
@@ -103,6 +112,34 @@ struct Options {
         self.type = type
         self.id = id
         self.interval = interval
+        guard let mode = args["--mode"], ["video", "screenshots", "rolling"].contains(mode) else {
+            throw CaptureError.message("Choose video, rolling or screenshots")
+        }
+        guard let flag = args["--screenshots"], ["yes", "no"].contains(flag),
+              mode != "screenshots" || flag == "yes" else {
+            throw CaptureError.message("Missing or inconsistent screenshot selection")
+        }
+        controller = args["--controller"].flatMap(Int32.init)
+        inputs = args["--inputs"] == "yes"
+        shots = flag == "yes"
+        self.mode = mode
+        if mode == "rolling" {
+            guard audio == "microphone", let value = Double(args["--lookback"] ?? ""),
+                  value.isFinite, value > 0, value <= 86400 else {
+                throw CaptureError.message("Rolling video requires microphone audio and a positive lead-in up to 24h")
+            }
+            lookback = value
+        } else { lookback = nil }
+        owner = args["--owner"].flatMap { Int32($0) }
+        size = args["--size"]
+        if let value = args["--rect"] {
+            let parts = value.components(separatedBy: ",")
+            guard type == "display", parts.count == 4, let x = Int(parts[0]), let y = Int(parts[1]),
+                  let w = Int(parts[2]), let h = Int(parts[3]), x >= 0, y >= 0, w >= 2, h >= 2 else {
+                throw CaptureError.message("Invalid display region")
+            }
+            rect = CGRect(x: x, y: y, width: w, height: h)
+        }
         self.audio = audio
     }
 }
@@ -116,6 +153,18 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
     let beganWall = wallTime()
     var stream: SCStream?
     var recording: SCRecordingOutput?
+    var microphone: MicWriter?
+    var rolling: RollingVideo?
+    var outputsClosing = false
+    var lastImage: String?
+    var remaining: Int64?
+    var estimate = LiveEstimate()
+    var lastWindowSize = CGSize.zero
+    var lastDisplay: UInt32 = 0
+    var monitor: InputMonitor?
+    var inputCount = 0
+    var inputWarning: String?
+    var indicator: NSStatusItem?
     var timer: DispatchSourceTimer?
     var frameTimer: DispatchSourceTimer?
     var signals: [DispatchSourceSignal] = []
@@ -187,14 +236,21 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             "first_video_pts_seconds": firstPTS ?? NSNull(),
             "last_video_pts_seconds": latestPTS ?? NSNull(),
             "recording_callback_monotonic_seconds": recordingStartHost ?? NSNull(),
-            "media_time_basis": "Frame media_seconds uses host clock minus first complete video sample PTS. Movie zero correspondence is provisional; inspect finalized movie track ranges and synchronize identifiable content before frame-accurate claims.",
+            "media_time_basis": "Native times are relative to the first complete screen sample. Inspect final tracks and microphone offset before correlating speech.",
             "recording_started": recordingStarted, "recording_finished": recordingFinished,
             "target": target, "audio_requested": options.audio, "system_audio_enabled": false,
             "microphone_sample_buffers": micSamples,
             "microphone_first_pts_seconds": micFirstPTS ?? NSNull(),
             "microphone_last_pts_seconds": micLastPTS ?? NSNull(),
             "microphone_video_offset_seconds": micFirstPTS.flatMap { mic in firstPTS.map { mic - $0 } } ?? NSNull(),
-            "screenshot_interval_seconds": options.interval,
+            "mode": options.mode, "lookback_seconds": options.lookback ?? NSNull(),
+            "speech_windows": rolling?.highlights ?? NSNull(),
+            "screenshots": options.shots, "inputs": options.inputs, "input_count": inputCount,
+            "input_warning": inputWarning ?? NSNull(),
+            "estimated_seconds_left": estimate.seconds ?? NSNull(),
+            "observed_bytes_per_second": estimate.rate ?? NSNull(),
+            "free_bytes": remaining ?? NSNull(), "warnings": Array(warnings),
+            "screenshot_interval_seconds": options.shots ? options.interval as Any : NSNull(),
             "frames_written": frames, "frames_missed": missed, "frames_repeated_source": repeated,
             "first_screenshot_monotonic_seconds": firstSavedHost ?? NSNull(),
             "last_screenshot_monotonic_seconds": lastSavedHost ?? NSNull(),
@@ -206,9 +262,12 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             "session_bytes": bytes, "max_seconds": maxSeconds ?? NSNull(), "max_bytes": maxBytes ?? NSNull(),
             "stop_reason": stopReason ?? NSNull(), "window_lost": windowLost,
             "errors": errors, "native_diagnostics": nativeDiagnostics,
-            "movie": "screen.mov", "frame_index": "frames/index.jsonl",
-            "storage_accounting": "Live owned-PNG byte accumulator plus current root files (including movie) and frame index; pre-existing nested files counted once. Recursive reconciliation at finalization. Do not add/delete nested session files while recording.",
-            "limit_semantics": "Polled every 0.25 seconds; PNG encoding, OS buffering and movie finalization can overshoot caps. Existing session files count toward storage; no automatic deletion."
+            "movie": options.movie ? "screen.mov" as Any : NSNull(),
+            "rolling_index": options.lookback != nil ? "rolling.json" as Any : NSNull(),
+            "audio_file": microphone == nil ? NSNull() : "mic.m4a" as Any,
+            "frame_index": options.shots ? "frames/index.jsonl" as Any : NSNull(),
+            "storage_accounting": "Live PNGs, retained and buffered video, root files and frame index; pre-existing nested files counted once. Recursive reconciliation at finalization. Do not add/delete nested session files while recording.",
+            "limit_semantics": "Polled every 0.25 seconds; PNG encoding, OS buffering and movie finalization can overshoot caps. Rolling mode expires unselected video only."
         ]
     }
 
@@ -221,7 +280,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
         do {
             try FileManager.default.createDirectory(at: options.session, withIntermediateDirectories: true)
             // A session may already contain wrapper metadata, but media is never overwritten.
-            for path in ["screen.mov", "frames/index.jsonl", "native-final.json", "native-status.json"] {
+            for path in ["inputs.jsonl", "rolling", "rolling.json", "mic.m4a", "screen.mov", "frames/index.jsonl", "native-final.json", "native-status.json"] {
                 if FileManager.default.fileExists(atPath: url(path).path) {
                     fputs("Refusing existing capture artifact: \(path)\n", stderr)
                     exit(2)
@@ -231,7 +290,8 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
                 fputs("Refusing nonempty frames directory\n", stderr)
                 exit(2)
             }
-            try FileManager.default.createDirectory(at: url("frames"), withIntermediateDirectories: true)
+            if options.shots { try FileManager.default.createDirectory(at: url("frames"), withIntermediateDirectories: true) }
+            guard try freeSpace(options.session) > diskReserve else { throw CaptureError.message("Low disk space") }
             // Nested pre-existing artifacts are immutable during capture. Root metadata remains live.
             let initialChildren = try FileManager.default.contentsOfDirectory(at: options.session, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             for child in initialChildren where child.lastPathComponent != "frames" {
@@ -260,6 +320,9 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
                 guard let window = content.windows.first(where: { $0.windowID == options.id }) else {
                     throw CaptureError.message("Exact window ID \(options.id) no longer exists; target was not broadened")
                 }
+                guard options.owner == window.owningApplication?.processID else {
+                    throw CaptureError.message("Selected window owner changed")
+                }
                 guard window.frame.width > 0, window.frame.height > 0 else {
                     throw CaptureError.message("Selected window has empty dimensions")
                 }
@@ -270,7 +333,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
                 guard let display = content.displays.first(where: { $0.displayID == options.id }) else {
                     throw CaptureError.message("Exact display ID \(options.id) no longer exists; target was not broadened")
                 }
-                filter = SCContentFilter(display: display, excludingWindows: [])
+                guard options.size == "\(display.width),\(display.height)" else {
+                    throw CaptureError.message("Display geometry changed")
+                }
+                let controls = content.applications.filter { $0.processID == options.controller || $0.processID == getpid() }
+                filter = SCContentFilter(display: display, excludingApplications: controls, exceptingWindows: [])
                 selected = displayInfo(display)
                 selected["display_pixel_width"] = CGDisplayPixelsWide(display.displayID)
                 selected["display_pixel_height"] = CGDisplayPixelsHigh(display.displayID)
@@ -278,8 +345,16 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             selected["type"] = options.type
             let config = SCStreamConfiguration()
             let scale = Double(filter.pointPixelScale)
-            config.width = max(2, Int(ceil(filter.contentRect.width * scale / 2)) * 2)
-            config.height = max(2, Int(ceil(filter.contentRect.height * scale / 2)) * 2)
+            let bounds = CGRect(origin: .zero, size: filter.contentRect.size)
+            if let rect = options.rect {
+                guard bounds.contains(rect) else { throw CaptureError.message("Region outside display") }
+                config.sourceRect = rect
+                selected["rect"] = [rect.minX, rect.minY, rect.width, rect.height]
+            }
+            let area = options.rect ?? bounds
+            let factor = options.mode == "screenshots" ? scale : min(scale, 4096 / max(area.width, area.height))
+            config.width = max(2, Int(ceil(area.width * factor / 2)) * 2)
+            config.height = max(2, Int(ceil(area.height * factor / 2)) * 2)
             config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
             config.queueDepth = 5
             config.pixelFormat = kCVPixelFormatType_32BGRA
@@ -291,25 +366,37 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             selected["capture_width"] = config.width
             selected["capture_height"] = config.height
             selected["point_pixel_scale"] = scale
-            let movie = SCRecordingOutputConfiguration()
-            movie.outputURL = url("screen.mov")
-            guard movie.availableOutputFileTypes.contains(.mov) else {
-                throw CaptureError.message("ScreenCaptureKit does not offer QuickTime MOV on this OS")
+            var output: SCRecordingOutput?
+            if options.movie {
+                let movie = SCRecordingOutputConfiguration()
+                movie.outputURL = url("screen.mov")
+                guard movie.availableOutputFileTypes.contains(.mov) else {
+                    throw CaptureError.message("ScreenCaptureKit does not offer QuickTime MOV on this OS")
+                }
+                movie.outputFileType = .mov
+                movie.videoCodecType = .h264
+                output = SCRecordingOutput(configuration: movie, delegate: self)
             }
-            movie.outputFileType = .mov
-            movie.videoCodecType = .h264
-            let output = SCRecordingOutput(configuration: movie, delegate: self)
+            let mic = !options.movie && options.audio == "microphone" ? try MicWriter(url("mic.m4a")) : nil
+            let rolling = try options.lookback.map { seconds in
+                try RollingVideo(session: options.session, lookback: seconds, queue: queue) { [weak self] message in
+                    self?.errors.append(message)
+                    self?.stop("rolling_error")
+                }
+            }
             let capture = SCStream(filter: filter, configuration: config, delegate: self)
             try capture.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
             if options.audio == "microphone" {
                 try capture.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue)
             }
-            try capture.addRecordingOutput(output)
+            if let output { try capture.addRecordingOutput(output) }
             let proceed = queue.sync { () -> Bool in
                 guard !stopping else { return false }
                 self.target = selected
                 self.stream = capture
                 self.recording = output
+                self.microphone = mic
+                self.rolling = rolling
                 self.captureStartPending = true
                 status("starting")
                 event("target_verified", selected)
@@ -319,6 +406,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             try await capture.startCapture()
             queue.async {
                 self.captureStartPending = false
+                if !self.options.movie {
+                    self.recordingStarted = true
+                    self.recordingStartHost = hostTime()
+                    self.checkReady()
+                }
                 if self.stopping { self.stopStream() }
             }
         } catch {
@@ -394,7 +486,8 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
 
     func sessionBytes() -> Int64 {
         let rootFiles = (try? FileManager.default.contentsOfDirectory(at: options.session, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])) ?? []
-        return initialNestedBytes + pngBytes + fileBytes(url("frames/index.jsonl")) + rootFiles.reduce(0) { $0 + fileBytes($1) }
+        let movieGrowth = max(0, Int64(recording?.recordedFileSize ?? 0) - fileBytes(url("screen.mov")))
+        return movieGrowth + initialNestedBytes + pngBytes + (rolling?.bytes ?? 0) + fileBytes(url("frames/index.jsonl")) + rootFiles.reduce(0) { $0 + fileBytes($1) }
     }
 
     func windowSnapshot() -> [String: Any]? {
@@ -411,12 +504,68 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
     }
 
     func checkReady() {
-        guard !ready, !stopping, recordingStarted, frames > 0,
+        guard !ready, !stopping, recordingStarted, options.shots ? frames > 0 : receivedVideoSamples > 0,
               options.audio == "none" || micSamples > 0 else { return }
         ready = true
         readyWall = wallTime()
+        if options.inputs { beginInputs() }
         event("native_ready")
         status("recording")
+        updateIndicator()
+    }
+
+    func beginInputs() {
+        let file = url("inputs.jsonl")
+        guard FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
+            inputWarning = "Cannot save input events"
+            return
+        }
+        DispatchQueue.main.async { [self] in
+            let monitor = InputMonitor(self.options, emit: { [weak self] time, action in
+                guard let self else { return }
+                self.queue.async {
+                    guard !self.stopping, let origin = self.firstPTS else { return }
+                    var row = action
+                    row["media_seconds"] = time - origin
+                    do {
+                        try appendJSON(row, file)
+                        self.inputCount += 1
+                    } catch { self.inputWarning = "Input write failed" }
+                }
+            }, warn: { [weak self] message in
+                guard let self else { return }
+                self.queue.async { self.inputWarning = message; self.event("input_warning", ["message": message]) }
+            })
+            self.monitor = monitor
+            monitor.start()
+        }
+    }
+
+    @objc func stopFromMenu() { queue.async { self.stop("user_requested") } }
+
+    func updateIndicator() {
+        guard options.controller == nil else { return }
+        let used = sizeLabel(bytes)
+        let budget = maxBytes.map { " / " + sizeLabel($0) } ?? ""
+        let saved = rolling.map { "  ·  \($0.highlights) speech windows" } ?? ""
+        let eta = estimate.seconds.map { "  ·  ~" + timeLabel($0) + " left" } ?? ""
+        let rate = estimate.rate.map { "  ·  " + rateLabel($0) } ?? ""
+        let seconds = Int(hostTime() - began)
+        let title = String(format: " %@ %02d:%02d", warnings.isEmpty ? "Stop" : "Stop ⚠", seconds / 60, seconds % 60)
+        let near = !warnings.isEmpty || (estimate.seconds ?? .infinity) < 120
+        DispatchQueue.main.async {
+            if self.indicator == nil {
+                let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+                item.button?.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: "Stop playtest")
+                item.button?.imagePosition = .imageLeading
+                item.button?.contentTintColor = .systemRed
+                item.button?.target = self
+                item.button?.action = #selector(self.stopFromMenu)
+                self.indicator = item
+            }
+            self.indicator?.button?.title = title + (near ? eta : "")
+            self.indicator?.button?.toolTip = "Stop playtest  ·  " + used + budget + rate + eta + saved
+        }
     }
 
     func tick() {
@@ -428,11 +577,30 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             }
             return
         }
+        if let controller = options.controller, kill(controller, 0) != 0 && errno == ESRCH {
+            stop("controls_closed")
+            return
+        }
         pollControl()
         guard !stopping else { return }
+        do { try rolling?.tick(at: now, image: latest) }
+        catch { errors.append(String(describing: error)); stop("rolling_error"); return }
         bytes = sessionBytes()
+        do {
+            let free = try freeSpace(options.session)
+            remaining = free
+            if free <= diskReserve { stop("disk_reserve"); return }
+        } catch {
+            errors.append("Disk check failed: \(error)")
+            stop("disk_error")
+            return
+        }
         let elapsed = now - began
+        let recorded = bytes + (rolling?.expiredBytes ?? 0)
+        estimate.update(elapsed: elapsed, recorded: recorded, used: bytes, free: remaining ?? 0,
+                        maxBytes: maxBytes, maxSeconds: maxSeconds)
         for (kind, ratio) in [("duration", maxSeconds.map { elapsed / $0 }), ("storage", maxBytes.map { Double(bytes) / Double($0) })] {
+            if (ratio ?? 0) < 0.9 { warnings.remove(kind) }
             if let ratio, ratio >= 0.9, warnings.insert(kind).inserted {
                 event("cap_approaching", ["cap": kind, "fraction": ratio, "session_bytes": bytes])
             }
@@ -454,10 +622,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
                    let width = bounds["Width"] as? Double, let height = bounds["Height"] as? Double,
                    let x = bounds["X"] as? Double, let y = bounds["Y"] as? Double {
                     let frame = CGRect(x: x, y: y, width: width, height: height)
-                    if width != target["width"] as? Double || height != target["height"] as? Double || displayContaining(frame) != target["host_display_id"] as? UInt32 {
-                        event("target_geometry_changed", ["width": width, "height": height, "host_display_id": displayContaining(frame)])
-                        stop("target_geometry_changed")
-                        return
+                    let display = displayContaining(frame)
+                    if width != lastWindowSize.width || height != lastWindowSize.height || display != lastDisplay {
+                        lastWindowSize = frame.size
+                        lastDisplay = display
+                        event("window_layout", ["width": width, "height": height, "host_display_id": display])
                     }
                 }
             } else {
@@ -473,6 +642,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
         if now - lastStatus >= 1 {
             lastStatus = now
             status(ready ? "recording" : "starting")
+            if ready { updateIndicator() }
         }
     }
 
@@ -493,28 +663,34 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
     func saveFrame(scheduled: Double) {
         guard !stopping, let buffer = latest, let pts = latestPTS, let origin = firstPTS else { missed += 1; return }
         let now = hostTime()
-        let image = CIImage(cvPixelBuffer: buffer)
-        guard let cgImage = context.createCGImage(image, from: image.extent) else {
-            errors.append("Cannot render screenshot buffer"); stop("frame_error"); return
+        let isRepeated = previousSavedPTS == pts
+        let relative: String
+        if isRepeated, let lastImage {
+            relative = lastImage
+        } else {
+            let image = CIImage(cvPixelBuffer: buffer)
+            guard let cgImage = context.createCGImage(image, from: image.extent) else {
+                errors.append("Cannot render screenshot buffer"); stop("frame_error"); return
+            }
+            relative = String(format: "frames/%06d.png", frames)
+            guard let destination = CGImageDestinationCreateWithURL(url(relative) as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+                errors.append("Cannot create PNG destination"); stop("frame_error"); return
+            }
+            CGImageDestinationAddImage(destination, cgImage, nil)
+            guard CGImageDestinationFinalize(destination) else {
+                errors.append("PNG write failed"); stop("frame_error"); return
+            }
+            pngBytes += fileBytes(url(relative))
+            lastImage = relative
         }
-        let relative = String(format: "frames/%06d.png", frames)
-        guard let destination = CGImageDestinationCreateWithURL(url(relative) as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-            errors.append("Cannot create PNG destination"); stop("frame_error"); return
-        }
-        CGImageDestinationAddImage(destination, cgImage, nil)
-        guard CGImageDestinationFinalize(destination) else {
-            errors.append("PNG write failed"); stop("frame_error"); return
-        }
-        pngBytes += fileBytes(url(relative))
         do {
-            let isRepeated = previousSavedPTS == pts
             try appendJSON([
                 "file": relative, "sequence": frames, "media_seconds": now - origin,
                 "source_media_seconds": pts - origin, "source_pts_seconds": pts,
                 "monotonic_seconds": now, "wall_time": wallTime(),
                 "scheduled_monotonic_seconds": scheduled, "scheduler_lateness_seconds": now - scheduled,
                 "source_age_seconds": max(0, now - pts), "repeated_source": isRepeated,
-                "width": cgImage.width, "height": cgImage.height
+                "width": CVPixelBufferGetWidth(buffer), "height": CVPixelBufferGetHeight(buffer)
             ], url("frames/index.jsonl"))
             if isRepeated { repeated += 1 }
             previousSavedPTS = pts
@@ -537,6 +713,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
         guard pts.isFinite else { return }
         if type == .microphone {
             guard sampleBuffer.numSamples > 0 else { return }
+            do {
+                try microphone?.append(sampleBuffer)
+                try rolling?.audio(sampleBuffer)
+            }
+            catch { errors.append("Microphone write failed: \(error)"); stop("audio_error"); return }
             if micFirstPTS == nil { micFirstPTS = pts }
             micLastPTS = pts
             micSamples += 1
@@ -549,17 +730,18 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             let scale = attachments.first?[.scaleFactor] as? Double
             let contentScale = attachments.first?[.contentScale] as? Double
             if receivedVideoSamples > 0, scale != sampleScale || contentScale != sampleContentScale {
-                event("target_geometry_changed", ["sample_scale": scale ?? NSNull(), "content_scale": contentScale ?? NSNull()])
-                stop("target_geometry_changed")
-                return
+                event("sample_scale_changed", ["sample_scale": scale ?? NSNull(), "content_scale": contentScale ?? NSNull()])
             }
             sampleScale = scale
             sampleContentScale = contentScale
+            do { try rolling?.video(buffer, at: pts) }
+            catch { errors.append(String(describing: error)); stop("rolling_error"); return }
             latest = buffer
             latestPTS = pts
             receivedVideoSamples += 1
             if firstPTS == nil {
                 firstPTS = pts
+                guard options.shots else { checkReady(); return }
                 let now = hostTime()
                 nextFrame = now + options.interval
                 let frameTimer = DispatchSource.makeTimerSource(queue: queue)
@@ -631,6 +813,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
         if streamAlreadyStopped { stopComplete = true }
         guard !stopping else { maybeFinish(); return }
         stopping = true
+        if options.inputs { DispatchQueue.main.async { self.monitor?.stop(); self.monitor = nil } }
         frameTimer?.cancel()
         stopBegan = hostTime()
         stopReason = reason
@@ -658,7 +841,31 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
     }
 
     func maybeFinish() {
-        if stopComplete && (recordingFinished || recordingFailed) { finish() }
+        guard stopComplete else { return }
+        if options.movie {
+            if recordingFinished || recordingFailed { finish() }
+            return
+        }
+        guard !outputsClosing else { return }
+        outputsClosing = true
+        let group = DispatchGroup()
+        if let microphone {
+            group.enter()
+            microphone.finish { error in
+                self.queue.async {
+                    if let error { self.errors.append(error) }
+                    group.leave()
+                }
+            }
+        }
+        if let rolling {
+            group.enter()
+            rolling.finish(at: stopBegan ?? hostTime(), preserve: !errors.isEmpty) { group.leave() }
+        }
+        group.notify(queue: queue) {
+            self.recordingFinished = self.errors.isEmpty
+            self.finish()
+        }
     }
 
     func finish() {
@@ -674,9 +881,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
         report["recording_duration_seconds"] = recording.map { $0.recordedDuration.seconds } ?? NSNull()
         report["recording_duration_source"] = "SCRecordingOutput.recordedDuration; may be unavailable or coarse. Final asset duration is reported separately."
         report["recording_reported_bytes"] = recording.map { $0.recordedFileSize } ?? NSNull()
-        report["screenshot_policy"] = "Persist latest complete screen buffer at each requested interval, repeating unchanged/stale source explicitly; missed scheduler slots are counted, not backfilled. Scheduler polls no faster than 0.01s; impossible-cadence missed count saturates at Int.max/2."
-        // AVAsset inspection after native finalization describes actual tracks without decoding audio.
-        let asset = AVURLAsset(url: url("screen.mov"))
+        if options.shots {
+            report["screenshot_policy"] = "One index entry per sample. Repeated source buffers reuse the PNG."
+            if !options.movie && microphone == nil { publish(report); return }
+        }
+        let asset = AVURLAsset(url: url(options.movie ? "screen.mov" : "mic.m4a"))
         Task {
             var inspectionErrors: [String] = []
             do {
@@ -686,11 +895,14 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
                     let range = try await track.load(.timeRange)
                     trackInfo.append(["type": track.mediaType.rawValue, "start_seconds": range.start.seconds, "duration_seconds": range.duration.seconds])
                 }
+                if self.options.movie && !trackInfo.contains(where: { $0["type"] as? String == AVMediaType.video.rawValue }) {
+                    inspectionErrors.append("Finalized movie has no video track")
+                }
                 report["movie_tracks"] = trackInfo
                 report["movie_duration_seconds"] = try await asset.load(.duration).seconds
                 report["movie_timing_source"] = "AVURLAsset.duration and AVAssetTrack.timeRange after recording finalization; non-finite native values are null with serialization_warnings."
                 if self.options.audio == "microphone", !trackInfo.contains(where: { $0["type"] as? String == AVMediaType.audio.rawValue }) {
-                    inspectionErrors.append("Finalized movie has no audio track despite requested microphone")
+                    inspectionErrors.append("Finalized media has no audio track despite requested microphone")
                 }
             } catch {
                 report["movie_inspection_error"] = String(describing: error)
@@ -698,19 +910,24 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutp
             }
             self.queue.async {
                 self.errors.append(contentsOf: inspectionErrors)
-                report["errors"] = self.errors
-                report["state"] = self.errors.isEmpty ? "stopped" : "failed"
-                report["session_bytes"] = self.recursiveBytes(self.options.session)
-                do {
-                    try atomicJSON(report, self.url("native-final.json"))
-                    try atomicJSON(report, self.url("native-status.json"))
-                } catch {
-                    fputs("Final metadata write failed: \(error)\n", stderr)
-                    exit(1)
-                }
-                exit(self.errors.isEmpty ? 0 : 1)
+                self.publish(report)
             }
         }
+    }
+
+    func publish(_ initial: [String: Any]) {
+        var report = initial
+        report["errors"] = errors
+        report["state"] = errors.isEmpty ? "stopped" : "failed"
+        report["session_bytes"] = recursiveBytes(options.session)
+        do {
+            try atomicJSON(report, url("native-final.json"))
+            try atomicJSON(report, url("native-status.json"))
+        } catch {
+            fputs("Final metadata write failed: \(error)\n", stderr)
+            exit(1)
+        }
+        exit(errors.isEmpty ? 0 : 1)
     }
 }
 
@@ -726,13 +943,14 @@ func displayInfo(_ display: SCDisplay) -> [String: Any] {
      "x": display.frame.minX, "y": display.frame.minY]
 }
 
+#if !ROLLING_TEST
 @main
 struct Main {
     static var capture: AnyObject?
     static func main() {
         guard #available(macOS 15.0, *) else { fputs("macOS 15 or later is required\n", stderr); exit(2) }
         let args = Array(CommandLine.arguments.dropFirst())
-        guard let command = args.first else { fputs("Usage: capture targets | capture run --session ABS_DIR --target-type window|display --target-id INT [--interval .25] [--audio none|microphone]\n", stderr); exit(2) }
+        guard let command = args.first else { fputs("Use playtest.py pick, start or targets.\n", stderr); exit(2) }
         if command == "authorize-microphone", args.count == 1 {
             guard Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") is String else {
                 fputs("Microphone authorization requires compiling with an embedded Info.plist containing NSMicrophoneUsageDescription. Use the skill wrapper build.\n", stderr)
@@ -761,13 +979,70 @@ struct Main {
                     exit(0)
                 } catch { fputs("\(error)\n", stderr); exit(1) }
             }
+        } else if command == "pick", args.count == 2 {
+            guard let settings = try? JSONSerialization.jsonObject(with: Data(args[1].utf8)) as? [String: Any] else { exit(2) }
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            let picker = Picker(settings)
+            capture = picker
+            picker.show()
+            app.run()
+        } else if command == "controls", args.count == 2 {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            let controls = PlaytestControls(URL(fileURLWithPath: args[1]))
+            capture = controls
+            controls.show()
+            app.run()
         } else if command == "run" {
             do {
                 let runner = Capture(try Options(Array(args.dropFirst())))
                 capture = runner
+                let app = NSApplication.shared
+                app.setActivationPolicy(.accessory)
                 Task { await runner.start() }
+                app.run()
             } catch { fputs("\(error)\n", stderr); exit(2) }
         } else { fputs("Unknown command or unexpected arguments\n", stderr); exit(2) }
         dispatchMain()
+    }
+}
+
+#endif
+
+// Encode microphone buffers independently so screenshot sessions never write video.
+final class MicWriter {
+    let writer: AVAssetWriter
+    let input: AVAssetWriterInput
+    private(set) var finishing = false
+
+    init(_ url: URL) throws {
+        writer = try AVAssetWriter(outputURL: url, fileType: .m4a)
+        input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
+            AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96000
+        ])
+        input.expectsMediaDataInRealTime = true
+        guard writer.canAdd(input) else { throw CaptureError.message("AAC encoding unavailable") }
+        writer.add(input)
+    }
+
+    func append(_ buffer: CMSampleBuffer) throws {
+        if writer.status == .unknown {
+            guard writer.startWriting() else { throw writer.error ?? CaptureError.message("Cannot open microphone output") }
+            writer.startSession(atSourceTime: buffer.presentationTimeStamp)
+        }
+        guard input.isReadyForMoreMediaData, input.append(buffer) else {
+            throw writer.error ?? CaptureError.message("Microphone encoder could not keep up")
+        }
+    }
+
+    func finish(_ done: @escaping (String?) -> Void) {
+        finishing = true
+        guard writer.status == .writing else { done("No writable microphone stream"); return }
+        input.markAsFinished()
+        writer.finishWriting {
+            done(self.writer.status == .completed ? nil : "Incomplete audio: \(String(describing: self.writer.error))")
+        }
     }
 }
