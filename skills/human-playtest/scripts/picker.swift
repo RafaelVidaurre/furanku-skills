@@ -251,6 +251,7 @@ final class Picker: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     var problem: String?
     var picked: (id: CGWindowID, pid: pid_t)?
     var lastDisplay: CGDirectDisplayID?
+    var previousSource: [String: Any]?
     var pickPanels: [NSPanel] = []
     var pickTimer: Timer?
     var pressed: CGWindowID?
@@ -269,6 +270,7 @@ final class Picker: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     init(_ settings: [String: Any]) {
         self.settings = settings
+        previousSource = settings["picker_source"] as? [String: Any]
         savedBytes = (settings["max_bytes"] as? Int64).flatMap { $0 > 0 ? $0 : nil }
         savedSeconds = (settings["max_seconds"] as? Double).flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
     }
@@ -302,7 +304,7 @@ final class Picker: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
 
-        kind.selectedSegment = 0
+        kind.selectedSegment = ["window": 0, "display": 1, "area": 2][previousSource?["kind"] as? String ?? ""] ?? 0
         kind.segmentDistribution = .fillEqually
         kind.target = self
         kind.action = #selector(populate)
@@ -362,7 +364,7 @@ final class Picker: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         rate.toolTip = "Shorter intervals use more space."
 
         mic.state = settings["audio"] as? String == "microphone" ? .on : .off
-        inputs.state = settings["inputs"] as? Bool ?? false ? .on : .off
+        inputs.state = (settings["inputs"] as? Bool ?? true) ? .on : .off
         inputs.toolTip = "Pointer, clicks, scroll and gamepad. Window capture adds WASD and navigation keys."
         inputs.target = self
         inputs.action = #selector(toggleInputs)
@@ -562,12 +564,62 @@ final class Picker: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             }
             loading = false
             if problem == nil && pickedIndex == nil { picked = nil }
-            populate()
+            if problem == nil, let previousSource {
+                self.previousSource = nil
+                restoreSource(previousSource)
+            } else {
+                populate()
+            }
             if thenPick && problem == nil && kind.selectedSegment == 0 { beginPick() }
         }
     }
 
     // MARK: Window choice
+
+    // A window ID can be reused. Only offer the same running application's
+    // visible window. Never guess by title or switch a missing area to full screen.
+    func windowIdentity(_ w: SCWindow) -> String? {
+        guard let pid = w.owningApplication?.processID,
+              let date = NSRunningApplication(processIdentifier: pid)?.launchDate else { return nil }
+        return "\(pid):\(date.timeIntervalSince1970):\(w.windowID)"
+    }
+
+    func displayIdentity(_ d: SCDisplay) -> String? {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(d.displayID)?.takeRetainedValue() else { return nil }
+        return "\(CFUUIDCreateString(nil, uuid) as String):\(d.width)x\(d.height)"
+    }
+
+    func sourcePreference(_ i: Int) -> [String: Any] {
+        if kind.selectedSegment == 0 {
+            return ["kind": "window", "id": windows[i].windowID, "identity": windowIdentity(windows[i]) ?? ""]
+        }
+        var saved: [String: Any] = ["kind": kind.selectedSegment == 2 ? "area" : "display",
+                                    "identity": displayIdentity(displays[i]) ?? ""]
+        if kind.selectedSegment == 2 { saved["rect"] = rect }
+        return saved
+    }
+
+    func restoreSource(_ saved: [String: Any]) {
+        defer { update() }
+        populate()
+        guard saved["kind"] as? String == ["window", "display", "area"][kind.selectedSegment],
+              let identity = saved["identity"] as? String, !identity.isEmpty else { return }
+        if kind.selectedSegment == 0 {
+            if let id = saved["id"] as? CGWindowID,
+               let w = windows.first(where: { $0.windowID == id && $0.isOnScreen }),
+               windowIdentity(w) == identity, let pid = w.owningApplication?.processID {
+                picked = (id, pid)
+            }
+        } else if let i = displays.firstIndex(where: { displayIdentity($0) == identity }) {
+            // The separator also has tag 0, the first display's index.
+            source.select(source.itemArray.first { !$0.isSeparatorItem && $0.tag == i })
+            if kind.selectedSegment == 2, let r = saved["rect"] as? [Int], r.count == 4,
+               r[0] >= 0, r[1] >= 0, r[2] >= 2, r[3] >= 2,
+               r[0] <= displays[i].width - r[2], r[1] <= displays[i].height - r[3] {
+                rect = r
+            }
+        }
+    }
 
     // Cocoa and Quartz share X. Y flips around the primary display, in both directions.
     func flip(_ r: CGRect) -> CGRect {
@@ -855,6 +907,7 @@ final class Picker: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         else if isArea && rect == nil { guidance = "Select an area to record." }
         record.isEnabled = blocker == nil && guidance == nil
         if let blocker { setStatus(blocker, problem: true) }
+        else if settings["picker_warning"] as? Bool == true { setStatus("Couldn't load saved settings. Check your choices.", problem: true) }
         else { setStatus(guidance ?? "", problem: false) }
 
         var plan: (duration: String, rate: String)?
@@ -879,13 +932,14 @@ final class Picker: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         fit()
     }
 
-    // Asks for access only when the user turns Inputs on.
+    // Restoring Inputs never prompts for access. Use an explicit control action.
     @objc func toggleInputs() {
         if kind.selectedSegment == 0 && inputs.state == .on && !CGPreflightListenEventAccess() { _ = CGRequestListenEventAccess() }
         update()
     }
 
     @objc func openInputSettings() {
+        if !CGPreflightListenEventAccess() && CGRequestListenEventAccess() { update(); return }
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
             NSWorkspace.shared.open(url)
         }
@@ -1012,7 +1066,7 @@ final class Picker: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let duration = durationLimit
         guard size.valid, duration.valid else { return }
         window.orderOut(nil)
-        emit(["target": target, "expected": expected,
+        emit(["target": target, "expected": expected, "picker_source": sourcePreference(i),
               "mode": ["video", "rolling", "screenshots"][video.selectedSegment],
               "screenshots": shots.state == .on,
               "interval": intervals[rate.indexOfSelectedItem],

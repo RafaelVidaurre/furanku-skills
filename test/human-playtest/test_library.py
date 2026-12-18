@@ -132,7 +132,9 @@ class Retention(unittest.TestCase):
         copied = self.root / "portable"
         shutil.copytree(source, copied)
         self.assertEqual((copied / "evidence/ref.png").read_bytes(), b"selected")
-        for text in ("[bad](../screen.mov)", "[bad](evidence/gone.png)", "/Users/test/screen.mov"):
+        for text in ("[bad](../screen.mov)", "[bad](evidence/gone.png)", "/Users/test/screen.mov",
+                     "![preview](https://example.invalid/preview.png)", '<img src="https://example.invalid/preview.png">',
+                     "![preview][image]\n[image]: https://example.invalid/preview.png"):
             (source / "insight.md").write_text(text)
             with self.assertRaises(config.Error):
                 library.finish(folder)

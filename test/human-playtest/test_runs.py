@@ -23,8 +23,10 @@ class Interactive(unittest.TestCase):
         self.key = "run-" + "0" * 16
         self.base = runs.directory(self.key)
         config.ensure_directory(config.defaults()["output_root"])
-        config.write_json(self.base / "request.json", {**config.resolve(self.root), "timeout": 1})
+        config.write_json(self.base / "request.json", {**config.resolve(self.root, picker=True), "timeout": 1})
         self.choice = {"target": {"type": "window", "id": 13}, "expected": {"pid": 42}, "audio": "none",
+                       "picker_source": {"kind": "window", "id": 13, "identity": "fixture"},
+                       "inputs": False, "mode": "video", "screenshots": True, "interval": 0.5, "lookback_minutes": 5,
                        "max_bytes": 100000, "max_seconds": 10}
 
     def test_receipt_precedes_choice_and_cancel_is_terminal(self):
@@ -42,6 +44,7 @@ class Interactive(unittest.TestCase):
         self.assertEqual(result["state"], "cancelled")
         self.assertEqual(result["picker_opened_at"], "visible")
         self.assertNotIn("alert", result)
+        self.assertFalse(config.picker_path(self.root.resolve()).exists())
 
     def test_pause_resume_reuses_target_and_remaining_budget(self):
         settings = []
@@ -49,6 +52,7 @@ class Interactive(unittest.TestCase):
         def start(project, options, timeout, *, expected, controller, opened, stop_file):
             self.assertEqual(expected, {"pid": 42})
             self.assertEqual(options["target"], self.choice["target"])
+            self.assertNotIn("picker_source", options)
             settings.append(options)
             path = Path(options["output_root"]) / str(len(settings))
             path.mkdir()
@@ -88,6 +92,22 @@ class Interactive(unittest.TestCase):
         self.assertEqual(result["finished_seconds"], 6)
         self.assertTrue(all(Path(p["session_path"]).parent == Path(result["session_path"]) for p in result["parts"]))
 
+        # A second launch gets the original choices, even after a pause.
+        next_job = config.resolve(self.root, picker=True)
+        self.assertEqual(next_job["picker_source"], self.choice["picker_source"])
+        for field in config.PICKER_FIELDS:
+            self.assertEqual(next_job["settings"][field], self.choice[field], field)
+        self.assertEqual(next_job["settings"]["output_root"], config.defaults()["output_root"])
+        self.assertIsNone(next_job["settings"]["target"])
+        self.assertEqual(config.resolve(self.root)["settings"], config.defaults())
+        self.assertEqual(config.resolve(self.base, picker=True)["settings"], config.defaults())
+        self.assertEqual(Path(next_job["picker_path"]).stat().st_mode & 0o777, 0o600)
+        config.write_json(self.base / "request.json", {**next_job, "timeout": 1})
+        with patch.object(playtest, "choose", return_value=None) as choose:
+            runs.supervise(self.key)
+        self.assertEqual(choose.call_args.args[0], {**next_job["settings"], "picker_source": next_job["picker_source"]})
+        self.assertEqual(config.resolve(self.root, picker=True), next_job)
+
     def test_failed_selection_does_not_hang_wait(self):
         with patch.object(playtest, "choose", side_effect=config.Error("unavailable")), \
                 patch.object(runs, "fallback_alert") as alert:
@@ -97,6 +117,7 @@ class Interactive(unittest.TestCase):
         self.assertEqual(result["error"], "unavailable")
         alert.assert_called_once_with(result["alert"])
         self.assertEqual(result["alert"]["title"], "Recording didn't start")
+        self.assertFalse(config.picker_path(self.root.resolve()).exists())
 
     def test_only_interrupted_or_partial_runs_need_attention(self):
         run = {"parts": [{"ready_at": "ready"}], "stop_reason": "user_requested"}

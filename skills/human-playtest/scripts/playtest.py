@@ -211,7 +211,7 @@ def choose(settings, *, ready_file=None):
     choice = json.loads(picker.stdout)
     if choice.get("cancelled"):
         return None
-    if set(choice) != {"inputs", "mode", "screenshots", "audio", "interval", "lookback_minutes", "max_bytes", "max_seconds", "target", "expected"}:
+    if set(choice) - {"picker_source"} != config.PICKER_FIELDS | {"target", "expected"}:
         raise Error("Picker returned incomplete choices")
     return choice
 
@@ -376,7 +376,7 @@ def setting_arguments(parser):
     parser.add_argument("--screenshots", action=argparse.BooleanOptionalAction, default=None,
                         help="Also save periodic PNGs while recording video")
     parser.add_argument("--interval", type=float, help="PNG interval in seconds. Alone selects screenshots only")
-    parser.add_argument("--inputs", action=argparse.BooleanOptionalAction, default=None, help="Record interactions during this capture")
+    parser.add_argument("--inputs", action=argparse.BooleanOptionalAction, default=None, help="Record interactions (on by default)")
     parser.add_argument("--audio", choices=("microphone", "none"))
     parser.add_argument("--max-seconds", type=cap_value, default=argparse.SUPPRESS)
     parser.add_argument("--max-bytes", type=lambda value: cap_value(value, True), default=argparse.SUPPRESS)
@@ -440,6 +440,7 @@ def main(argv=None):
             command.add_argument("--file", default="-")
     resolved = config_commands.add_parser("resolve")
     resolved.add_argument("--path", default=".")
+    resolved.add_argument("--picker", action="store_true", help="Include this project's remembered interactive choices")
     setting_arguments(resolved)
     args = parser.parse_args(argv)
     try:
@@ -503,7 +504,7 @@ def main(argv=None):
                 config.write_layer({**layer, "keep_sessions": keep}, scope)
             result = {"scope": scope, "keep_sessions": keep}
         elif args.config_command == "resolve":
-            result = config.resolve(args.path, overrides_from(args))
+            result = config.resolve(args.path, overrides_from(args), picker=args.picker)
         elif args.config_command == "read":
             result = config.load()
             if args.scope:

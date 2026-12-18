@@ -44,7 +44,7 @@
       "properties": {
         "mode": {"enum": ["video", "screenshots", "rolling"]},
         "keep_sessions": {"type": ["integer", "null"], "minimum": 1},
-        "inputs": {"type": "boolean"},
+        "inputs": {"type": "boolean", "default": true},
         "screenshots": {"type": "boolean"},
         "lookback_minutes": {"type": "number", "exclusiveMinimum": 0, "maximum": 1440},
         "interval": {

@@ -2,7 +2,8 @@
 
 ## Interactive controls
 
-Choose Window hides setup. Hover to highlight a visible window, click to
+Run these commands from the installed skill directory. For a live session,
+use its existing run ID. Choose Window hides setup. Hover to highlight a visible window, click to
 select it or press Esc to return. Bring minimized windows on screen first.
 Start Recording authorizes capture. Drag the timer to move it. Pause and Stop
 are beside the timer. The menu bar shows remaining time, usage, input status
@@ -39,7 +40,7 @@ with the same machine directory. Use the existing ID if a tool times out.
 
 ## Input evidence
 
-Inputs is off by default. When enabled the recorder starts a separate
+Inputs is on by default. When enabled the recorder starts a separate
 `inputs.jsonl` in each part once capture is ready. It stops on pause or stop.
 Use `--inputs` or `--no-inputs` for an explicit CLI choice.
 

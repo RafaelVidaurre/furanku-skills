@@ -20,6 +20,10 @@ import sys
 from datetime import datetime, timezone
 
 
+# Review local recordings without resolving network references inside media.
+LOCAL_INPUT = ("-protocol_whitelist", "file")
+
+
 def utc_now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -257,7 +261,7 @@ def packet_coverage(packets, *, video_start, video_end, declared_start=None, tol
 
 def inspect_media(path, *, audio_offset=None, span=None):
     metadata = json.loads(run_tool([
-        "ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path),
+        "ffprobe", *LOCAL_INPUT, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path),
     ]))
     streams = metadata.get("streams", [])
     videos = [stream for stream in streams if stream.get("codec_type") == "video"]
@@ -279,11 +283,11 @@ def inspect_media(path, *, audio_offset=None, span=None):
         duration = number(video.get("duration"))
     end = origin + duration if duration is not None else None
     packets = json.loads(run_tool([
-        "ffprobe", "-v", "error", "-select_streams", "a", "-show_packets",
+        "ffprobe", *LOCAL_INPUT, "-v", "error", "-select_streams", "a", "-show_packets",
         "-show_entries", "packet=stream_index,pts_time,duration_time", "-of", "json", str(path),
     ])).get("packets", [])
     decoded = json.loads(run_tool([
-        "ffprobe", "-v", "error", "-select_streams", "a", "-show_frames",
+        "ffprobe", *LOCAL_INPUT, "-v", "error", "-select_streams", "a", "-show_frames",
         "-show_entries", "frame=stream_index,pts_time,nb_samples", "-of", "json", str(path),
     ])).get("frames", [])
     audio = []
@@ -385,7 +389,7 @@ def movie_frames(session, requested, count, movie=None):
         probe = json.loads(index.read_text())
         origin, times = probe["origin"], probe["times"]
     else:
-        raw = run_tool(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+        raw = run_tool(["ffprobe", *LOCAL_INPUT, "-v", "error", "-select_streams", "v:0", "-show_entries",
                         "stream=start_time:packet=pts_time,flags", "-of", "json", str(movie)])
         probe = json.loads(raw)
         origin = number(probe["streams"][0].get("start_time")) if probe.get("streams") else None
@@ -408,7 +412,7 @@ def movie_frames(session, requested, count, movie=None):
             # Seek just before the chosen packet. Keep stream PTS to verify the decoded frame.
             with tempfile.TemporaryDirectory(dir=output) as temp:
                 image = Path(temp) / "frame.png"
-                command = ["ffmpeg", "-nostdin", "-v", "info", "-copyts", "-seek_timestamp", "1", "-ss", str(max(0, pts - 0.00001)),
+                command = ["ffmpeg", "-nostdin", *LOCAL_INPUT, "-v", "info", "-copyts", "-seek_timestamp", "1", "-ss", str(max(0, pts - 0.00001)),
                            "-i", str(movie), "-map", "0:v:0", "-vf", "showinfo", "-fps_mode", "passthrough",
                            "-frames:v", "1", str(image)]
                 result = subprocess.run(command, capture_output=True, text=True, timeout=60)
@@ -580,7 +584,7 @@ def transcribe(session, model_path, output, language, threads, *, vad=True):
         temp = tempfile.TemporaryDirectory(dir=destination)
         wav = Path(temp.name) / "audio-media-timeline.wav"
         run_tool([
-            "ffmpeg", "-nostdin", "-v", "error", "-copyts", "-i", str(media),
+            "ffmpeg", "-nostdin", *LOCAL_INPUT, "-v", "error", "-copyts", "-i", str(media),
             "-map", "0:a:0", "-vn", "-af",
             f"asetpts=PTS-({origin - pre_roll})/TB,aresample=16000:async=1:first_pts=0",
             "-ac", "1", "-c:a", "pcm_s16le", str(wav),

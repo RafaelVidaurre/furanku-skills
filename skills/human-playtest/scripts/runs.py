@@ -20,6 +20,8 @@ def interruption(run):
     if run["state"] == "stopped" and reason == "user_requested":
         if any("Video gap" in part.get("warnings", []) for part in run["parts"]):
             return {"title": "Saved with a video gap", "detail": "Check the affected clips"}
+        if run.get("picker_warning"):
+            return {"title": "Recording saved", "detail": "Could not save picker settings"}
         return None
     started = any(part.get("ready_at") for part in run["parts"])
     details = {
@@ -61,7 +63,7 @@ def directory(key):
 
 
 def launch(project, overrides, timeout):
-    resolved = config.resolve(project, overrides)
+    resolved = config.resolve(project, overrides, picker=True)
     key = "run-" + uuid.uuid4().hex[:16]
     base = directory(key)
     config.ensure_directory(base)
@@ -142,12 +144,18 @@ def supervise(key):
     try:
         job = config.read_json(base / "request.json")
         ready = base / "picker-ready.json"
-        choice = recorder.choose(job["settings"], ready_file=ready)
+        picker_settings = dict(job["settings"])
+        if "picker_source" in job:
+            picker_settings["picker_source"] = job["picker_source"]
+        if "picker_warning" in job:
+            picker_settings["picker_warning"] = True
+        choice = recorder.choose(picker_settings, ready_file=ready)
         if ready.exists():
             receipt["picker_opened_at"] = config.read_json(ready)["opened_at"]
         if choice is None:
             return publish("cancelled")
         expected = choice.pop("expected")
+        source = choice.pop("picker_source", None)
         settings = {**job["settings"], **choice}
         # A pause creates a new media part inside this same review folder.
         folder = Path(settings["output_root"]) / key
@@ -179,6 +187,11 @@ def supervise(key):
             path = Path(current["session_path"])
             part = receipt["parts"][-1]
             part["ready_at"] = (current.get("final") or current["native"]).get("ready_at")
+            if len(receipt["parts"]) == 1 and part["ready_at"]:
+                try:
+                    config.remember_picker(job, settings, source)
+                except (OSError, ValueError, config.Error) as error:
+                    receipt["picker_warning"] = str(error)
             if not current.get("final"):
                 publish("recording")
             final_path = path / "native-final.json"

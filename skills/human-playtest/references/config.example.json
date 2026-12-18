@@ -3,7 +3,7 @@
   "settings": {
     "mode": "video",
     "keep_sessions": 3,
-    "inputs": false,
+    "inputs": true,
     "screenshots": false,
     "max_seconds": null,
     "max_bytes": null,

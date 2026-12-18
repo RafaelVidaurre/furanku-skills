@@ -4,13 +4,15 @@ Run from the installed skill directory:
 
 ```sh
 python3 scripts/playtest.py config resolve --path /path/to/project
+python3 scripts/playtest.py config resolve --picker --path /path/to/project
 python3 scripts/playtest.py config read
 python3 scripts/playtest.py config read --scope /path/to/project
 printf '%s\n' '{"mode":"screenshots","interval":0.5,"max_bytes":null}' |
   python3 scripts/playtest.py config write --scope /path/to/project
 ```
 
-Omit `--scope` to write machine-global settings. Use `--file settings.json` instead
+Use `config write` only for requested changes to future sessions. Omit
+`--scope` to write machine-wide defaults. Use `--file settings.json` instead
 of stdin if convenient. `config write` replaces that layer; omitted fields resume
 inheritance, and `{}` clears its overrides. Other scopes are preserved.
 
@@ -33,7 +35,7 @@ An absent field inherits; `null` disables a cap. See the
 | `mode` | `"video"` | `"video"`, `"screenshots"` or `"rolling"` (requires microphone) |
 | `lookback_minutes` | `2` | Positive number up to 1440. Only affects rolling video. |
 | `screenshots` | `false` | Add timed PNGs to either video option. Always on in screenshots mode. |
-| `inputs` | `false` | Capture pointer, clicks, scroll, gamepad and selected window keys |
+| `inputs` | `true` | Capture pointer, clicks, scroll, gamepad and selected window keys |
 | `keep_sessions` | `3` | Raw recordings per project after review. Positive integer or `null` for all. |
 | `interval` | `1` second | Positive finite number for screenshots |
 | `max_seconds` | `null` | Positive finite number or `null` |
@@ -43,11 +45,24 @@ An absent field inherits; `null` disables a cap. See the
 | `output_root` | Machine namespace's `sessions/` | Absolute directory |
 
 A display target may include `"rect":[x,y,width,height]` in display-local
-points. Verify saved IDs with `targets` before direct capture. The picker
-always requires a fresh selection and uses its choices for one session only.
-Legacy settings without a mode default to video. Their saved interval applies
-when screenshots are selected. For live changes use [capture.md](capture.md).
+points. Verify saved IDs with `targets` before direct capture. For live changes
+use [capture.md](capture.md).
 
+## Remembered picker choices
+
+Once recording starts, the picker remembers the source, video mode, speech
+lookback, screenshot toggle and interval, microphone, Inputs and original time
+and size limits for that project directory. Cancelled or failed starts leave
+the last choices intact. The next picker preselects the same visible window
+of the same running app or the same display and resolution. A missing source
+requires a new selection. An invalid crop requires redrawing. Start Recording
+is always a separate user action.
+
+`config resolve --picker` shows the result and the private `picker_path`
+under `human-playtest/picker/`. Picker choices override inherited values until
+the configured value changes. Invocation flags take precedence for one run.
+Direct `start` neither reads nor changes picker preferences. The picker leaves
+`config.json`, output location and retention policy alone.
 
 ## Retention
 

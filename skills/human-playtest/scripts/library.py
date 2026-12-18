@@ -16,6 +16,10 @@ from review import sha256
 Error = config.Error
 INSIGHT = re.compile(r"(F[0-9]{2,})-[a-z0-9]+(?:-[a-z0-9]+)*")
 LINK = re.compile(r"\]\(([^)]+)\)")
+# Reports use inline, relative Markdown links. Reject copied resource tags
+# and reference definitions that would bypass the evidence link inventory.
+EMBED = re.compile(r"<(?:img|iframe|script|audio|video|source|object|embed|link|style|svg)\b"
+                   r"|^ {0,3}\[[^\]\n]+\]:\s*<?(?:[a-z][a-z0-9+.-]*:|//)", re.I | re.M)
 RAW = re.compile(
     r"screen\.mov|mic\.m4a|inputs\.jsonl|rolling\.json|rolling/\d{6,}\.mov|frames/(?:index\.jsonl|\d{6,}\.png)"
     r"|review/(?:coverage\.txt|media-report\.json|stills/[0-9-]+/(?:times\.json|-?[0-9]+\.[0-9]+\.png)"
@@ -55,6 +59,8 @@ def check(folder, empty=False):
         text = doc.read_text(encoding="utf-8")
         if not text.strip() or re.search(r"/(?:Users|Volumes|home|private/var|var/folders|tmp)/|file://|[A-Za-z]:\\", text):
             raise Error(f"Empty or machine-local text in {doc.name}")
+        if EMBED.search(text):
+            raise Error(f"Escape copied markup and use inline relative Markdown links in {doc.name}")
         links = {s for s in LINK.findall(text) if not s.startswith("#")}
         if doc == index and links != set(items):
             raise Error("feedback.md must link every insights/F01-slug/insight.md and only those files")

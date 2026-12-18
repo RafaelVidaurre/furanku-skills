@@ -43,6 +43,39 @@ class ControlTests(unittest.TestCase):
         config.write_json(path / "native-status.json", {"pid": identity["pid"], "state": "recording", "ready": True})
         return path, identity
 
+    def test_picker_defaults_flags_and_explicit_opt_out(self):
+        self.assertIs(config.resolve(self.project)["settings"]["inputs"], True)
+        job = config.resolve(self.project, picker=True)
+        self.assertIs(job["settings"]["inputs"], True)
+        config.remember_picker(job, dict(job["settings"], inputs=False, audio="none"), None)
+        flags = {"inputs": True, "mode": "screenshots", "max_seconds": 18}
+        once = config.resolve(self.project, flags, picker=True)
+        self.assertTrue(once["settings"]["inputs"])
+        self.assertTrue(once["settings"]["screenshots"])
+        config.remember_picker(once, dict(once["settings"], max_seconds=120), None)
+        again = config.resolve(self.project, picker=True)["settings"]
+        self.assertEqual(again, dict(job["settings"], inputs=False, audio="none", max_seconds=120))
+        config.write_layer({"inputs": False, "max_seconds": 60, "keep_sessions": 7}, self.project)
+        scoped = config.resolve(self.project, picker=True)
+        self.assertEqual(scoped["settings"], dict(again, max_seconds=60, keep_sessions=7))
+        config.remember_picker(scoped, dict(scoped["settings"], inputs=True, max_seconds=None), None)
+        changed = config.resolve(self.project, picker=True)["settings"]
+        self.assertIs(changed["inputs"], True)
+        self.assertIsNone(changed["max_seconds"])
+        self.assertFalse(config.resolve(self.project)["settings"]["inputs"])
+        self.assertEqual(config.resolve(self.project)["settings"]["max_seconds"], 60)
+
+    def test_corrupt_picker_preferences_do_not_break_setup_or_choose_another_target(self):
+        file = config.picker_path(self.project)
+        source = {"kind": "area", "identity": "fixture", "rect": [1, 2, 20, 40]}
+        for data in ([], {"settings": {"target": None}, "baseline": {"target": None}, "source": source},
+                     {"settings": {"inputs": 1}, "baseline": {"inputs": True}, "source": source}):
+            config.write_json(file, data)
+            job = config.resolve(self.project, picker=True)
+            self.assertIn("picker_warning", job)
+            self.assertNotIn("picker_source", job)
+            self.assertEqual(job["settings"], config.defaults())
+
     def test_scopes_inherit_broad_to_specific_and_invocation_wins(self):
         nested = self.project / "subproject"
         nested.mkdir()

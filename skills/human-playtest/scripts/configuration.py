@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Machine-local, path-scoped configuration for human-playtest."""
 
+import hashlib
 import json
 import math
 import os
@@ -13,6 +14,7 @@ class Error(Exception):
 
 
 FIELDS = {"keep_sessions", "inputs", "mode", "screenshots", "lookback_minutes", "interval", "max_seconds", "max_bytes", "audio", "target", "output_root"}
+PICKER_FIELDS = {"inputs", "mode", "screenshots", "audio", "interval", "lookback_minutes", "max_bytes", "max_seconds"}
 
 
 def home():
@@ -24,7 +26,7 @@ def defaults():
     return {
         "mode": "video",
         "screenshots": False,
-        "inputs": False,
+        "inputs": True,
         "keep_sessions": 3,
         "interval": 1.0,
         "lookback_minutes": 2,
@@ -179,7 +181,29 @@ def write_layer(settings, scope=None):
     return document
 
 
-def resolve(path=".", overrides=None):
+def picker_path(project):
+    key = hashlib.sha256(os.fsencode(project)).hexdigest()
+    return home() / "picker" / f"{key}.json"
+
+
+def remember_picker(job, settings, source):
+    """Keep the original controls, never a resumed part's remaining budget or output path."""
+    saved, baseline = {}, {}
+    for field in PICKER_FIELDS:
+        rows = job["provenance"][field]
+        base = next(r["value"] for r in reversed(rows) if r["layer"] not in ("picker", "invocation"))
+        value = settings[field]
+        # A one-off flag only becomes a preference if edited in the UI.
+        if value == job["settings"][field]:
+            # Includes the checkbox forced on by --mode screenshots.
+            value = rows[-2 if rows[-1]["layer"] == "invocation" else -1]["value"]
+        if value != base:
+            baseline[field], saved[field] = base, value
+    validate_settings(saved)
+    write_json(picker_path(job["project_path"]), {"settings": saved, "baseline": baseline, "source": source})
+
+
+def resolve(path=".", overrides=None, *, picker=False):
     project = Path(path).expanduser().resolve()
     if not project.is_dir():
         raise Error(f"Project path must be an existing directory: {project}")
@@ -189,6 +213,24 @@ def resolve(path=".", overrides=None):
     matching = [entry for entry in document["scopes"] if project.is_relative_to(scope_path(entry["path"]))]
     for entry in sorted(matching, key=lambda entry: len(scope_path(entry["path"]).parts)):
         layers.append(("path", str(scope_path(entry["path"])), entry["settings"]))
+    extra = {}
+    if picker:
+        file = picker_path(project)
+        extra["picker_path"] = str(file)
+        if file.exists():
+            try:
+                data = read_json(file)
+                saved = validate_settings(data["settings"])
+                baseline = validate_settings(data["baseline"])
+                if saved.keys() != baseline.keys() or not saved.keys() <= PICKER_FIELDS:
+                    raise Error("Unexpected picker settings")
+                # Changing a configured default supersedes the older choice for that field.
+                base = {k: v for _, _, layer in layers for k, v in layer.items()}
+                if isinstance(data.get("source"), dict) and "target" not in overrides:
+                    extra["picker_source"] = data["source"]
+                layers.append(("picker", str(file), {k: v for k, v in saved.items() if base[k] == baseline[k]}))
+            except (Error, KeyError, TypeError) as error:
+                extra["picker_warning"] = f"Could not load previous settings: {error}"
     layers.append(("invocation", None, overrides))
     effective, provenance = {}, {}
     for kind, source, settings in layers:
@@ -199,4 +241,4 @@ def resolve(path=".", overrides=None):
         effective["screenshots"] = True
     effective["output_root"] = str(Path(effective["output_root"]).expanduser().resolve())
     return {"project_path": str(project), "settings": effective, "provenance": provenance,
-            "config_path": str(home() / "config.json")}
+            "config_path": str(home() / "config.json"), **extra}

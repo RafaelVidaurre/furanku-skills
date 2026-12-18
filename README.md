@@ -89,17 +89,19 @@ node bin/furanku-skills.js guidance-composer inject --ids simplest-current --mod
 
 **Useful if:** you want to speak feedback while using an app, website, prototype or game, or turn an existing recording into reliable notes.
 
-Choose a window by clicking it, or select a display or area. Combine timed screenshots with continuous video or clips around speech. Optional input events give the reviewer context. Pause or stop from the floating timer or menu bar. Each finding has a movable folder with its evidence. By default the three most recent reviewed sessions per project keep their raw media.
+Choose a window by clicking it, or select a display or area. Combine timed screenshots with continuous video or clips around speech. Microphone and Inputs start enabled. The picker remembers your choices per project. Pause or stop from the floating timer or menu bar. Each finding has a movable folder with its evidence. By default the three most recent reviewed sessions per project keep their raw media.
 
 ```sh
 npx skills add RafaelVidaurre/furanku-skills -g --skill human-playtest
 ```
 
-Wait for the red timer before playing. If recording stops early, a local alert stays visible until dismissed. See [Mac setup and direct launch](skills/human-playtest/references/install.md) and [retention settings](skills/human-playtest/references/configuration.md#retention).
+For a pinned install, replace the repository name with the full GitHub URL of the reviewed skill folder at a tag or commit. To select Codex and Claude Code, append `--agent codex claude-code`.
+
+Wait for the red timer before playing. If recording stops early, a local alert stays visible until dismissed. See [Mac setup and direct launch](skills/human-playtest/references/install.md), [input scope](skills/human-playtest/references/capture.md#input-evidence) and [retention settings](skills/human-playtest/references/configuration.md#retention).
 
 ```text
 > Record this app window and my voice while I give feedback.
-> Remove this session's storage cap without restarting the recording.
+> Pause this playtest while I switch accounts.
 > Review the playtest recording and organize the feedback by topic.
 ```
 

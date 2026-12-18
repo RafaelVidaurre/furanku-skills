@@ -37,14 +37,19 @@ class RollingWorkflow(unittest.TestCase):
             with self.assertRaises(config.Error):
                 config.validate_settings({"lookback_minutes": value})
 
-    def test_picker_preserves_rolling_setting_for_one_session(self):
+    def test_picker_saves_rolling_settings_only_after_start(self):
         choice = {"inputs": False, "screenshots": False, "max_seconds": None, "target": {"type": "window", "id": 11}, "expected": {"pid": 42}, "mode": "rolling",
                   "lookback_minutes": 5, "interval": 1, "audio": "microphone", "max_bytes": 10000000}
         with patch.object(playtest, "native_binary", return_value="fixture"), \
                 patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, json.dumps(choice))):
             settings = playtest.choose(config.defaults())
             self.assertEqual((settings["mode"], settings["lookback_minutes"]), ("rolling", 5))
-            self.assertEqual(config.resolve(self.root)["settings"]["mode"], "video")
+            job = config.resolve(self.root, picker=True)
+            self.assertEqual(job["settings"]["mode"], "video")
+            config.remember_picker(job, settings, None)
+            reopened = config.resolve(self.root, picker=True)["settings"]
+            self.assertEqual((reopened["mode"], reopened["lookback_minutes"]), ("rolling", 5))
+            self.assertFalse(reopened["inputs"])
 
     def index(self):
         config.write_json(self.root / "manifest.json", {"media": {"audio": "mic.m4a", "rolling": "rolling.json"}})
