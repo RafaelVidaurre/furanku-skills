@@ -5,7 +5,7 @@ description: Browse, organise and review a game project's content through its lo
 
 # Content catalog
 
-The catalog shows what this checkout contains (uncommitted files included): units declared in the project's manifest, jam runs, the game engine's assets when the `engine` plugin is listed, and whatever project plugins add. Notes, categories, tags, collections, review submissions and decisions are files under `.catalog/` that travel with Git. A submitted file that is not committed stays on the machine that submitted it, so a reviewer elsewhere sees "the submitted file is not on this machine" until it is committed. The catalog never commits or pushes.
+The catalog shows what this checkout contains (uncommitted files included): units declared in the project's manifest, outputs from deliverable Jam runs, the game engine's assets when the `engine` plugin is listed, and whatever project plugins add. Notes, categories, tags, collections, review submissions and decisions are files under `.catalog/` that travel with Git. A submitted file that is not committed stays on the machine that submitted it, so a reviewer elsewhere sees "the submitted file is not on this machine" until it is committed. The catalog never commits or pushes.
 
 `jam` below is `node tools/jam/jam.mjs`. The catalog needs nothing but the toolkit itself:
 

@@ -27,7 +27,7 @@ Each part of the page has one job; steps 3 and 4 fill them.
 
 `jam catalog doctor` reports inconsistent cards under `display`, filters no unit of the type fills under `filters`, and gameplay fields that hold paths or engine addresses under `fields`.
 
-When the project declares which assets belong in its catalog, its `jam` plugin can use `{ "plugin": "jam", "options": { "includeRuns": false } }`. This keeps media measurements and doctor checks available. Recipe runs appear as catalog units by default.
+When the project declares which assets belong in its catalog, its `jam` plugin can use `{ "plugin": "jam", "options": { "includeRuns": false } }`. This keeps media measurements and doctor checks available. By default, the plugin shows outputs from deliverable runs. Keep process images, QA renders and reports in the run record with `--evidence`. The catalog also treats the `evidence` role and `deformation` pose checks alongside a model as supporting files. These uses add no library entries. A file used separately as an output or declared by a project plugin still appears in that role.
 
 ## 1. The engine's content
 

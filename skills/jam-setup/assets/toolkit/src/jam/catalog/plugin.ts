@@ -124,6 +124,9 @@ export const jamPlugin = (runs: RunCatalogAccess): Plugin => {
     enrich: (merged) => subjects.size ? traceInputs(merged, subjects) : undefined,
     relations: [{ name: "made-from", label: "Made from", inverseLabel: "Used by", from: (unit) => strings(unit.attrs[MADE_FROM]) }],
     probes: PROBES.map((probe) => defineProbe({ ...probe, measure: (file) => runs((ledger) => ledger.measure(file.path)) })),
-    checks: Object.entries(CHECKS).map(([name, label]) => defineCheck({ name, label, run: () => runs((ledger) => ledger.check(name as CheckName)) }))
+    checks: Object.entries(CHECKS).map(([name, label]) => defineCheck({
+      name, label,
+      run: ({ supportingFile }) => runs((ledger) => ledger.check(name as CheckName, supportingFile))
+    }))
   })
 }

@@ -117,17 +117,16 @@ describe("types, roles and derived fields", () => {
     assert.deepEqual([cover.unit.type, cover.unit.scope, cover.type.label, cover.type.reviewAttributes], ["poster", "main", "Key art", false])
     assert.deepEqual(cover.type.roles.map((role: Any) => [role.key, role.many, role.mediaKinds]), [
       ["art", false, ["image"]],
-      ["layers", true, ["image", "video", "model", "audio"]],
-      ["evidence", true, ["image", "video", "model", "audio"]]
+      ["layers", true, ["image", "video", "model", "audio"]]
     ], "a text output is recorded, not shown")
     assert.deepEqual(cover.links.map((entry: Any) => [entry.role, entry.asset.path, entry.meta]), [["art", "work/.scratch/cover/1/art.png", { step: "paint", width: 32, height: 16 }]], "a file the catalog cannot show is not linked")
     assert.deepEqual(cover.review.parts.map((entry: Any) => entry.id), ["art"], "no attributes part: nothing about the workflow is reviewed")
 
     const barrel = await app.run("unit.get", { id: "barrel" })
     assert.deepEqual([barrel.unit.type, barrel.unit.scope, barrel.type.label], ["asset", "material", "3D asset"])
-    assert.deepEqual(barrel.type.roles.map((role: Any) => [role.key, role.many]), [["concept", true], ["view", true], ["model", true], ["evidence", true]])
+    assert.deepEqual(barrel.type.roles.map((role: Any) => [role.key, role.many]), [["concept", true], ["view", true], ["model", true]])
     assert.ok(barrel.type.fields.every((field: Any) => field.derived), "every field is a live fact")
-    assert.deepEqual(barrel.links.map((entry: Any) => [entry.role, entry.key]), [["concept", "1"], ["evidence", "concept-sheet"]])
+    assert.deepEqual(barrel.links.map((entry: Any) => [entry.role, entry.key]), [["concept", "1"]])
     const attrs = barrel.unit.attrs
     assert.deepEqual(
       [attrs.state, attrs.next, attrs.people, attrs["step.concept"], attrs["step.turnaround"], attrs.budget, attrs.attempt, attrs.run],
@@ -136,6 +135,57 @@ describe("types, roles and derived fields", () => {
     // The run state and the budget are facets.
     const search = await app.run("unit.search", { filters: { "attr.state": ["waiting for a person"], type: ["asset"] } })
     assert.deepEqual(search.units.map((item: Any) => item.id), ["barrel"])
+  })
+
+  it("run evidence and pose checks stay out of parts, cards, files and unlinked media, even after delivery", async () => {
+    const recipe = {
+      version: 1, id: "pose", budget: "character",
+      steps: [{ id: "rig", checks: ["deformation-evidence"], produces: [
+        { role: "deformation", kind: "any" }, { role: "evidence", kind: "any" }, { role: "model", kind: "model", max: 1 }
+      ] }]
+    }
+    const root = catalogProject({ config: AGENT_MODE, files: { "jam/recipes/pose.json": JSON.stringify(recipe) } })
+    await start(root, "pose", "figure")
+    const made = await makeFiles(root, "figure")
+    await record(root, "figure", "rig", {
+      files: [`model=${made.model}`, `deformation=${made.dir}/views/front.png`, `evidence=${made.dir}/views/back.png`],
+      evidence: [`face=${made.concept}`, `checked=${made.model}`], accept: "poses checked"
+    })
+    await jam(root, deliverRun("figure"))
+    const dir = "work/assets/figure/1"
+    write(root, `${dir}/forgotten.png`, png(8, 8))
+    const app = openCatalog(root)
+    const detail = await app.run("unit.get", { id: "figure" })
+    assert.deepEqual(detail.type.cards, ["model"])
+    assert.deepEqual(detail.links.map((item: Any) => item.asset.path), [`${dir}/model.glb`])
+    assert.deepEqual(detail.review.parts.map((item: Any) => item.id), ["model"])
+    assert.deepEqual((await app.run("asset.search", {})).ids, [`${dir}/model.glb`], "an output can also be evidence")
+    const report = await app.run("doctor", {})
+    const unlinked = report.checks.find((check: Any) => check.name === "unlinked-files").problems
+    assert.deepEqual(unlinked.map((problem: Any) => problem.subject), [`${dir}/forgotten.png`])
+
+    // The same file can independently belong to a project unit, even with runs turned off.
+    write(root, "catalog.manifest.json", JSON.stringify({
+      version: 2, assetRoots: [dir],
+      types: { piece: { label: "Piece", roles: [{ key: "art", label: "Art", mediaKinds: ["image"] }] } },
+      units: [{ id: "piece", type: "piece", name: "Piece", links: [{ role: "art", asset: `${dir}/concept.png` }] }]
+    }))
+    write(root, "catalog.config.json", JSON.stringify({ version: 3, plugins: ["manifest", { plugin: "jam", options: { includeRuns: false } }] }))
+    const curated = openCatalog(root)
+    assert.deepEqual((await curated.run("asset.search", {})).ids, [`${dir}/concept.png`])
+    const check = (await curated.run("doctor", {})).checks.find((entry: Any) => entry.name === "unlinked-files")
+    assert.deepEqual(check.problems.map((problem: Any) => problem.subject), [`${dir}/forgotten.png`])
+  })
+
+  it("an evidence-only run contributes no card or files even when every role can be reviewed", async () => {
+    const recipe = { version: 1, id: "check", steps: [{ id: "check", produces: [{ role: "evidence", kind: "image" }] }] }
+    const root = catalogProject({ catalog: { review: { referenceRoles: [] } }, files: { "jam/recipes/check.json": JSON.stringify(recipe) } })
+    await start(root, "check", "proof")
+    write(root, "work/.scratch/proof/1/test.png", png(8, 8))
+    await record(root, "proof", "check", { files: ["work/.scratch/proof/1/test.png"] })
+    const app = openCatalog(root)
+    assert.deepEqual(await ids(app), [])
+    assert.deepEqual((await app.run("asset.search", {})).ids, [])
   })
 
   it("catalog actions never write a run; a gate decision changes derived fields only and marks no verdict changed; changed bytes do", async () => {

@@ -23,7 +23,7 @@ import { type RunRef, Runs, type RunScan } from "../runs/Runs.ts"
 import { computeStatus } from "../runs/status.ts"
 import { runCheck } from "./checks.ts"
 import type { CheckName } from "./plugin.ts"
-import { type Attempt, byCurrency, sourceOutput, type Subject } from "./units.ts"
+import { type Attempt, byCurrency, sourceOutput, type Subject, supportingRole } from "./units.ts"
 
 /** The project's runs, read once: every subject that is content, and what could not be read. */
 export interface Survey {
@@ -47,7 +47,7 @@ export class RunCatalog extends Context.Service<RunCatalog, {
   readonly load: Effect.Effect<SourceOutput>
   /** Measured facts of one media file, by its project path. */
   measure(path: string): Effect.Effect<Readonly<Record<string, unknown>>, ToolError>
-  check(name: CheckName): Effect.Effect<ReadonlyArray<CheckProblem>, ToolError>
+  check(name: CheckName, supportingFile: (path: string) => void): Effect.Effect<ReadonlyArray<CheckProblem>, ToolError>
 }>()("jam/catalog/RunCatalog") {
   static readonly layerNoDeps: Layer.Layer<RunCatalog, never, Runs | Recipes | Config | Stamps | Checks | Engine | Measure | Git | ProjectFiles> = Layer.effect(
     RunCatalog,
@@ -63,7 +63,7 @@ export class RunCatalog extends Context.Service<RunCatalog, {
       let recorded: ReadonlyArray<string> = []
       let folders: ReadonlyArray<string> | null = null
 
-      const survey = (config: JamConfig): Effect.Effect<Survey, ToolError> =>
+      const survey = (config: JamConfig, supportingFile?: (path: string) => void): Effect.Effect<Survey, ToolError> =>
         Effect.gen(function*() {
           const scan = yield* runs.scan
           const problems: Array<ProblemInput> = scan.unreadable.map((file) => ({
@@ -83,6 +83,17 @@ export class RunCatalog extends Context.Service<RunCatalog, {
               }
             }
             const recipe = known.get(key)
+            // The delivery check also accounts for proof kept alongside content, including
+            // superseded records and projects that opt out of listing runs.
+            if (supportingFile) {
+              for (const [id, log] of Object.entries(ref.run.steps)) {
+                const step = recipe?.steps.find((candidate) => candidate.id === id)
+                for (const record of log.records) {
+                  for (const file of record.evidence) supportingFile(file.path)
+                  for (const file of record.files) if (supportingRole(step, file.role)) supportingFile(file.path)
+                }
+              }
+            }
             if (recipe == null || !recipe.deliverable) continue
             attempts.set(ref.run.id, [...(attempts.get(ref.run.id) ?? []), { ref, recipe }])
           }
@@ -155,11 +166,11 @@ export class RunCatalog extends Context.Service<RunCatalog, {
               drawPrimitives: found.drawPrimitives
             }
           }),
-        check: (name) =>
+        check: (name, supportingFile) =>
           Effect.gen(function*() {
             const state = yield* configs.state
             if (state.kind !== "ready") return []
-            return yield* runCheck(name, yield* survey(state.config))
+            return yield* runCheck(name, yield* survey(state.config, name === "jam-delivered-files" ? supportingFile : undefined))
           }).pipe(Effect.provideContext(services))
       }
     })

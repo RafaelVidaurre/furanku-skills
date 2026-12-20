@@ -59,7 +59,7 @@ const unreadableCheck = (p: Projection, pointers: ReadonlySet<string>): Readonly
   })
 
 /** Media under the asset roots that no unit shows: forgotten deliveries, or files to remove. */
-const unlinkedCheck = (p: Projection): Checking =>
+const unlinkedCheck = (p: Projection, supporting: ReadonlySet<string>): Checking =>
   Effect.gen(function*() {
     const files = yield* ProjectFiles
     const git = yield* Git
@@ -73,7 +73,7 @@ const unlinkedCheck = (p: Projection): Checking =>
     const found = new Set<string>()
     for (const root of p.snapshot.assetRoots) {
       const inside = yield* files.walk(root, { skip: (path) => hidden(path) }).pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<string>)))
-      for (const path of inside) if (extensions.has(path.split(".").pop()?.toLowerCase() ?? "") && !linked.has(path)) found.add(path)
+      for (const path of inside) if (extensions.has(path.split(".").pop()?.toLowerCase() ?? "") && !linked.has(path) && !supporting.has(path)) found.add(path)
     }
     const ignored = new Set(yield* git.ignored([...found]).pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<string>))))
     const unlinked = [...found].filter((path) => !ignored.has(path)).sort()
@@ -194,22 +194,27 @@ const runChecks = (env: ReadEnv): Effect.Effect<Array<CheckRun>, never, ActionSe
   Effect.gen(function*() {
     const p = env.projection
     const lfs = yield* lfsCheck(p)
+    const supporting = new Set<string>()
+    const fromPlugins = yield* Effect.forEach(p.plugins.checks, (owned: Owned<Check>) =>
+      fromPlugin(`check ${owned.value.name}`, () => owned.value.run({
+        ...owned.context,
+        supportingFile: (path) => { supporting.add(path) },
+        run: ((action: string, input?: unknown) => toPromise(env.runRead(action, input))) as RunAction
+      })).pipe(
+        Effect.catch((error) => Effect.succeed<ReadonlyArray<CheckProblem>>([{ message: error.message }])),
+        Effect.map((problems): CheckRun => ({ name: owned.value.name, label: owned.value.label ?? owned.value.name, plugin: owned.plugin, problems: Array.isArray(problems) ? problems : [] }))
+      ))
     const builtin: Array<CheckRun> = [
       { name: "catalog-problems", label: "Catalog problems", plugin: "catalog", problems: problemsOf(p).map((problem) => ({ subject: problem.subject, message: problem.error, ...(problem.recovery ? { fix: { label: problem.recovery } } : {}) })) },
       { name: "lfs-pointers", label: "Git LFS files left as pointers", plugin: "catalog", problems: lfs },
       { name: "unreadable-media", label: "Media that cannot be shown", plugin: "catalog", problems: unreadableCheck(p, new Set(lfs.flatMap((problem) => (problem.subject === undefined ? [] : [problem.subject])))) },
-      { name: "unlinked-files", label: "Media no unit links", plugin: "catalog", problems: yield* unlinkedCheck(p) },
+      { name: "unlinked-files", label: "Media no unit links", plugin: "catalog", problems: yield* unlinkedCheck(p, supporting) },
       { name: "display", label: "Cards of one type drawn alike", plugin: "catalog", problems: displayCheck(p) },
       { name: "filters", label: "Filters that narrow nothing", plugin: "catalog", problems: filterCheck(p) },
       { name: "fields", label: "Technical values among gameplay fields", plugin: "catalog", problems: storageFieldCheck(p) },
       { name: "waiting-reviews", label: "Reviews waiting on a person", plugin: "catalog", problems: waitingCheck(p) },
       { name: "snapshots", label: "Copies of submitted files no review needs", plugin: "catalog", problems: yield* releasableCheck(env) }
     ]
-    const fromPlugins = yield* Effect.forEach(p.plugins.checks, (owned: Owned<Check>) =>
-      fromPlugin(`check ${owned.value.name}`, () => owned.value.run({ ...owned.context, run: ((action: string, input?: unknown) => toPromise(env.runRead(action, input))) as RunAction })).pipe(
-        Effect.catch((error) => Effect.succeed<ReadonlyArray<CheckProblem>>([{ message: error.message }])),
-        Effect.map((problems): CheckRun => ({ name: owned.value.name, label: owned.value.label ?? owned.value.name, plugin: owned.plugin, problems: Array.isArray(problems) ? problems : [] }))
-      ))
     return [...builtin, ...fromPlugins]
   })
 

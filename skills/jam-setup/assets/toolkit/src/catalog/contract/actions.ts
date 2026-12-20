@@ -82,6 +82,8 @@ export interface CheckProblem {
 }
 
 export interface CheckContext extends PluginContext {
+  /** Account for a project-relative file used outside the library in the unlinked-media check. */
+  readonly supportingFile: (path: string) => void
   /** Read actions only, also while repairs are being applied. */
   readonly run: RunAction
 }

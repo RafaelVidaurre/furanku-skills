@@ -17,7 +17,7 @@ import { budgetOf } from "../checks/Checks.ts"
 import { type Relayed, requestIdOf, ReviewDesk, type ReviewRequest, type Verdict } from "../runs/ReviewDesk.ts"
 import { runKey } from "../runs/schema.ts"
 import { reviewNote, words } from "./note.ts"
-import { capturable } from "./units.ts"
+import { capturable, supportingRole } from "./units.ts"
 
 interface Linked {
   readonly id: string
@@ -70,7 +70,7 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
             if (!part.reviewable || !link) return false
             return record.files.some((file) => file.role === part.role && file.path === link.asset.path)
           })
-          const outputs = detail === null ? record.files.filter((file) => capturable(file.path)) : []
+          const outputs = detail === null ? record.files.filter((file) => !supportingRole(step, file.role) && capturable(file.path)) : []
           // A role whose files are named views of one thing (a turnaround's front, side and back) is
           // one decision, each file a view of it; any other file is decided on its own.
           const viewRoles = new Set((step.produces ?? []).filter((output) => output.keys !== undefined).map((output) => output.role))
@@ -82,7 +82,7 @@ export const catalogDesk = (agent: string): Layer.Layer<ReviewDesk, never, Catal
           let proposal: string | undefined
           if (run.workflow && targets.length + captures.length === 0 && record.files.length === 1) {
             const file = record.files[0]!
-            if (["json", "txt", "md"].includes(extensionOf(file.path))) {
+            if (!supportingRole(step, file.role) && ["json", "txt", "md"].includes(extensionOf(file.path))) {
               const bytes = yield* files.readBytes(file.path)
               if (sha256(bytes) !== file.sha256) return yield* fail("conflict", "The review file changed since it was recorded")
               const text = Buffer.from(bytes).toString("utf8")

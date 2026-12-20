@@ -73,28 +73,38 @@ export const currentRecord = (run: Run, step: string): StepRecord | undefined =>
 const many = (step: ResolvedStep, role: string): boolean =>
   step.produces.some((output) => output.role === role && (output.keys !== undefined || output.max === undefined || output.max > 1))
 
-/** The roles of a recipe: each role its steps produce, once, then the evidence role. */
+// Some contracts require proof as a named file alongside the actual output. Classify the
+// use, never the path: one step can use another step's output as evidence.
+export const supportingRole = (step: ResolvedStep | undefined, role: string): boolean =>
+  role === EVIDENCE_ROLE || (role === "deformation" && step !== undefined &&
+    (step.checks.includes("deformation-evidence") || step.produces.some((output) => output.role === "model")))
+
+const outputsOf = (step: ResolvedStep) =>
+  step.produces.filter((output) => !supportingRole(step, output.role) && KINDS_OF[output.kind].length > 0)
+
+const hasSupport = (run: Run, recipe: ResolvedRecipe): boolean =>
+  recipe.steps.some((step) => {
+    const record = currentRecord(run, step.id)
+    return record !== undefined && (record.evidence.length > 0 || record.files.some((file) => supportingRole(step, file.role)))
+  })
+
+/** The displayable output roles of a recipe, once each. */
 const rolesOf = (recipe: ResolvedRecipe): ReadonlyArray<RoleInput> => {
   const roles = new Map<string, { kinds: Set<string>; many: boolean }>()
   for (const step of recipe.steps) {
-    for (const output of step.produces) {
+    for (const output of outputsOf(step)) {
       const kinds = KINDS_OF[output.kind]
-      if (kinds.length === 0) continue
       const role = roles.get(output.role) ?? { kinds: new Set<string>(), many: false }
       for (const kind of kinds) role.kinds.add(kind)
       role.many ||= many(step, output.role)
       roles.set(output.role, role)
     }
   }
-  const evidence = roles.get(EVIDENCE_ROLE) ?? { kinds: new Set<string>(), many: true }
-  for (const kind of CATALOG_KINDS) evidence.kinds.add(kind)
-  roles.set(EVIDENCE_ROLE, { kinds: evidence.kinds, many: true })
   return [...roles].map(([key, role]): RoleInput => ({
     key,
     label: words(key),
     mediaKinds: CATALOG_KINDS.filter((kind) => role.kinds.has(kind)),
-    many: role.many,
-    ...(key === EVIDENCE_ROLE ? { help: "Supporting files recorded while producing the outputs." } : {})
+    many: role.many
   }))
 }
 
@@ -127,8 +137,8 @@ const typeOf = (recipe: ResolvedRecipe): TypeInput => {
     scope: recipe.catalog.scope ?? "material",
     ...(help === undefined ? {} : { help }),
     roles,
-    // A run's card is its first image output, else any output, else what its reviewers looked at.
-    thumb: [...roles.filter((role) => role.key !== EVIDENCE_ROLE && role.mediaKinds.includes("image")), ...roles.filter((role) => role.key !== EVIDENCE_ROLE), ...roles].map((role) => role.key),
+    // Prefer image outputs on cards.
+    thumb: roles.toSorted((a, b) => Number(b.mediaKinds.includes("image")) - Number(a.mediaKinds.includes("image"))).map((role) => role.key),
     // Every field is a fact of the workflow, so none is reviewed: a gate that opens or a job that
     // settles must not mark an approved model as changed.
     fields: [
@@ -152,8 +162,8 @@ const linksOf = (run: Run, recipe: ResolvedRecipe): ReadonlyArray<LinkInput> => 
   for (const step of recipe.steps) {
     const record = currentRecord(run, step.id)
     if (record === undefined) continue
-    for (const output of step.produces) {
-      if (KINDS_OF[output.kind].length > 0 && record.files.some((file) => file.role === output.role)) {
+    for (const output of outputsOf(step)) {
+      if (record.files.some((file) => file.role === output.role)) {
         declared.set(output.role, { step, record, many: roleMany.get(output.role) ?? false })
       }
     }
@@ -174,17 +184,6 @@ const linksOf = (run: Run, recipe: ResolvedRecipe): ReadonlyArray<LinkInput> => 
         ...(isMany ? { key: file.key ?? String(index + 1) } : {}),
         meta: { step: step.id, ...(file.size === undefined ? {} : { width: file.size[0], height: file.size[1] }) }
       })
-    })
-  }
-  const keys = new Set<string>()
-  for (const step of recipe.steps) {
-    const record = currentRecord(run, step.id)
-    record?.evidence.forEach((file, index) => {
-      if (shownKind(file.path) === null) return
-      const base = `${step.id}-${file.label ?? index + 1}`
-      const key = keys.has(base) ? `${base}-${index + 1}` : base
-      keys.add(key)
-      links.push({ role: EVIDENCE_ROLE, asset: file.path, key, meta: { step: step.id, ...(file.label === undefined ? {} : { label: file.label }) } })
     })
   }
   return links
@@ -230,7 +229,7 @@ const ownersOf = (subjects: ReadonlyArray<Subject>): (path: string) => string | 
   return (path) => byPath.get(path) ?? dirs.find(([dir]) => isUnder(dir, path))?.[1]
 }
 
-const unitOf = (subject: Subject, owner: (path: string) => string | undefined): UnitInput => {
+const unitOf = (subject: Subject, links: ReadonlyArray<LinkInput>, owner: (path: string) => string | undefined): UnitInput => {
   const current = subject.attempts[0]!
   const { recipe, ref } = current
   const run = ref.run
@@ -279,7 +278,7 @@ const unitOf = (subject: Subject, owner: (path: string) => string | undefined): 
     type: recipe.id,
     name: subject.id,
     attrs,
-    links: linksOf(run, recipe),
+    links,
     search: [recipe.id, recipe.title, ...(run.budget === null ? [] : [run.budget])],
     sources: subject.attempts.map((attempt) => attempt.ref.path)
   }
@@ -294,10 +293,16 @@ export interface RunsOutput {
 
 /** What the `runs` source returns. */
 export const sourceOutput = ({ problems, roots, subjects }: RunsOutput): SourceOutput => {
-  const owner = ownersOf(subjects)
-  const units = subjects.map((subject) => unitOf(subject, owner))
+  // Keep the status of newly started work, but never make a card out of proof alone.
+  const listed = subjects.flatMap((subject) => {
+    const { ref, recipe } = subject.attempts[0]!
+    const links = linksOf(ref.run, recipe)
+    return links.length === 0 && hasSupport(ref.run, recipe) ? [] : [{ subject, links, recipe }]
+  })
+  const owner = ownersOf(listed.map(({ subject }) => subject))
+  const units = listed.map(({ subject, links }) => unitOf(subject, links, owner))
   const types: Record<string, TypeInput> = {}
-  for (const subject of subjects) types[subject.attempts[0]!.recipe.id] ??= typeOf(subject.attempts[0]!.recipe)
+  for (const { recipe } of listed) types[recipe.id] ??= typeOf(recipe)
   // A run may name files outside the run folders (a shared reference); their folders are media too.
   const outside = units.flatMap((unit) => (unit.links ?? []).map((link) => link.asset)).filter((path) => !roots.some((root) => isUnder(root, path))).map(parentOf)
   const named = unique([...roots, ...outside])

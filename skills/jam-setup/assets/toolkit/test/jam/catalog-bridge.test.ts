@@ -168,7 +168,16 @@ describe("asking a person", () => {
   it("an upgrade preserves the frozen subject, existing decisions and evidence-only reviews", async () => {
     const { root, dir } = await waitingConcept()
     const config = (review: Record<string, unknown>) => write(root, "catalog.config.json", JSON.stringify({ version: 3, plugins: ["jam"], review }))
-    config({ referenceRoles: [] })
+    // Recreate the old source's links with a manifest. New runs never supply an evidence part.
+    write(root, "catalog.config.json", JSON.stringify({ version: 3, plugins: ["manifest"] }))
+    write(root, "catalog.manifest.json", JSON.stringify({
+      version: 2, assetRoots: [dir],
+      types: { asset: { label: "Asset", roles: ["concept", "evidence"].map((key) => ({ key, label: key, mediaKinds: ["image"], many: true })) } },
+      units: [{ id: "barrel", type: "asset", name: "barrel", links: [
+        { role: "concept", key: "1", asset: `${dir}/a.png` },
+        { role: "evidence", key: "concept-side-by-side", asset: `${dir}/lineup.png` }
+      ] }]
+    }))
     const old = openCatalog(root)
     const evidence = "evidence:concept-side-by-side"
     const freeze = async (id: string, parts: string[]) => (await old.run("review.submit", {
@@ -275,6 +284,24 @@ describe("what is never submitted", () => {
 })
 
 describe("what the subject's unit cannot show", () => {
+  it("pose proof paired with a model stays out of the library and capture fallback even without a check", async () => {
+    const recipe = { version: 1, id: "pose", steps: [{ id: "rig", review: "human", produces: [
+      { role: "model", kind: "model", max: 1 }, { role: "deformation", kind: "any" }, { role: "evidence", kind: "image" }
+    ] }] }
+    const root = catalogProject({ files: { "jam/recipes/pose.json": JSON.stringify(recipe) } })
+    await start(root, "pose", "figure")
+    const made = await makeFiles(root, "figure")
+    await record(root, "figure", "rig", { files: [`model=${made.model}`, `deformation=${made.dir}/views/front.png`, `evidence=${made.concept}`] })
+    assert.deepEqual((await openCatalog(root).run("asset.search", {})).ids, [made.model])
+    write(root, "catalog.config.json", JSON.stringify({ version: 3, plugins: [{ plugin: "jam", options: { includeRuns: false } }] }))
+    const asked = await bridge(root, requestReview({ run: "figure", step: "rig" }))
+    const app = openCatalog(root)
+    const review = await app.run("review.get", { submission: asked.submission })
+    assert.deepEqual(review.items[0].views.map((view: Any) => view.part), ["capture:1"])
+    assert.match(review.items[0].views[0].caption, /Model/)
+    assert.equal((await app.run("asset.search", {})).total, 0)
+  })
+
   it("work the catalog does not list (an exploration) decides each of its files, shown by its capture", async () => {
     const root = catalogProject()
     await start(root, "image", "moodboard")
