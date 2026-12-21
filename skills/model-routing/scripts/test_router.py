@@ -149,13 +149,13 @@ class RouterTest(unittest.TestCase):
     def test_cursor_routes_keep_vendor_quota_separate_and_gate_launch_surface(self):
         brief = json.loads(self.run_router("brief", "--format", "json", "--launchable-via", "cursor").stdout)
         self.assertEqual(
-            {"gpt-6.1-sol", "claude-opus-5-5", "claude-fable-5-2", "grok-4.7"},
+            {"gpt-6.1-sol", "claude-opus-5-5", "claude-opus-5-6", "claude-fable-5-2", "grok-4.7"},
             {row["launch"]["model"] for row in brief["candidates"].values()},
         )
         self.assertTrue(all(row["launch"]["agent"] == "cursor" for row in brief["candidates"].values()))
         vendor_runtime = {"harnesses": {agent: {"quota": {"status": "exhausted"}}
                                        for agent in ("codex", "claude", "grok")}}
-        for model in ("gpt-6.1-sol", "claude-opus-5-5", "claude-fable-5-2", "grok-4.7"):
+        for model in ("gpt-6.1-sol", "claude-opus-5-5", "claude-opus-5-6", "claude-fable-5-2", "grok-4.7"):
             candidate_id = f"cursor/{model}/high"
             args = ("--candidate", candidate_id, "--reason", "Use the requested Cursor harness.")
             with self.subTest(model=model):

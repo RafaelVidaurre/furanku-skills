@@ -7,22 +7,24 @@ The catalog adds availability; it does not change user routes or preferences.
 ## Launch contract
 
 The local Cursor CLI help and account model inventory were checked on
-2026-10-21; the Fable 5.2 aliases were checked on 2026-11-10. The [official CLI parameters](https://cursor.com/docs/cli/reference/parameters)
+2026-10-21; the Fable 5.2 aliases were checked on 2026-11-10 and the Opus 5.6 aliases on
+2026-12-21. The [official CLI parameters](https://cursor.com/docs/cli/reference/parameters)
 document `--model`, `--list-models`, and workspace selection. The installed CLI
 also documents quoted parameter overrides such as
-`--model 'claude-opus-5-5[effort=high]'`; effort is part of the model selection,
+`--model 'claude-opus-5-6[effort=high]'`; effort is part of the model selection,
 not a separate CLI flag. Use `cursor-agent` explicitly: the bare executable
 name `agent` may belong to another harness.
 
 | Catalog model | Catalog efforts | Inventory evidence |
 | --- | --- | --- |
 | `gpt-6.1-sol` | high | User-requested route; absent from the checked Cursor inventory |
+| `claude-opus-5-6` | low, medium, high, xhigh, max | Effort-suffixed aliases listed |
 | `claude-opus-5-5` | low, medium, high, xhigh, max | Effort-suffixed aliases listed |
 | `claude-fable-5-2` | medium, high, xhigh, max | Effort-suffixed aliases listed |
 | `grok-4.7` | low, medium, high, xhigh | Effort-suffixed aliases listed |
 
 Catalog models use the base ID; the launch template adds `[effort=<effort>]`.
-The checked inventory listed aliases such as `claude-opus-5-5-high`,
+The checked inventory listed aliases such as `claude-opus-5-6-high`,
 `claude-fable-5-2-high`, and `grok-4.7-high`. Fast and Thinking variants are
 separate selections and are outside these additions.
 

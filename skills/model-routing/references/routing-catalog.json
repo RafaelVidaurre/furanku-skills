@@ -806,6 +806,296 @@
         "detail": "This proxy route bills Kimi Code rather than the Claude launcher; the CodexBar routing adapter has no verified Kimi Code quota contract."
       }
     },
+    "claude/claude-opus-5-6/low": {
+      "launch": {
+        "agent": "claude",
+        "model": "claude-opus-5-6",
+        "effort": "low"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.5871,
+          "conservative": 0.5671,
+          "confidence": "high",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-opus-5-6"
+          ],
+          "scale": "AA Intelligence Index v5.1",
+          "note": "Exact low with Default Fallback row 58.70713 on v5.1; score = index/100, conservative = score - 0.02. v5.1 is not comparable with v5.0.x or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.589,
+          "conservative": 0.559,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact low row 58.9% in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval)."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.5578,
+          "conservative": 0.5329,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-opus-5-6"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact low with Default Fallback Elo 1615.60 (95% CI lower 1605.71); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-21; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev (page date 2026-12-21, 175 models) has no Claude Opus 5.6 row; the 5.5 ranks are not carried over.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena's 3D board (updated 2026-12-21T20:05Z, 180 models) shows no Claude Opus 5.6 among its rendered rows, and most rows were not rendered; no rank is inferred.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "claude/claude-opus-5-6/medium": {
+      "launch": {
+        "agent": "claude",
+        "model": "claude-opus-5-6",
+        "effort": "medium"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.5891,
+          "conservative": 0.5691,
+          "confidence": "high",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-opus-5-6"
+          ],
+          "scale": "AA Intelligence Index v5.1",
+          "note": "Exact medium with Default Fallback row 58.91237 on v5.1; score = index/100, conservative = score - 0.02. v5.1 is not comparable with v5.0.x or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.586,
+          "conservative": 0.556,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact medium row 58.6% in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval)."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.5733,
+          "conservative": 0.5484,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-opus-5-6"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact medium with Default Fallback Elo 1646.68 (95% CI lower 1636.86); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-21; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev (page date 2026-12-21, 175 models) has no Claude Opus 5.6 row; the 5.5 ranks are not carried over.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena's 3D board (updated 2026-12-21T20:05Z, 180 models) shows no Claude Opus 5.6 among its rendered rows, and most rows were not rendered; no rank is inferred.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "claude/claude-opus-5-6/high": {
+      "launch": {
+        "agent": "claude",
+        "model": "claude-opus-5-6",
+        "effort": "high"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.612,
+          "conservative": 0.592,
+          "confidence": "high",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-opus-5-6"
+          ],
+          "scale": "AA Intelligence Index v5.1",
+          "note": "Exact high with Default Fallback row 61.20179 on v5.1; score = index/100, conservative = score - 0.02. v5.1 is not comparable with v5.0.x or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.61,
+          "conservative": 0.58,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact high row 61.0% in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval)."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.5892,
+          "conservative": 0.564,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-opus-5-6"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact high with Default Fallback Elo 1678.34 (95% CI lower 1668.05); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-21; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev (page date 2026-12-21, 175 models) has no Claude Opus 5.6 row; the 5.5 ranks are not carried over.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena's 3D board (updated 2026-12-21T20:05Z, 180 models) shows no Claude Opus 5.6 among its rendered rows, and most rows were not rendered; no rank is inferred.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "claude/claude-opus-5-6/xhigh": {
+      "launch": {
+        "agent": "claude",
+        "model": "claude-opus-5-6",
+        "effort": "xhigh"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.6199,
+          "conservative": 0.5999,
+          "confidence": "high",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-opus-5-6"
+          ],
+          "scale": "AA Intelligence Index v5.1",
+          "note": "Exact xhigh with Default Fallback row 61.98531 on v5.1; score = index/100, conservative = score - 0.02. v5.1 is not comparable with v5.0.x or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.609,
+          "conservative": 0.579,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact xhigh row 60.9% in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval)."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.6008,
+          "conservative": 0.5754,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-opus-5-6"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact xhigh with Default Fallback Elo 1701.67 (95% CI lower 1690.78); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-21; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev (page date 2026-12-21, 175 models) has no Claude Opus 5.6 row; the 5.5 ranks are not carried over.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena's 3D board (updated 2026-12-21T20:05Z, 180 models) shows no Claude Opus 5.6 among its rendered rows, and most rows were not rendered; no rank is inferred.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "claude/claude-opus-5-6/max": {
+      "launch": {
+        "agent": "claude",
+        "model": "claude-opus-5-6",
+        "effort": "max"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.6482,
+          "conservative": 0.6282,
+          "confidence": "high",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-opus-5-6"
+          ],
+          "scale": "AA Intelligence Index v5.1",
+          "note": "Exact max with Default Fallback row 64.82208 on v5.1; score = index/100, conservative = score - 0.02. v5.1 is not comparable with v5.0.x or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.639,
+          "conservative": 0.609,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact max row 63.9% in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval)."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.6291,
+          "conservative": 0.6035,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-opus-5-6"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact max with Default Fallback Elo 1758.19 (95% CI lower 1746.95); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-21; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev (page date 2026-12-21, 175 models) has no Claude Opus 5.6 row; the 5.5 ranks are not carried over.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena's 3D board (updated 2026-12-21T20:05Z, 180 models) shows no Claude Opus 5.6 among its rendered rows, and most rows were not rendered; no rank is inferred.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
     "claude/claude-opus-5-5/high": {
       "launch": {
         "agent": "claude",
@@ -1156,6 +1446,296 @@
       "quota_provider": {
         "provider": "codex",
         "detail": "This proxy route bills the Codex provider rather than the claudex launcher. Configure quota_pool in a private layer when the deployment rotates credentials."
+      }
+    },
+    "claude/claude-sonnet-5-6/low": {
+      "launch": {
+        "agent": "claude",
+        "model": "claude-sonnet-5-6",
+        "effort": "low"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.4592,
+          "conservative": 0.4392,
+          "confidence": "high",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+          ],
+          "scale": "AA Intelligence Index v5.1",
+          "note": "Exact low with Default Fallback row 45.92352 on v5.1; score = index/100, conservative = score - 0.02. v5.1 is not comparable with v5.0.x or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.485,
+          "conservative": 0.455,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact low row 48.5% in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval)."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.4638,
+          "conservative": 0.4391,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact low with Default Fallback Elo 1427.58 (95% CI lower 1418.14); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-21; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev (page date 2026-12-21, 175 models) has no Claude Sonnet 5.6 row; the 5.5 ranks are not carried over.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena's 3D board (updated 2026-12-21T20:05Z, 180 models) shows no Claude Sonnet 5.6 among its rendered rows, and most rows were not rendered; no rank is inferred.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "claude/claude-sonnet-5-6/medium": {
+      "launch": {
+        "agent": "claude",
+        "model": "claude-sonnet-5-6",
+        "effort": "medium"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.4907,
+          "conservative": 0.4707,
+          "confidence": "high",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+          ],
+          "scale": "AA Intelligence Index v5.1",
+          "note": "Exact medium with Default Fallback row 49.06574 on v5.1; score = index/100, conservative = score - 0.02. v5.1 is not comparable with v5.0.x or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.511,
+          "conservative": 0.481,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact medium row 51.1% in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval)."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.4982,
+          "conservative": 0.4735,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact medium with Default Fallback Elo 1496.41 (95% CI lower 1486.99); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-21; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev (page date 2026-12-21, 175 models) has no Claude Sonnet 5.6 row; the 5.5 ranks are not carried over.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena's 3D board (updated 2026-12-21T20:05Z, 180 models) shows no Claude Sonnet 5.6 among its rendered rows, and most rows were not rendered; no rank is inferred.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "claude/claude-sonnet-5-6/high": {
+      "launch": {
+        "agent": "claude",
+        "model": "claude-sonnet-5-6",
+        "effort": "high"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.5425,
+          "conservative": 0.5225,
+          "confidence": "high",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+          ],
+          "scale": "AA Intelligence Index v5.1",
+          "note": "Exact high with Default Fallback row 54.24982 on v5.1; score = index/100, conservative = score - 0.02. v5.1 is not comparable with v5.0.x or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.537,
+          "conservative": 0.507,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact high row 53.7% in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval)."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.5525,
+          "conservative": 0.5276,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact high with Default Fallback Elo 1605.08 (95% CI lower 1595.12); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-21; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev (page date 2026-12-21, 175 models) has no Claude Sonnet 5.6 row; the 5.5 ranks are not carried over.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena's 3D board (updated 2026-12-21T20:05Z, 180 models) shows no Claude Sonnet 5.6 among its rendered rows, and most rows were not rendered; no rank is inferred.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "claude/claude-sonnet-5-6/xhigh": {
+      "launch": {
+        "agent": "claude",
+        "model": "claude-sonnet-5-6",
+        "effort": "xhigh"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.574,
+          "conservative": 0.554,
+          "confidence": "high",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+          ],
+          "scale": "AA Intelligence Index v5.1",
+          "note": "Exact xhigh with Default Fallback row 57.39805 on v5.1; score = index/100, conservative = score - 0.02. v5.1 is not comparable with v5.0.x or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.57,
+          "conservative": 0.54,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact xhigh row 57.0% in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval)."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.5829,
+          "conservative": 0.5578,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact xhigh with Default Fallback Elo 1665.78 (95% CI lower 1655.52); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-21; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev (page date 2026-12-21, 175 models) has no Claude Sonnet 5.6 row; the 5.5 ranks are not carried over.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena's 3D board (updated 2026-12-21T20:05Z, 180 models) shows no Claude Sonnet 5.6 among its rendered rows, and most rows were not rendered; no rank is inferred.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "claude/claude-sonnet-5-6/max": {
+      "launch": {
+        "agent": "claude",
+        "model": "claude-sonnet-5-6",
+        "effort": "max"
+      },
+      "features": [
+        "vision"
+      ],
+      "capabilities": {
+        "reasoning": {
+          "status": "known",
+          "score": 0.5914,
+          "conservative": 0.5714,
+          "confidence": "high",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+          ],
+          "scale": "AA Intelligence Index v5.1",
+          "note": "Exact max with Default Fallback row 59.14000 on v5.1; score = index/100, conservative = score - 0.02. v5.1 is not comparable with v5.0.x or v4.3.2 cells."
+        },
+        "implementation": {
+          "status": "known",
+          "score": 0.589,
+          "conservative": 0.559,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://cursor.com/evals"
+          ],
+          "scale": "CursorBench 4.1",
+          "note": "CursorBench 4.1 exact max row 58.9% in Cursor's harness; conservative = score - 0.03 harness-transfer reserve (no published interval)."
+        },
+        "agentic": {
+          "status": "known",
+          "score": 0.6161,
+          "conservative": 0.5906,
+          "confidence": "medium",
+          "assessed_at": "2026-12-21",
+          "evidence": [
+            "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+          ],
+          "scale": "AA-Briefcase v1.1 Elo, mapped",
+          "note": "Exact max with Default Fallback Elo 1732.26 (95% CI lower 1721.14); score = (Elo - 500)/2000, conservative = mapped lower bound - 0.02 for Stirrup-to-launcher transfer. Snapshot 2026-12-21; older catalog peers have earlier assessment dates."
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Arena WebDev (page date 2026-12-21, 175 models) has no Claude Sonnet 5.6 row; the 5.5 ranks are not carried over.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Design Arena's 3D board (updated 2026-12-21T20:05Z, 180 models) shows no Claude Sonnet 5.6 among its rendered rows, and most rows were not rendered; no rank is inferred.",
+          "researched_at": "2026-12-21"
+        }
       }
     },
     "claude/claude-sonnet-5-5/low": {
@@ -1883,6 +2463,176 @@
           "status": "unknown",
           "reason": "Launch support only; exact Cursor evidence for gpt-6.1-sol at high has not been assessed. User-requested route; absent from the checked Cursor model inventory. Verify availability before launch.",
           "researched_at": "2026-10-21"
+        }
+      }
+    },
+    "cursor/claude-opus-5-6/low": {
+      "launch": {
+        "agent": "cursor",
+        "model": "claude-opus-5-6",
+        "effort": "low"
+      },
+      "capabilities": {
+        "reasoning": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at low has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "implementation": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at low has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "agentic": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at low has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at low has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at low has not been assessed.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "cursor/claude-opus-5-6/medium": {
+      "launch": {
+        "agent": "cursor",
+        "model": "claude-opus-5-6",
+        "effort": "medium"
+      },
+      "capabilities": {
+        "reasoning": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at medium has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "implementation": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at medium has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "agentic": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at medium has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at medium has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at medium has not been assessed.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "cursor/claude-opus-5-6/high": {
+      "launch": {
+        "agent": "cursor",
+        "model": "claude-opus-5-6",
+        "effort": "high"
+      },
+      "capabilities": {
+        "reasoning": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at high has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "implementation": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at high has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "agentic": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at high has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at high has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at high has not been assessed.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "cursor/claude-opus-5-6/xhigh": {
+      "launch": {
+        "agent": "cursor",
+        "model": "claude-opus-5-6",
+        "effort": "xhigh"
+      },
+      "capabilities": {
+        "reasoning": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at xhigh has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "implementation": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at xhigh has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "agentic": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at xhigh has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at xhigh has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at xhigh has not been assessed.",
+          "researched_at": "2026-12-21"
+        }
+      }
+    },
+    "cursor/claude-opus-5-6/max": {
+      "launch": {
+        "agent": "cursor",
+        "model": "claude-opus-5-6",
+        "effort": "max"
+      },
+      "capabilities": {
+        "reasoning": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at max has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "implementation": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at max has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "agentic": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at max has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "ui": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at max has not been assessed.",
+          "researched_at": "2026-12-21"
+        },
+        "spatial-3d": {
+          "status": "unknown",
+          "reason": "Launch support only; exact Cursor evidence for claude-opus-5-6 at max has not been assessed.",
+          "researched_at": "2026-12-21"
         }
       }
     },
