@@ -123,3 +123,16 @@ for Sonnet 5.5 `high`), which already apply harness-transfer reserves.
 entries because exact-effort benchmark rows have not been assessed for those
 tuples. All six candidates gate on Antigravity's `Claude/GPT` (`third_party`)
 quota pool rather than the Gemini pool.
+
+## Claude 5.6 evidence added on 2026-12-21
+
+`claude-opus-5-6` and `claude-sonnet-5-6` are added on `claude` at all five
+efforts, and Opus 5.6 on `cursor` as launch support only. Claude Code requires
+v2.1.354 or later. The 5.5 candidates remain for zero-data-retention accounts,
+which may lack Opus 5.6, and for Antigravity, which does not serve 5.6.
+
+Reasoning cells are on `AA Intelligence Index v5.1` and implementation cells on
+`CursorBench 4.1`: compare each only with cells on the same scale. UI,
+spatial-3d, output speed and task cost had no usable exact-effort row on release
+day. See the
+[Claude 5.6 note](../../../docs/research/claude-56-capability-evidence-2026-12-21.md).

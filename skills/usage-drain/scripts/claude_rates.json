@@ -36,6 +36,16 @@
       "us_inference": 1.1,
       "fast": {"input": 8, "output": 40}
     },
+    "claude-opus-5-6": {
+      "input": 4,
+      "cache_write_5m": 5,
+      "cache_write_1h": 8,
+      "cache_read": 0.2,
+      "output": 20,
+      "us_inference": 1.1,
+      "fast": {"input": 8, "output": 40},
+      "retrieved": "2026-12-21"
+    },
     "claude-sonnet-5": {
       "input": 2,
       "cache_write_5m": 2.5,
@@ -52,6 +62,15 @@
       "output": 10,
       "us_inference": 1.1,
       "retrieved": "2026-10-08"
+    },
+    "claude-sonnet-5-6": {
+      "input": 2,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4,
+      "cache_read": 0.1,
+      "output": 10,
+      "us_inference": 1.1,
+      "retrieved": "2026-12-21"
     },
     "claude-haiku-4-5-20251001": {
       "input": 1,

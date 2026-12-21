@@ -271,3 +271,24 @@ def test_astra_63_reaches_crew_as_an_exact_codex_tuple(cli, effort):
     ]
     assert shlex.split(packet['launch_command']) == packet['launch_argv']
     assert 'launch_warning' not in packet
+
+
+@pytest.mark.parametrize('model', ['claude-opus-5-6', 'claude-sonnet-5-6'])
+@pytest.mark.parametrize('effort', ['low', 'medium', 'high', 'xhigh', 'max'])
+def test_claude_56_reaches_crew_as_an_exact_claude_tuple(cli, model, effort):
+    _, run = cli
+    key = f'claude/{model}/{effort}'
+    brief = json.loads(run(router.__file__, 'brief', '--format', 'json'))
+    candidate = brief['candidates'][key]
+    assert candidate['launch'] == {'agent': 'claude', 'model': model, 'effort': effort}
+    assert candidate['features'] == ['vision']
+    decision = {'status': 'selected', 'selected': {'id': key, **candidate['launch']},
+                'reason': 'Synthetic Claude 5.6 contract test.', 'quota': {'status': 'known'}}
+    packet = json.loads(run(
+        CREW, 'packet', '--title', 'Check Claude 5.6', '--role', 'worker',
+        '--reports-to', 'user', '--manifest', 'orca', '--extra', 'front_key=test/claude56',
+        '--work-ref', 'beads:synthetic', '--decision-json', json.dumps(decision),
+    ))
+    assert {field: packet['routing'][field] for field in ('agent', 'model', 'effort')} == candidate['launch']
+    assert f'--model {model} --effort {effort}' in packet['launch_command']
+    assert 'launch_warning' not in packet
