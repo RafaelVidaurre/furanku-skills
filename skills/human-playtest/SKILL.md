@@ -8,6 +8,22 @@ description: Capture spoken product feedback on macOS and organize it into findi
 For an existing **report**, go directly to [reports](references/reports.md).
 Use the local reader for questions and the browser viewer for “show me”.
 
+## What it records and changes
+
+Recording starts only when the person presses **Start Recording**, or asks the
+agent for a direct capture. Visible controls or a menu bar item stay up until it
+stops. It captures the chosen window, display or area, plus the microphone and
+pointer, gamepad and [listed key](references/capture.md#input-evidence) activity
+unless those are turned off. Tell the person this before their first recording
+and answer any question about what is captured.
+
+Recordings, reports, saved choices and the locally built recorder stay under
+`~/.furanku-skills/human-playtest/` unless they set another folder. The scripts
+upload nothing. During review the agent reads frames and audio, so its model
+provider may receive them. Offer [local transcription](references/local-transcription.md)
+when audio must stay on the Mac. The skill needs no administrator rights and
+leaves macOS settings to the person.
+
 ## Start a playtest
 
 For a new recording or a bare `$human-playtest` request, start by opening
