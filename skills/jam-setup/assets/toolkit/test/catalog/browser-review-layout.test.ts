@@ -1,6 +1,5 @@
 // Ported from the version 1 engine's browser-review-layout.test.mjs: a review of many items with
 // long titles, notes and file names stays usable from a wide desktop down to a narrow phone.
-// Nothing changed but the way the server is started.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { agent, cleanup, makeProject, png, tone, W } from "./helpers.ts"
@@ -63,7 +62,10 @@ test("Show switches choice evidence in place and preserves the decision draft", 
         const pane = p.locator(".detail-pane")
         const before = await pane.evaluate((el) => el.scrollTop)
         const commentNode = await comment.elementHandle()
-        const navNode = await p.locator('.side a[href="#/reviews"]').elementHandle()
+        const reviews = p.locator('.side a[href="#/reviews"]')
+        const menu = p.getByRole("button", { name: "Show navigation" })
+        if (width === 390) assert.equal(await reviews.count(), 0, "the closed drawer is deferred")
+        const navNode = await (width === 390 ? menu : reviews).elementHandle()
         const redundantRequests: string[] = []
         p.on("request", (req) => {
           if (req.resourceType() === "document" || req.url().endsWith("/api/run/review.get")) redundantRequests.push(req.url())
@@ -77,8 +79,14 @@ test("Show switches choice evidence in place and preserves the decision draft", 
         assert.equal(await show.evaluate((el) => document.activeElement === el), true, "Show retains keyboard focus")
         assert.equal(await comment.inputValue(), "Keep the wheel tracks.")
         assert.equal(await commentNode.evaluate((el) => el.isConnected), true, "the draft editor stays mounted")
-        assert.equal(await navNode.evaluate((el) => el.isConnected), true, "side navigation stays mounted")
+        assert.equal(await navNode.evaluate((el) => el.isConnected), true, "visible navigation stays mounted")
         assert.equal(await p.getByRole("radio", { name: "Old battlefield" }).getAttribute("aria-checked"), "false")
+        if (width === 390) {
+          await menu.click()
+          await reviews.waitFor({ state: "visible" })
+          await p.getByRole("button", { name: "Hide navigation" }).click()
+          assert.equal(await comment.inputValue(), "Keep the wheel tracks.")
+        }
         assert.deepEqual(redundantRequests, [], "switching evidence keeps the page and review data loaded")
         assert.deepEqual(p.errors, [])
       } finally {
