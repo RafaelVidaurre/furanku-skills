@@ -1,5 +1,5 @@
 // Ported from the version 1 engine's browser-browse-cards.test.mjs: what the gallery shows while a
-// query is pending, and what a card leads with. Nothing changed but the way the server is started.
+// query is pending, and what a card leads with.
 import assert from "node:assert/strict"
 import test, { type TestContext } from "node:test"
 import { cleanup, glb, makeProject, TYPES } from "./helpers.ts"
@@ -76,6 +76,38 @@ test("pending tab and filter queries never display another result count or cards
     } finally {
       release()
     }
+    assert.deepEqual(page.errors, [])
+  }))
+
+test("offscreen thumbnails load the 3D libraries only when a model comes into view", (t) =>
+  fixture(t, async (page, url) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const scripts: string[] = []
+    page.on("request", (req) => { if (new URL(req.url()).pathname.startsWith("/vendor/three")) scripts.push(req.url()) })
+    // Move the card before the first render, like the end of a long review strip.
+    await page.route("**/api/run/summary", async (route) => {
+      await page.addStyleTag({ content: "model-thumb { transform: translateX(1068px) }" })
+      await route.continue()
+    }, { times: 1 })
+    await page.goto(url + "#/main")
+    await page.locator("model-thumb").waitFor({ state: "attached" })
+    await page.waitForFunction(() => !!customElements.get("model-thumb"))
+    const visible = await page.locator("model-thumb").evaluate((el) => new Promise<boolean>((resolve) => {
+      const observer = new IntersectionObserver(([entry]) => {
+        observer.disconnect()
+        resolve(entry!.isIntersecting)
+      }, { rootMargin: "160px" })
+      observer.observe(el)
+    }))
+    assert.equal(visible, false)
+    assert.deepEqual(scripts, [])
+    await page.addStyleTag({ content: "model-thumb { transform: none }" })
+    await page.locator("model-thumb img").evaluate((img: HTMLImageElement) => img.decode())
+    assert.ok(scripts.length > 0)
+    scripts.length = 0
+    await page.reload()
+    await page.locator("model-thumb img").evaluate((img: HTMLImageElement) => img.decode())
+    assert.deepEqual(scripts, [], "a cached thumbnail renders without WebGL")
     assert.deepEqual(page.errors, [])
   }))
 
