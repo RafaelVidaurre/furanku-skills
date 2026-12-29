@@ -62,3 +62,65 @@ test("a page that cannot start shows why and a Reload button instead of a blank 
     if (dir) cleanup(dir)
   }
 })
+
+test("reviews open without 3D dependencies and survive a dropped startup read", async (t) => {
+  const found = await browserOrSkip()
+  if ("skip" in found) return t.skip(found.skip)
+  const dir = await standardProject()
+  const server = await startServer(dir)
+  try {
+    const page = await newPage(found.browser, { viewport: { width: 400, height: 800 } })
+    const calls: string[] = []
+    page.on("request", (req) => calls.push(new URL(req.url()).pathname))
+    await page.route("**/vendor/three*/**", (route) => route.abort())
+    await page.route("**/api/run/summary", (route) => route.abort(), { times: 1 })
+    await page.goto(server.url + "#/reviews")
+    await page.locator(".app, .boot [role=alert]").first().waitFor()
+    assert.deepEqual(calls.filter((path) => path.startsWith("/vendor/three")), [])
+    await page.locator(".app").waitFor({ timeout: 3000 })
+    assert.equal(calls.filter((path) => path.endsWith("/summary")).length, 2)
+    assert.deepEqual(page.errors, [])
+  } finally {
+    await found.browser.close()
+    await server.close()
+    cleanup(dir)
+  }
+})
+
+test("a hung summary poll is bounded and polling can resume", async (t) => {
+  const found = await browserOrSkip()
+  if ("skip" in found) return t.skip(found.skip)
+  const dir = await standardProject()
+  const server = await startServer(dir)
+  try {
+    const page = await newPage(found.browser)
+    await page.goto(server.url + "#/reviews")
+    await page.locator(".app").waitFor()
+    // Shorten the next deadline and stall that request until the browser aborts it.
+    const count = await page.evaluate(async () => {
+      const timeout = AbortSignal.timeout
+      const fetch = window.fetch
+      let polls = 0
+      AbortSignal.timeout = () => timeout(50)
+      window.fetch = (url, init) => {
+        if (!String(url).endsWith("/summary")) return fetch(url, init)
+        polls++
+        return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("timeout"))))
+      }
+      document.dispatchEvent(new Event("visibilitychange"))
+      document.dispatchEvent(new Event("visibilitychange"))
+      window.fetch = fetch
+      AbortSignal.timeout = timeout
+      return polls
+    })
+    assert.equal(count, 1)
+    const offline = page.getByText("The catalog server is not responding.", { exact: false })
+    await offline.waitFor({ timeout: 3000 })
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+    await offline.waitFor({ state: "hidden", timeout: 5000 })
+  } finally {
+    await found.browser.close()
+    await server.close()
+    cleanup(dir)
+  }
+})

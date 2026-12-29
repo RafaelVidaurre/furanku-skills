@@ -87,3 +87,17 @@ describe("model formats in the viewer", () => {
     assert.equal(note, "")
   })
 })
+
+it("a failed 3D module offers a reload that restores the same model", async (t) => {
+  if ("skip" in found) return t.skip(found.skip)
+  const page = await newPage(found.browser)
+  try {
+    await page.route("**/model-viewer.js", (route) => route.abort(), { times: 1 })
+    await page.goto(`${server.url}#/main/u/armor%2Fship`)
+    await page.getByRole("button", { name: "Reload", exact: true }).click({ timeout: 6000 })
+    await page.waitForFunction(() => window.catalogViewer?.state().viewer?.status === "ready")
+    assert.equal(await page.evaluate(() => window.catalogViewer.state().viewer.kind), "model")
+  } finally {
+    await page.close()
+  }
+})

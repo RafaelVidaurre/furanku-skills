@@ -14,15 +14,15 @@ export const Msg = ({ status, error, onRetry, name }) => html`
   ${status === 'error' && html`<div class="viewer-msg err" role="alert"><span>${error ?? `Failed to load ${name ?? ''}`}</span>${onRetry && html`<button class="btn xs" onClick=${onRetry}>Retry</button>`}</div>`}`;
 
 // A submitted file that is not on this machine (`absent`) is a plain notice, not an error.
-export function UnavailableViewer({ asset, viewerId, shows, message }) {
+export function UnavailableViewer({ asset, viewerId, shows, message, reload }) {
   const error = message ?? asset?.error ?? 'Not available';
   useViewer(viewerId, () => ({ kind: asset?.kind ?? null, status: 'error', error, state: asset?.state ?? null, shows, controls: [] }), () => false);
   return asset?.state === 'absent'
     ? html`<div class="viewer"><div class="viewer-msg" role="status">${error}</div></div>`
-    : html`<div class="viewer"><div class="viewer-msg err" role="alert">${error}</div></div>`;
+    : html`<div class="viewer"><div class="viewer-msg err" role="alert">${error}${reload && html`<button class="btn xs" onClick=${() => location.reload()}>Reload</button>`}</div></div>`;
 }
 
-function LoadingViewer({ viewerId, shows, kind }) {
+export function LoadingViewer({ viewerId, shows, kind }) {
   useViewer(viewerId, () => ({ kind, status: 'loading', error: null, shows, controls: [] }), () => false);
   return html`<div class="viewer"><${Msg} status="loading" /></div>`;
 }

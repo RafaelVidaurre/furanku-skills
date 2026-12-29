@@ -2,7 +2,7 @@
 // imageCopies.ts): a tile gets a thumbnail, a viewer a copy about as wide as it shows the picture,
 // and the original only once zoom asks for more pixels than the copy holds. Pictures the page has
 // shown stay here, decoded, so going back to one shows it at once.
-import { useEffect, useState } from './core.js';
+import { retryRead, useEffect, useState } from './core.js';
 
 const WIDTHS = [256, 1024, 2048];
 export const THUMB_WIDTH = WIDTHS[0];
@@ -28,10 +28,18 @@ const trim = () => {
 };
 
 async function fetchPicture(url, width) {
-  const response = await fetch(copyUrl(url, width));
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const { response, blob } = await retryRead(async () => {
+    try {
+      const response = await fetch(copyUrl(url, width), { signal: AbortSignal.timeout(30000) });
+      if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
+      return { response, blob: await response.blob() };
+    } catch (error) {
+      // A broken connection can interrupt either headers or body. Decode errors are final.
+      if (error instanceof TypeError || error.name === 'TimeoutError') throw Object.assign(new Error('Image transfer interrupted'), { status: 0 });
+      throw error;
+    }
+  });
   const source = (response.headers.get('x-source-size') ?? '').split('x').map(Number);
-  const blob = await response.blob();
   const src = URL.createObjectURL(blob);
   const image = new Image();
   image.src = src;

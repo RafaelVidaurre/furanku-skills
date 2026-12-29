@@ -29,13 +29,17 @@ export async function call(action, input = {}, { requestId, write } = {}) {
   try {
     r = await fetch(`/api/run/${action}`, {
       method: 'POST',
+      // A stalled response body must not hold the polling gate forever.
+      signal: write ? undefined : AbortSignal.timeout(30000),
       headers: { 'content-type': 'application/json', 'x-catalog-request': '1', 'x-catalog-client': 'web' },
       body: JSON.stringify({ input, ...(write ? { requestId, checkoutKey: session.boot?.checkout.key } : {}) }),
     });
   } catch (e) { throw new ActionError({ code: 'offline', message: 'The local catalog server is not reachable. Your text is kept; retry when it is running.' }, 0); }
-  const j = await r.json().catch(() => ({ error: { code: 'internal', message: `HTTP ${r.status}` } }));
+  const j = await r.json().catch(() => {
+    throw new ActionError({ code: 'internal', message: `Invalid catalog response (HTTP ${r.status})` }, r.status);
+  });
   if (!r.ok) {
-    const err = new ActionError(j.error, r.status);
+    const err = new ActionError(j?.error ?? { code: 'internal', message: `HTTP ${r.status}` }, r.status);
     if (err.code === 'checkout_changed') { session.changed = err.details?.checkout ?? true; notify(); }
     throw err;
   }
@@ -50,17 +54,31 @@ export async function write(action, input, requestId = newRequestId()) {
   return res;
 }
 
+// A dropped connection or temporary gateway failure can interrupt a page load.
+// Retry a read once. Writes have their own explicit request-id based recovery.
+export async function retryRead(read) {
+  try { return await read(); }
+  catch (error) {
+    if (![0, 200, 502, 503, 504].includes(error.status)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return read();
+  }
+}
+const readAction = (action, input) => retryRead(() => call(action, input));
+
 async function loadSchema() {
-  const schema = await call('schema');
+  const schema = await readAction('schema');
   session.schema = schema;
   await Promise.all([...schemaListeners].map((f) => f(schema)));
 }
 export async function boot() {
-  [session.boot] = await Promise.all([call('summary'), loadSchema()]);
+  [session.boot] = await Promise.all([readAction('summary'), loadSchema()]);
   session.summary = session.boot;
   notify();
+  let polling = false;
   const poll = async () => {
-    if (document.visibilityState !== 'visible') return;
+    if (polling || document.visibilityState !== 'visible') return;
+    polling = true;
     try {
       const c = await call('summary');
       const prev = session.summary;
@@ -74,6 +92,8 @@ export async function boot() {
       notify();
     } catch {
       if (!session.offline) { session.offline = true; notify(); }
+    } finally {
+      polling = false;
     }
   };
   setInterval(poll, 2500);
@@ -116,7 +136,7 @@ export function useQuery(action, input, enabled = true) {
     if (!enabled) return;
     const mine = ++seq.current;
     set((x) => ({ ...x, loading: true }));
-    call(action, input).then((data) => mine === seq.current && set({ data, error: null, loading: false, key }), (error) => mine === seq.current && set((x) => ({ data: x.key === key ? x.data : null, error, loading: false, key })));
+    readAction(action, input).then((data) => mine === seq.current && set({ data, error: null, loading: false, key }), (error) => mine === seq.current && set((x) => ({ data: x.key === key ? x.data : null, error, loading: false, key })));
   }, [key, enabled]);
   useEffect(reload, [key, s.rev, enabled]);
   // A previous query's results cannot describe this tab, filter or entity.

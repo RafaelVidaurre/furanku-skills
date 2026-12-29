@@ -8,6 +8,7 @@
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as Semaphore from "effect/Semaphore"
 import type * as Scope from "effect/Scope"
 import { type FSWatcher, mkdirSync, watch } from "node:fs"
 import * as fsp from "node:fs/promises"
@@ -51,6 +52,12 @@ export class Changes extends Context.Service<Changes, {
         changed.clear()
         floor = ++seq
       }
+      // Two servers (e.g. a temporary capture and the user's server) must never
+      // settle each other's requests, even when both just started.
+      const prefix = `${MARKERS}/${crypto.randomUUID()}-`
+      let following = false
+      let retryAt = 0
+      const opening = Semaphore.makeUnsafe(1)
       let markers = 0
       const waiting = new Map<number, () => void>()
       const arrived = (marker: number): void => {
@@ -68,7 +75,7 @@ export class Changes extends Context.Service<Changes, {
         arrived(Number.POSITIVE_INFINITY)
       }
       const record = (path: string): void => {
-        if (path.startsWith(`${MARKERS}/`)) return arrived(Number(path.slice(MARKERS.length + 1)) || 0)
+        if (path.startsWith(prefix)) return arrived(Number(path.slice(prefix.length)) || 0)
         if (IGNORED.test(path)) return
         if (changed.size >= MAX_PATHS && !changed.has(path)) return forget()
         changed.set(path, ++seq)
@@ -80,18 +87,22 @@ export class Changes extends Context.Service<Changes, {
           for (const [path, at] of changed) if (at > mark) out.add(path)
           return out
         })
-      const settle = Effect.promise(async () => {
-        if (watcher === null) return
+      const barrier = Effect.promise(async () => {
+        const current = watcher
+        if (current === null) return
         const n = ++markers
-        const file = nodePath.join(root, MARKERS, String(n))
+        const file = nodePath.join(root, prefix + n)
         const seen = new Promise<void>((done) => waiting.set(n, done))
         let timer: ReturnType<typeof setTimeout> | undefined
         try {
           await fsp.writeFile(file, "")
           const late = new Promise<"late">((done) => (timer = setTimeout(() => done("late"), SETTLE_MS)))
-          if ((await Promise.race([seen, late])) === "late") distrust()
+          const result = await Promise.race([seen, late])
+          if (current !== watcher) return
+          if (result === "late") distrust()
+          else retryAt = 0
         } catch {
-          distrust()
+          if (current === watcher) distrust()
         } finally {
           clearTimeout(timer)
           void fsp.rm(file, { force: true }).catch(() => undefined)
@@ -99,26 +110,40 @@ export class Changes extends Context.Service<Changes, {
       })
       // The machine-local folder, with the ignore file that keeps it out of Git, holds the markers.
       const start = Effect.flatMap(Effect.result(ensureLocal(files)), (local) => Effect.sync(() => {
+        if (!following) return
         if (local._tag === "Failure") return distrust()
         try {
           mkdirSync(nodePath.join(root, MARKERS), { recursive: true })
           const opened = watch(root, { recursive: true, persistent: false }, (_event, name) => {
+            if (watcher !== opened) return
             // No name: the platform could not say what changed.
             if (name === null) return forget()
             record(String(name).split("\\").join("/"))
           })
-          opened.on("error", distrust)
+          opened.on("error", () => { if (watcher === opened) distrust() })
           watcher = opened
           forget()
         } catch {
           distrust()
         }
       }))
+      // A stalled event stream used to force full scans until the process restarted.
+      // Reopen once for concurrent callers. Invalidate every mark from the gap (forget
+      // advances the floor), and throttle repeated failures until a marker gets through.
+      const connect = opening.withPermit(Effect.suspend(() => {
+        if (!following || watcher !== null || performance.now() < retryAt) return Effect.void
+        retryAt = performance.now() + 5000
+        return start
+      }))
+      const settle = Effect.suspend(() => watcher === null && following ? Effect.andThen(connect, barrier) : barrier)
       return {
         mark: Effect.sync(() => seq),
         since,
         settle,
-        watch: Effect.acquireRelease(start, () => Effect.sync(distrust))
+        watch: Effect.acquireRelease(
+          Effect.andThen(Effect.sync(() => { following = true; retryAt = 0 }), connect),
+          () => Effect.sync(() => { following = false; distrust() })
+        )
       }
     })
   )

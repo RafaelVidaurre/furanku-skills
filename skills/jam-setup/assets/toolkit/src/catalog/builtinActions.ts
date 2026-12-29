@@ -156,6 +156,7 @@ export const DoctorFixOutput = Written(DoctorFields)
 const SearchText = {
   q: optional(Schema.String),
   filters: optional(Schema.Record(Schema.String, Schema.Array(Schema.String))).annotate({ description: "Facet key to selected values" }),
+  facets: optional(Schema.Array(Schema.String)).annotate({ description: "Facet counts to return (default all, empty for none). Filters still apply." }),
   ids: optional(Schema.Boolean).annotate({ description: "false: answer with an empty ids list (counts and pages only)" }),
   ...Page
 }

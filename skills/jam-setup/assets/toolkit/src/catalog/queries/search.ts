@@ -159,6 +159,8 @@ export interface SearchInput {
   readonly filters?: Readonly<Record<string, ReadonlyArray<string>>> | null | undefined
   readonly page?: number | null | undefined
   readonly pageSize?: number | null | undefined
+  /** Compute counts for just these facets. Filters apply independently. */
+  readonly facets?: ReadonlyArray<string> | null | undefined
   /** false: `ids` is empty. Every match's id can be far larger than the page it comes with. */
   readonly ids?: boolean | null | undefined
 }
@@ -187,11 +189,13 @@ const searchIn = (p: Projection, section: Section, input: UnitSearchInput & Coll
     }
     const memo = prepare(p, section, entries)
     const facets = memo.facets
-    for (const key of Object.keys(filters)) if (!facets[key]) return yield* fail("invalid", `unknown filter ${key}`)
+    for (const key of [...Object.keys(filters), ...(input.facets ?? [])]) if (!Object.hasOwn(facets, key)) return yield* fail("invalid", `unknown filter ${key}`)
 
     const ranked = new Map<Entry, Rank>()
     const query = prepareQuery(q)
-    for (const entry of all) {
+    // Browsing, paging and sidebar counts have no text to rank. A cold visit
+    // should not tokenize every name, attribute and member in the library.
+    if (query.text) for (const entry of all) {
       let doc = memo.docs.get(entry)
       if (!doc) memo.docs.set(entry, doc = prepareDoc(searchDoc(p, section, entry)))
       const rank = rankPrepared(query, doc, includeMember)
@@ -206,12 +210,13 @@ const searchIn = (p: Projection, section: Section, input: UnitSearchInput & Coll
     }
     const selected = Object.entries(filters)
     const passes = (entry: Entry, except?: string): boolean =>
-      ranked.has(entry) && selected.every(([key, wanted]) => key === except || wanted.length === 0 || wanted.some((value) => values(entry, key).has(value)))
-    const matched = all.filter((entry) => passes(entry)).sort((a, b) => (ranked.get(b)!.score - ranked.get(a)!.score) || memo.byName.get(a)! - memo.byName.get(b)!)
+      (!query.text || ranked.has(entry)) && selected.every(([key, wanted]) => key === except || wanted.length === 0 || wanted.some((value) => values(entry, key).has(value)))
+    const matched = all.filter((entry) => passes(entry)).sort((a, b) => (query.text ? ranked.get(b)!.score - ranked.get(a)!.score : 0) || memo.byName.get(a)! - memo.byName.get(b)!)
 
     // A facet's counts apply every filter except its own, so its other values stay choosable.
     const facetOut: Record<string, { label: string; tree: boolean; values: Array<{ value: string; label: string; count: number; selected: boolean }> }> = {}
     for (const [key, facet] of Object.entries(facets)) {
+      if (input.facets && !input.facets.includes(key)) continue
       const counts = new Map<string, number>()
       const types = new Set<string>()
       let listed = 0

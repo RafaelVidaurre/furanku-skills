@@ -87,3 +87,21 @@ test("on a phone a large image arrives as a copy, the next view ahead of time, t
     await p.close()
   }
 })
+
+test("a dropped review read and a transient image gateway error recover without reloading", async (t) => {
+  if (skip) return t.skip(skip)
+  const p = await newPage(browser!, { viewport: { width: 390, height: 844 } })
+  try {
+    let reads = 0, pictures = 0
+    await p.route("**/api/run/review.get", (route) => ++reads === 1 ? route.abort() : route.continue())
+    const first = review.items[0].parts.find((part: Any) => part.id === review.items[0].views[0].part).leaves[0].url
+    await p.route((url) => url.pathname + url.search === first + "?w=1024", (route) => ++pictures === 1 ? route.fulfill({ status: 502 }) : route.continue())
+    await p.goto(`${server.url}#/reviews/s/${review.id}/${review.items[0].id}`)
+    await p.waitForFunction(() => window.catalogViewer.state().viewer?.status === "ready", undefined, { timeout: 8000 })
+    assert.equal(reads, 2)
+    assert.equal(pictures, 2)
+    assert.deepEqual(p.errors, [])
+  } finally {
+    await p.close()
+  }
+})

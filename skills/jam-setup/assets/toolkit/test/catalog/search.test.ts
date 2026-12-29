@@ -152,3 +152,20 @@ test("three searches: each names its entities and pages them in the list envelop
   await rejects(app.run("unit.search", { filters: { kind: ["model"] } }), "invalid")
   cleanup(dir)
 })
+
+test("navigation can request just type counts and a search box can skip counts without changing matches", async () => {
+  const dir = await standardProject()
+  try {
+    const app = await open(dir)
+    const input = { scope: "main", pageSize: 1, ids: false }
+    const all = await app.run("unit.search", input)
+    const nav = await app.run("unit.search", { ...input, facets: ["type"] })
+    assert.deepEqual(nav, { ...all, facets: { type: all.facets.type } })
+    const filtered = { filters: { kind: ["model"] }, q: "helm" }
+    const full = await app.run("asset.search", filtered)
+    assert.deepEqual(await app.run("asset.search", { ...filtered, facets: [] }), { ...full, facets: {} })
+    await rejects(app.run("unit.search", { facets: ["unknown"] }), "invalid")
+  } finally {
+    cleanup(dir)
+  }
+})

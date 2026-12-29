@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { TestClock } from "effect/testing"
 import assert from "node:assert/strict"
-import { utimesSync, writeFileSync } from "node:fs"
+import { rmSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { Catalog, CatalogDiagnostics } from "../../src/catalog/Catalog.ts"
@@ -359,6 +359,30 @@ test("a running server asks a source that declares the folders it scans for its 
     write(dir, "runs/b/run.json", { id: "b" })
     assert.deepEqual((await s.app.run("unit.search", {})).units.map((u: Any) => u.id).sort(), ["a", "b"])
     assert.ok(asked > before)
+  } finally {
+    await s.close()
+    cleanup(dir)
+  }
+})
+
+test("a server recovers incremental review reads after losing its watch marker directory", async () => {
+  const dir = await standardProject()
+  const s = await startServer(dir)
+  try {
+    const { submission } = await W(s.app)("review.submit", { items: [{ target: unit("armor/helm") }] })
+    const review = () => s.app.run("review.get", { submission: submission.id })
+    await review()
+    rmSync(join(dir, ".catalog/.local/changes"), { recursive: true })
+    await review() // marker write fails, so this request must check the files
+    const rename = (name: string) => write(dir, "content/armor_helm.json", { ...read(dir, "content/armor_helm.json"), name })
+    const helm = async () => (await s.app.run("unit.get", { id: "armor/helm" })).unit.name
+    rename("During the gap")
+    await Promise.all([review(), review(), helm().then((name) => assert.equal(name, "During the gap"))])
+    const before = await stats(s.app)
+    await review()
+    assert.deepEqual(await stats(s.app), before, "a recovered watch stops scanning sources, records and media")
+    rename("After recovery")
+    assert.equal(await helm(), "After recovery")
   } finally {
     await s.close()
     cleanup(dir)

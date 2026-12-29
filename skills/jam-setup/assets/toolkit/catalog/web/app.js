@@ -27,9 +27,16 @@ function App() {
   // Wide screens hide the navigation column for room, remembered across visits; narrow screens
   // open it as a drawer over the page.
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(NAV_KEY) === '1');
-  const narrow = () => matchMedia('(max-width: 820px)').matches;
+  const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 820px)').matches);
+  useEffect(() => {
+    const media = matchMedia('(max-width: 820px)');
+    const resize = () => { setNarrow(media.matches); setNav(false); };
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
+  const showSide = narrow ? nav : !collapsed;
   const onMenu = () => {
-    if (narrow()) { setNav(!nav); return; }
+    if (narrow) { setNav(!nav); return; }
     localStorage.setItem(NAV_KEY, collapsed ? '0' : '1'); setCollapsed(!collapsed);
   };
   useEffect(() => setNav(false), [location.hash]);
@@ -39,8 +46,8 @@ function App() {
   const listSection = isListSection(route.section);
   const detail = listSection && route.kind ? renderDetail(route) : null;
   return html`<div class=${`app${nav ? ' nav-open' : ''}${collapsed ? ' nav-collapsed' : ''}`}>
-    <${Top} s=${s} section=${route.section} onMenu=${onMenu} navShown=${narrow() ? nav : !collapsed} />
-    <${Side} route=${route} />
+    <${Top} s=${s} section=${route.section} onMenu=${onMenu} navShown=${showSide} />
+    ${showSide && html`<${Side} route=${route} />`}
     <main class=${`main${detail ? ' has-detail' : ''}`}><${Boundary} key=${location.hash.split('?')[0]}>
       ${s.changed && html`<div class="banner" role="alert">This checkout is now on <b>${s.changed.branch ?? `detached ${shortHash(s.changed.head)}`}</b>. Saving is paused and drafts are kept for ${s.boot.checkout.branch ?? 'the previous checkout'}. <button class="btn xs" onClick=${() => location.reload()}>Reload</button></div>`}
       ${s.offline && html`<div class="banner" role="alert">The catalog server is not responding. Unsaved text stays in this page.</div>`}
@@ -150,7 +157,7 @@ function LibrarySearch({ library, revision }) {
     if (!text) return;
     let live = true;
     const h = setTimeout(async () => {
-      const input = { q: text, pageSize: 5, ids: false };
+      const input = { q: text, pageSize: 5, ids: false, facets: [] };
       const [u, extra] = await Promise.all([
         call('unit.search', { ...input, library }).catch(() => ({ units: [] })),
         library === 'assets'
@@ -194,9 +201,7 @@ function Side({ route }) {
   const siblings = scopesIn(library);
   const scope = scopeOf(route.section) ?? siblings[0] ?? null;
   const area = scope?.id;
-  const units = useQuery('unit.search', { scope: area, pageSize: 1, ids: false }, !!area).data;
-  const cols = useQuery('collection.search', { pageSize: 1, ids: false }, library === 'content').data;
-  const assets = useQuery('asset.search', { pageSize: 1, ids: false }, library === 'assets').data;
+  const units = useQuery('unit.search', { scope: area, pageSize: 1, ids: false, facets: ['type'] }, !!area).data;
   const sel = selectedFacets(route);
   const only = (k, v) => sel[k]?.length === 1 && sel[k][0] === v && Object.keys(sel).length === 1;
   const none = Object.keys(sel).length === 0;
@@ -216,7 +221,7 @@ function Side({ route }) {
   const hiddenTypes = types.length - shownTypes.length;
   // Categories belong to the type being looked at: they list under it, never mixed across types.
   const activeType = sel.type?.length === 1 ? sel.type[0] : types.length === 1 ? types[0]?.value : null;
-  const typed = useQuery('unit.search', { scope: area, filters: activeType ? { type: [activeType] } : {}, pageSize: 1, ids: false }, !!area && !!activeType).data;
+  const typed = useQuery('unit.search', { scope: area, filters: activeType ? { type: [activeType] } : {}, pageSize: 1, ids: false, facets: ['cat'] }, !!area && !!activeType).data;
   const categories = activeType && typed?.scope === area ? typed.facets.cat?.values.filter((c) => !c.value.includes('/')) ?? [] : [];
   const typeLink = (t, cat) => href({ section: area, query: new URLSearchParams({ 'f.type': enc(t), ...(cat ? { 'f.cat': enc(cat) } : {}) }) });
   const onlyCat = (c) => sel.cat?.length === 1 && sel.cat[0] === c && Object.keys(sel).every((k) => k === 'cat' || k === 'type');
@@ -230,8 +235,8 @@ function Side({ route }) {
     ${types.length <= 1 && categories.map((c) => html`<${NavItem} key=${c.value} to=${link(area, 'cat', c.value)} active=${route.section === area && only('cat', c.value)} label=${c.label} n=${c.count} depth=${1} />`)}
     <div class="nav-sep"></div>`}
     ${siblings.filter((other) => other.id !== area).map((other) => html`<${NavItem} key=${other.id} to=${link(other.id)} label=${other.label} />`)}
-    ${library === 'content' && html`<${NavItem} to=${link('collections')} active=${route.section === 'collections' && none} label="Collections" n=${cols?.all} />`}
-    ${library === 'assets' && html`<${NavItem} to=${link('assets')} active=${route.section === 'assets' && none} label="Files" n=${assets?.all} />`}
+    ${library === 'content' && html`<${NavItem} to=${link('collections')} active=${route.section === 'collections' && none} label="Collections" n=${s.summary.counts.collections} />`}
+    ${library === 'assets' && html`<${NavItem} to=${link('assets')} active=${route.section === 'assets' && none} label="Files" n=${s.summary.counts.assets} />`}
     <div class="nav-sep"></div>
     <${NavItem} strong to="#/notes" active=${route.section === 'notes'} label="Notes" n=${s.summary.counts.openNotes} />
     <${NavItem} strong to="#/reviews" active=${route.section === 'reviews'} label="Reviews" n=${s.summary.counts.waiting || null} />
